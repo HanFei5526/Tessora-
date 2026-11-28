@@ -1,27 +1,5 @@
 # Tessora（序格）
 
-Tessora 是面向装修用户和室内设计爱好者的 AI 瓷砖铺贴设计优化工具。用户提供空间、瓷砖条件和视觉偏好，系统通过确定性的几何计算生成精确布局，并展示不同设计策略和取舍。材料用量与切割统计为辅助信息。
+面向真实建筑空间的 AI 瓷砖铺贴计算设计工具。当前工作是 Phase 1 的 M0 基线，覆盖从单房间到完整住宅的空间排列优化。
 
-## 已确认
-
-- 当前是 Phase 1 工程初始化阶段。仓库提供工程目录、协作规范与开发路线，产品功能尚未实现。
-- 主线是独立响应式 Web App。Phase 1 优化空间排列，Phase 2 优化图案铺贴，Phase 3 优化色彩铺贴。
-- [产品定义 v0.1](./AI瓷砖铺贴设计优化工具_产品定位与开发框架.md) 是当前范围依据。[AGENTS.md](./AGENTS.md) 约定各开发方向的共同工作规则。
-
-## 工程入口
-
-| 文档 | 用途 |
-| --- | --- |
-| [概念架构](./docs/architecture/overview.md) | 查看模块职责、拆分理由与共享数据边界。 |
-| [Phase 1 路线](./docs/roadmap/phase-1.md) | 查看建议工作顺序、阶段验收和下一批任务草案。 |
-| [ADR 规范](./docs/decisions/README.md) | 记录待评估方案、证据和正式决策。 |
-| [任务规范](./tasks/README.md) | 编号、分支、Worktree 及交接流程。 |
-| [CTRL-001](./tasks/CTRL-001.md) | 工程初始化记录。 |
-
-## 建议方案
-
-先研究排版计算能力，整理代表性验收场景和契约草案，据此评估实现方案。
-
-## 待决策
-
-技术栈、计算库及开源复用、接口语义与部署形态以项目负责人确认的 ADR 为准。仓库目前没有安装或运行步骤。
+从[产品定义 v0.2](docs/product/product-v0.2.md)、[总体架构](docs/architecture/overview.md)、[七项正式决策](docs/decisions/README.md)和[实施路线](docs/roadmap/phase-1.md)开始。开发线程遵循 [AGENTS](AGENTS.md)。历史原件按提交时点阅读，其适用范围见[研究集成记录](docs/research/integration-v02.md)。

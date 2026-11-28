@@ -8,7 +8,7 @@
 | --- | --- |
 | 00 Project Control | `CTRL` |
 | 01 Product & UX | `UX` |
-| 02 Geometry Engine | `GEO` |
+| 02 Spatial & Geometry Engineering | `GEO` |
 | 03 Design Intelligence | `DES` |
 | 04 AI Interaction | `AI` |
 | 05 Application Engineering | `APP` |
@@ -36,3 +36,5 @@
 ## 待决策事项
 
 远程仓库平台、评审配置与自动化合入规则留待应用工程评估和负责人确认。单仓库、稳定 `main`、短期分支及独立 Worktree 协作规则已经生效。
+
+PROD-001 为历史正式编号，承接拟议 UX-001。后续 01 方向统一使用 UX，下一编号 UX-002。所有正式任务独立 Worktree，合入 main 由负责人确认。

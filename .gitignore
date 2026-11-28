@@ -1,0 +1,15 @@
+# Local operating system and editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# Local environment files and logs
+.env
+.env.*
+!.env.example
+*.log
+
+# Optional directory for local Git worktrees
+/.worktrees/

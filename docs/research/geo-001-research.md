@@ -1,0 +1,46 @@
+# GEO-001｜瓷砖排版几何研究
+
+核查日期为 2026-11-28（北京时间）。以公开仓库、固定提交源码、官方文档和测试源码作为证据。下文的源码结论来自静态审查，计算复杂度与 Tessora 适用性为分析推断。
+
+## 结论
+
+产品定义中的 **Planqer 现为 Partsible**。已核实旧地址重定向、当前公开仓库、MIT 许可证正文及排砖核心源码。其标准库几何模块与铺法模块可作为参考，核心思路是按铺法生成周期砖位，再逐砖裁切。候选搜索、余料估计及评分与 Tessora 的设计目标存在不同假设，采用前应单独评估。
+
+矩形空间、矩形砖和 `0°/90°` 正铺都可用轴对齐矩形求交作为人工基准。周边间隙独立于砖缝。门洞与轴线在首轮作为参考几何传给搜索或评价。对明确扣除的区域，裁切结果可能出现孔洞或多个连通部分，需要额外的输出语义。详见[技术方案比较](geo-001-options.md)、[人工核验算例](../../tests/fixtures/geo-001-manual-cases.md)和[接口需求草案](../../core/contracts/geo-001-geometry-requirements.md)。
+
+## 1. 项目、版本及许可核查
+
+| 核查项 | 结果与证据 |
+| --- | --- |
+| 项目归属及状态 | 未认证 HTTP 请求访问旧入口后返回 Partsible。现仓库归 `nordstad` 所有，仓库页面显示公开，页面元数据 `isArchived=false`。默认分支为 `main`。[旧入口](https://github.com/nordstad/Planqer) · [当前仓库](https://github.com/nordstad/partsible) |
+| 源码审查版本 | `git ls-remote --symref` 返回 `main` 的 HEAD 为 `eaee46019645962a0bae1f6573b25f8558bca696`。该提交的核心、schema、服务和测试均可按提交查看。[审查提交](https://github.com/nordstad/partsible/commit/eaee46019645962a0bae1f6573b25f8558bca696) · [核心目录](https://github.com/nordstad/partsible/tree/eaee46019645962a0bae1f6573b25f8558bca696/backend/partsible/tile_layout) |
+| 最新发布 | 当前仓库 `/releases/latest` 导向 `v15.1.0`，标注对象解引用后为 `94cdf4e88b4d4e149169dfb14676d2aaca2c12b3`。发行标签和 HEAD 各自固定。已逐字节比对 `geometry.py`、`bonds.py`、`solver.py` 和 `scoring.py`，两版本的这四个文件一致。[发布页](https://github.com/nordstad/partsible/releases/tag/v15.1.0) · [发布提交目录](https://github.com/nordstad/partsible/tree/94cdf4e88b4d4e149169dfb14676d2aaca2c12b3/backend/partsible/tile_layout) |
+| 许可证 | HEAD 和发布提交的根许可证均为 MIT，版权人为 Even Nordstad，年份 2026。已审查的排砖核心目录无单列许可证。后续若采用其源码或实质部分，需带版权和许可声明，并按实际纳入文件核对其他组件义务。[HEAD 许可证](https://github.com/nordstad/partsible/blob/eaee46019645962a0bae1f6573b25f8558bca696/LICENSE) · [发布版许可证](https://github.com/nordstad/partsible/blob/94cdf4e88b4d4e149169dfb14676d2aaca2c12b3/LICENSE) |
+| 取证范围 | 官方排砖指南和公开源码可访问。本次未执行部署、源码或测试。代码注释指向开发机上的 `.plans/tile-layout.md`，审查提交的公开根目录中未见该设计记录，因此其中的历史决策或验证过程无法复核。首次匿名 REST 元数据请求遇到限流，改用仓库网页、Git 引用和固定提交原文核查。[排砖指南](https://docs.partsible.com/guide/tile-layout/) · [指向内部计划的注释](https://github.com/nordstad/partsible/blob/eaee46019645962a0bae1f6573b25f8558bca696/backend/partsible/tile_layout/__init__.py#L1-L12) |
+
+复核可对旧仓库地址发起允许重定向的 HTTP GET，并执行 `git ls-remote --symref https://github.com/nordstad/partsible.git HEAD refs/tags/v15.1.0 'refs/tags/v15.1.0^{}'`。文档和源码应按表中相应版本分别阅读。
+
+## 2. 源码计算链路与限制
+
+API 接收铺贴面、砖、缝、铺法和候选选项。服务层将请求映射到几何对象。求解器选择铺法生成器，给定偏移和方向生成原始位置，再交给裁切。求解器对每套结果计算指标、估算余料并筛选候选，服务层合成每块砖的数据及 SVG。公开请求没有指定单个偏移的字段，砖件响应也没有实例 ID。其 API 把几何和评价放进一个候选响应，Tessora 可借用模块分工思路，保持单布局接口独立。[请求和响应 schema](https://github.com/nordstad/partsible/blob/eaee46019645962a0bae1f6573b25f8558bca696/backend/partsible/schemas/tile.py#L82-L181) · [服务层](https://github.com/nordstad/partsible/blob/eaee46019645962a0bae1f6573b25f8558bca696/backend/partsible/tile_services.py#L28-L134)
+
+| 关注项 | 已核实的源码行为与适用限制 |
+| --- | --- |
+| 空间、单位与坐标 | 矩形面采用浮点毫米，开孔为带位置和尺寸的矩形，要求位于外框内且不得相互重叠。几何模块首部称左下原点、`y` 向上，轴向放置与缺口的注释采用左上及 `y` 向下表述。SVG 将轴向砖和开孔的 `y` 数值直接缩放并平移，在图上向下增长。移植前应用非对称标记验证坐标和视图变换。[坐标及面模型](https://github.com/nordstad/partsible/blob/eaee46019645962a0bae1f6573b25f8558bca696/backend/partsible/tile_layout/geometry.py#L1-L107) · [锚点及缺口](https://github.com/nordstad/partsible/blob/eaee46019645962a0bae1f6573b25f8558bca696/backend/partsible/tile_layout/geometry.py#L111-L143) · [轴向砖渲染](https://github.com/nordstad/partsible/blob/eaee46019645962a0bae1f6573b25f8558bca696/backend/partsible/tile_visualization.py#L189-L212) · [开孔渲染](https://github.com/nordstad/partsible/blob/eaee46019645962a0bae1f6573b25f8558bca696/backend/partsible/tile_visualization.py#L290-L306) |
+| 网格、砖缝与偏移 | 正铺步长等于相应砖实体宽高加砖缝。从连续偏移和整数网格索引计算砖位，索引范围预留覆盖边界的余量，包含可能从负坐标进入的砖。贴边候选按步长归一化。周边间隙用于内缩有效外框，和砖缝独立。[索引与正铺](https://github.com/nordstad/partsible/blob/eaee46019645962a0bae1f6573b25f8558bca696/backend/partsible/tile_layout/bonds.py#L33-L119) · [贴边偏移](https://github.com/nordstad/partsible/blob/eaee46019645962a0bae1f6573b25f8558bca696/backend/partsible/tile_layout/solver.py#L93-L115) |
+| 铺法与转向 | 支持正铺、错缝、45° 斜铺、人字和双人字及其斜向形式。90° 整体转向在部分铺法中用交换非方砖宽高表达。人字类生成器为每块砖独立确定朝向。斜铺在局部正交坐标生成位置，再变换回房间坐标。原始砖位显式区分角点锚点与中心锚点。[铺法分派](https://github.com/nordstad/partsible/blob/eaee46019645962a0bae1f6573b25f8558bca696/backend/partsible/tile_layout/solver.py#L75-L90) · [转向逻辑](https://github.com/nordstad/partsible/blob/eaee46019645962a0bae1f6573b25f8558bca696/backend/partsible/tile_layout/solver.py#L288-L316) · [铺法与锚点实现](https://github.com/nordstad/partsible/blob/eaee46019645962a0bae1f6573b25f8558bca696/backend/partsible/tile_layout/bonds.py#L41-L155) · [人字及斜铺](https://github.com/nordstad/partsible/blob/eaee46019645962a0bae1f6573b25f8558bca696/backend/partsible/tile_layout/bonds.py#L159-L453) |
+| 错缝公式 | 第 `j` 行使用 `(j × 比例 × 砖实体宽度) mod 横向步长`。虽然注释将 `1/2` 和 `1/3` 描述为两行或三行重复，有砖缝时公式一般不会在第二或第三行回到零相位。上游回归只检验前两行间的位移，未验证第三行回零。见 GEO-R01。[公式](https://github.com/nordstad/partsible/blob/eaee46019645962a0bae1f6573b25f8558bca696/backend/partsible/tile_layout/bonds.py#L123-L155) · [上游错缝测试](https://github.com/nordstad/partsible/blob/eaee46019645962a0bae1f6573b25f8558bca696/backend/tests/test_tile_layout.py#L444-L461) |
+| 裁切与整切分类 | 轴向砖与有效外框使用矩形交集，点或边相切返回空交集。边界截短分类为 `cut`，开孔重叠分类为 `notched`；开孔完全覆盖则丢弃。轴向开孔随砖记录局部缺口矩形，角度裁切用逐半平面的 Sutherland–Hodgman 法取得外框内的凸多边形，再单独扣除开孔重叠面积，输出的顶点并未重建孔洞或断开组件。角度路径里的 `width/height` 是外包框尺寸，真实边长需要顶点。[轴向裁切](https://github.com/nordstad/partsible/blob/eaee46019645962a0bae1f6573b25f8558bca696/backend/partsible/tile_layout/geometry.py#L168-L271) · [逐边裁切](https://github.com/nordstad/partsible/blob/eaee46019645962a0bae1f6573b25f8558bca696/backend/partsible/tile_layout/geometry.py#L317-L370) · [角度裁切及净域限制](https://github.com/nordstad/partsible/blob/eaee46019645962a0bae1f6573b25f8558bca696/backend/partsible/tile_layout/geometry.py#L402-L478) |
+| 精度与可复现性 | 轴向外框分类使用直接尺寸比较。开孔路径使用 `1e-9` 面积判断，角度裁切中同一 `_EPS` 又用于坐标包含和面积判断，评分模块另有 `1e-6`。这表明需要独立定义长度与面积容差。上游有整砖、边界、开孔、旋转等测试源码。静态审查不足以确认边界数值稳定性、跨运行环境行为或时间预算。[精度常量及裁切](https://github.com/nordstad/partsible/blob/eaee46019645962a0bae1f6573b25f8558bca696/backend/partsible/tile_layout/geometry.py#L212-L274) · [评分精度](https://github.com/nordstad/partsible/blob/eaee46019645962a0bae1f6573b25f8558bca696/backend/partsible/tile_layout/scoring.py#L9-L16) · [上游几何测试](https://github.com/nordstad/partsible/blob/eaee46019645962a0bae1f6573b25f8558bca696/backend/tests/test_tile_layout.py#L75-L207) |
+| 候选枚举、去重与排序 | 每方向默认 `24×24` 个子步长采样，适用铺法额外注入四角贴边候选。去重依据方向、采购量及舍入后的指标签名，首个保留。对剩余项按防窄边、对称、采购量和不同裁切规格判断 Pareto，再排序、截断并推荐。有限采样覆盖的是所选搜索域，指标去重可能合并入口附近形态不同的布局。Tessora 的候选搜索应可复用几何输入语义，并以自身的设计策略决定采样、去重与筛选。[签名及 Pareto](https://github.com/nordstad/partsible/blob/eaee46019645962a0bae1f6573b25f8558bca696/backend/partsible/tile_layout/solver.py#L147-L203) · [枚举及排序](https://github.com/nordstad/partsible/blob/eaee46019645962a0bae1f6573b25f8558bca696/backend/partsible/tile_layout/solver.py#L319-L474) |
+| 材料和评价语义 | 评分以实体覆盖减去缺口得出覆盖面积。`waste_area` 是面净面积减覆盖面积，可能含砖缝和周边间隙，不能直接当作被锯掉的材料面积。轴向余料采用按面积排序的贪心匹配，采购量还经面积下界和备用比例调整。Tessora 需要另外定义锯缝、余料复用和采购假设。[面积统计](https://github.com/nordstad/partsible/blob/eaee46019645962a0bae1f6573b25f8558bca696/backend/partsible/tile_layout/scoring.py#L78-L104) · [余料匹配](https://github.com/nordstad/partsible/blob/eaee46019645962a0bae1f6573b25f8558bca696/backend/partsible/tile_layout/offcuts.py#L25-L94) · [采购量修正](https://github.com/nordstad/partsible/blob/eaee46019645962a0bae1f6573b25f8558bca696/backend/partsible/tile_layout/solver.py#L224-L257) |
+
+### 计算量与证据边界
+
+设单候选生成 `N` 个潜在砖位，有 `H` 个矩形开孔。固定顶点数的轴向求交和斜向外框裁切每砖为常数规模，逐砖检查开孔时，几何工作量推断为 `O(N(1+H))`。正铺默认采样含贴边时，每方向至多尝试 `580` 次，允许两个不同方向时至多 `1160` 次，重复参数或重复指标仍可能先发生计算。设去重后有 `P` 项，源码的两两 Pareto 检查最坏为 `O(P²)`；轴向余料匹配的需求与余料池是嵌套扫描。上述是根据源码结构推断的上界，未测响应时间或内存峰值。[逐砖生成](https://github.com/nordstad/partsible/blob/eaee46019645962a0bae1f6573b25f8558bca696/backend/partsible/tile_layout/solver.py#L102-L142) · [候选生成及去重](https://github.com/nordstad/partsible/blob/eaee46019645962a0bae1f6573b25f8558bca696/backend/partsible/tile_layout/solver.py#L341-L443) · [贪心扫描](https://github.com/nordstad/partsible/blob/eaee46019645962a0bae1f6573b25f8558bca696/backend/partsible/tile_layout/offcuts.py#L64-L87)
+
+## 3. Tessora 的职责边界与复用范围
+
+- **几何参考价值较高**的是原始砖位与裁切的分离、砖实体与网格步长分开、轴向矩形快路径及显式锚点。公开核心的 `geometry.py` 本身只用 Python 标准库，`bonds.py` 加上本地几何模块，适合按文件理解依赖。[几何核心](https://github.com/nordstad/partsible/blob/eaee46019645962a0bae1f6573b25f8558bca696/backend/partsible/tile_layout/geometry.py#L1-L12) · [铺法导入](https://github.com/nordstad/partsible/blob/eaee46019645962a0bae1f6573b25f8558bca696/backend/partsible/tile_layout/bonds.py#L22-L28)
+- **跨层复用成本**集中在坐标与锚点适配、固定偏移入口、砖件标识、数值策略、门洞语义和净几何拓扑。`solver.py` 依赖评分和余料，现有 REST 响应又包含 SVG、颜色及评分字段。上游有阻断服务端栈的测试，并能断开部分依赖，但整个 Partsible 后端仍打包 Web、模型与数据库依赖。复用评审应按拟用模块核单独的依赖清单。[求解器导入](https://github.com/nordstad/partsible/blob/eaee46019645962a0bae1f6573b25f8558bca696/backend/partsible/tile_layout/solver.py#L16-L40) · [隔离测试](https://github.com/nordstad/partsible/blob/eaee46019645962a0bae1f6573b25f8558bca696/backend/tests/test_core_isolation.py#L128-L147) · [包清单](https://github.com/nordstad/partsible/blob/eaee46019645962a0bae1f6573b25f8558bca696/backend/pyproject.toml#L5-L36)
+- **独立的设计评价**由 Tessora 03 方向负责。02 输出真实尺寸、边界接触、砖位及净覆盖等可观察事实。03 决定入口完整性、对齐、对称及窄砖如何影响筛选。材料统计和可施工性应按各自口径使用。对照项目和几何库的复用条件见[技术方案比较](geo-001-options.md)。

@@ -68,7 +68,7 @@ function ringArea(ring: Ring): number {
   }, 0)) / 2;
 }
 
-function surfaceArea(surface: MultiPolygon): number {
+export function surfaceArea(surface: MultiPolygon): number {
   return surface.reduce((sum, polygon) => sum + ringArea(polygon.outer)
     - polygon.holes.reduce((removed, hole) => removed + ringArea(hole), 0), 0);
 }

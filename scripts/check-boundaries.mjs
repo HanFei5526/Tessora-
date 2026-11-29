@@ -8,7 +8,7 @@ const rules = {
   contracts: [], spatial: ['contracts', 'geometry-adapter'],
   'geometry-adapter': ['contracts'], geometry: ['contracts', 'geometry-adapter'],
   design: ['contracts', 'geometry'], ai: ['contracts'], fixtures: ['contracts'],
-  web: ['contracts', 'spatial', 'geometry', 'design', 'ai', 'fixtures'],
+  web: ['contracts', 'geometry-adapter', 'spatial', 'geometry', 'design', 'ai', 'fixtures'],
   api: ['contracts', 'ai'],
 };
 const packages = new Map(paths.map(path => {
@@ -28,7 +28,7 @@ function owner(file) {
 for (const [name, pkg] of packages) {
   const allowed = rules[name.slice('@tessora/'.length)];
   const dependencies = Object.keys(pkg.manifest.dependencies ?? {});
-  const externals = name === '@tessora/web' ? ['react', 'react-dom'] : [];
+  const externals = name === '@tessora/web' ? ['react', 'react-dom'] : name === '@tessora/geometry-adapter' ? ['clipper2-wasm'] : [];
   const permitted = [...allowed.map(value => '@tessora/' + value), ...externals];
   for (const dep of dependencies) {
     if (!permitted.includes(dep)) errors.push(name + ' cannot declare ' + dep);

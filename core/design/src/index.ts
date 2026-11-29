@@ -8,7 +8,7 @@ export interface DesignEngine {
   getEvidence(reference: EvidenceRef): Promise<EngineResult<readonly EvidenceRef[]>>;
 }
 
-export { evaluateLayout, metricIds } from './metrics';
+export { evaluateLayout, metricIds, surfaceArea } from './metrics';
 export type { EvaluationContext } from './metrics';
 export { searchZone } from './search';
 export type { CalculateLayout } from './search';

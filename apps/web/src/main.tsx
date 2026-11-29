@@ -1,184 +1,312 @@
-import { useReducer, useState } from 'react';
+import { useReducer, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
-import { validateLayoutParameters, validateTileSpec } from '@tessora/contracts';
-import type { Point } from '@tessora/contracts';
+import { validateLayoutParameters, validatePolygon, validateTileSpec } from '@tessora/contracts';
+import type { EvaluationResult, Point, Polygon } from '@tessora/contracts';
 import { fixtures } from '@tessora/fixtures';
-import type { Fixture } from '@tessora/fixtures';
 import { PlanPreview } from './plan-preview';
-import { editVertex, openFixture, runFixturePreview, workspaceReducer, workspaceVersion } from './workspace';
-import type { Workspace, WorkspaceAction } from './workspace';
+import type { ShapeSelection } from './plan-preview';
+import { runStudio } from './studio-engine';
+import type { StudioResult } from './studio-engine';
+import { openFixture, workspaceReducer } from './workspace';
+import type { Draft } from './workspace';
 import './styles.css';
 
-function readNumber(data: FormData, name: string): number {
-  const value = data.get(name);
-  return typeof value === 'string' && value.trim() !== '' ? Number(value) : NaN;
-}
+type Drawing = { mode: 'rectangle' | 'polygon' | 'exclusion'; points: readonly Point[] };
+const projectKey = 'tessora-alpha-studio-project-v1';
+const areaFormatter = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 });
 
-interface WorkbenchEditorProps {
-  readonly fixture: Fixture;
-  readonly state: Workspace;
-  readonly dispatch: (action: WorkspaceAction) => void;
-}
-
-function WorkbenchEditor({ fixture, state, dispatch }: WorkbenchEditorProps) {
-  const [roomIndex, setRoomIndex] = useState(0);
-  const [vertexIndex, setVertexIndex] = useState(0);
-  const [vertexError, setVertexError] = useState('');
-  const [parameterError, setParameterError] = useState('');
-  const { draft, preview } = state;
-  const room = draft.plan.rooms[roomIndex];
-  const point = room.boundary.outer[vertexIndex];
-
-  function applyVertex(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    const position: Point = [readNumber(data, 'x'), readNumber(data, 'y')];
-    // The viewport must remain usable for numeric drafts outside ordinary room dimensions.
-    if (position.some(value => !Number.isFinite(value) || Math.abs(value) > 1e9)) {
-      setVertexError('请输入 −1,000,000,000 至 1,000,000,000 毫米之间的坐标。');
-      return;
-    }
-    const result = editVertex(draft, room.id, vertexIndex, position, 'app-space-' + (state.revision + 1));
-    if (!result.ok) {
-      setVertexError(result.issues[0].message);
-      return;
-    }
-    setVertexError('');
-    dispatch({ type: 'edit', draft: result.value });
-  }
-
-  function applyLayout(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    const tile = validateTileSpec({
-      ...draft.tile,
-      widthMm: readNumber(data, 'width'), heightMm: readNumber(data, 'height'),
-    });
-    const layout = validateLayoutParameters({
-      ...draft.layout,
-      jointMm: readNumber(data, 'joint'),
-      offsetMm: [readNumber(data, 'offset-x'), readNumber(data, 'offset-y')],
-      angleDegrees: readNumber(data, 'angle'),
-    });
-    if (!tile.ok || !layout.ok) {
-      setParameterError('砖宽和砖长须大于零，砖缝须为非负数，方向和偏移须为有效数字。');
-      return;
-    }
-    setParameterError('');
-    dispatch({ type: 'edit', draft: { ...draft, tile: tile.value, layout: layout.value } });
-  }
-
-  async function inspect() {
-    const version = workspaceVersion(state, crypto.randomUUID());
-    dispatch({ type: 'run', version });
-    try {
-      const response = await runFixturePreview({ version, input: draft });
-      dispatch({ type: 'response', response });
-    } catch {
-      dispatch({ type: 'response', response: { version, result: {
-        ok: false, kind: 'failed', issues: [{ code: 'preview-failed', path: '', message: '测试替身调用失败，可再次尝试。' }],
-      } } });
-    }
-  }
-
-  function restoreEdit(type: 'undo' | 'redo') {
-    setVertexError('');
-    setParameterError('');
-    dispatch({ type });
-  }
-
-  let status = '';
-  if (preview.state === 'running') status = '正在校验已应用的输入…';
-  if (preview.state === 'ready') status = preview.result.ok
-    ? '测试接口已响应 · ' + preview.result.value.rooms + ' 个房间，' + preview.result.value.connections + ' 处连接'
-    : preview.result.issues.map(issue => issue.message).join(' ');
-
-  return (
-    <section className="detail" aria-labelledby="fixture-title">
-      <div className="detail-heading">
-        <div><span className="fixture-id">{fixture.id}</span><h2 id="fixture-title">{fixture.name}</h2></div>
-        <div className="history" aria-label="编辑历史">
-          <button disabled={!state.past.length} onClick={() => restoreEdit('undo')}>撤销</button>
-          <button disabled={!state.future.length} onClick={() => restoreEdit('redo')}>重做</button>
-        </div>
-      </div>
-      <p className="description">{fixture.description}</p>
-      <PlanPreview plan={draft.plan} name={fixture.name} activeRoom={room.id} />
-      <div className="editors">
-        <form className="editor" aria-labelledby="vertex-title" onSubmit={applyVertex}>
-          <h3 id="vertex-title">轮廓顶点</h3>
-          <div className="field-grid">
-            <label>房间<select value={roomIndex} onChange={event => {
-              setRoomIndex(Number(event.target.value));
-              setVertexIndex(0);
-              setVertexError('');
-            }}>
-              {draft.plan.rooms.map((item, index) => <option key={item.id} value={index}>{'房间 ' + (index + 1)}</option>)}
-            </select></label>
-            <label>顶点<select value={vertexIndex} onChange={event => {
-              setVertexIndex(Number(event.target.value));
-              setVertexError('');
-            }}>
-              {room.boundary.outer.map((_, index) => <option key={index} value={index}>{'顶点 ' + (index + 1)}</option>)}
-            </select></label>
-            <label>X 坐标（mm）<input key={room.id + ':' + vertexIndex + ':x:' + point[0]} aria-describedby="vertex-error" aria-invalid={Boolean(vertexError)} name="x" type="number" step="any" required defaultValue={point[0]} /></label>
-            <label>Y 坐标（mm）<input key={room.id + ':' + vertexIndex + ':y:' + point[1]} aria-describedby="vertex-error" aria-invalid={Boolean(vertexError)} name="y" type="number" step="any" required defaultValue={point[1]} /></label>
-          </div>
-          <p id="vertex-error" className="field-error" role="alert">{vertexError}</p>
-          <button className="secondary" type="submit">应用顶点</button>
-        </form>
-        <form className="editor" aria-labelledby="layout-title" onSubmit={applyLayout}>
-          <h3 id="layout-title">铺贴参数</h3>
-          <div className="field-grid" key={JSON.stringify([draft.tile, draft.layout])}>
-            <label>砖宽（mm）<input name="width" aria-describedby="parameter-error" type="number" required min="0" step="any" defaultValue={draft.tile.widthMm} /></label>
-            <label>砖长（mm）<input name="height" aria-describedby="parameter-error" type="number" required min="0" step="any" defaultValue={draft.tile.heightMm} /></label>
-            <label>砖缝（mm）<input name="joint" aria-describedby="parameter-error" type="number" required min="0" step="any" defaultValue={draft.layout.jointMm} /></label>
-            <label>方向（°）<input name="angle" aria-describedby="parameter-error" type="number" required step="any" defaultValue={draft.layout.angleDegrees} /></label>
-            <label>X 偏移（mm）<input name="offset-x" aria-describedby="parameter-error" type="number" required step="any" defaultValue={draft.layout.offsetMm[0]} /></label>
-            <label>Y 偏移（mm）<input name="offset-y" aria-describedby="parameter-error" type="number" required step="any" defaultValue={draft.layout.offsetMm[1]} /></label>
-          </div>
-          <p id="parameter-error" className="field-error" role="alert">{parameterError}</p>
-          <button className="secondary" type="submit">应用参数</button>
-        </form>
-      </div>
-      <div className="test-area">
-        <button className="action" onClick={() => { void inspect(); }} disabled={preview.state === 'running'}>调用测试替身</button>
-        <output aria-live="polite">{status}</output>
-      </div>
-    </section>
-  );
+function MetricList({ evaluations }: { evaluations: readonly EvaluationResult[] }) {
+  if (!evaluations.length) return <p className="muted">当前计算未返回可展示的指标。</p>;
+  const names: Readonly<Record<string, string>> = {
+    'joint-mirror-deviation': '砖缝镜像', 'focus-full-tile-coverage': '重点区整砖覆盖',
+    'reference-joint-distance': '砖缝对齐', 'min-rectangular-cut-width': '最小边砖宽',
+  };
+  return <dl className="metrics">{evaluations.map((item, index) => <div key={item.metricId + index}>
+    <dt>{names[item.metricId] ?? item.metricId}</dt>
+    <dd title={item.value.state === 'measured' ? undefined : item.value.reason}>{item.value.state === 'measured' ? areaFormatter.format(item.value.value) + (item.unit ? ' ' + item.unit : '') : {missing:'待设参考', 'not-applicable':'不适用', invalid:'输入无效', failed:'计算失败'}[item.value.state]}</dd>
+  </div>)}</dl>;
 }
 
 function Workbench() {
-  const [selected, setSelected] = useState<Fixture>(fixtures[1]);
-  const [drafts, dispatch] = useReducer(
-    (drafts: ReadonlyMap<string, Workspace>, event: { fixture: Fixture; action: WorkspaceAction }) => {
-      const id = event.fixture.id;
-      const previous = drafts.get(id) ?? openFixture(event.fixture);
-      const next = workspaceReducer(previous, event.action);
-      return next === previous ? drafts : new Map(drafts).set(id, next);
-    },
-    new Map<string, Workspace>(),
-  );
+  const [workspace, dispatch] = useReducer(workspaceReducer, fixtures[0], openFixture);
+  const [fixtureId, setFixtureId] = useState(fixtures[0].id);
+  const [roomIndex, setRoomIndex] = useState(0);
+  const [selection, setSelection] = useState<ShapeSelection | null>(null);
+  const [vertex, setVertex] = useState(0);
+  const [drawing, setDrawing] = useState<Drawing>();
+  const [result, setResult] = useState<StudioResult>();
+  const appliedResult = useRef<StudioResult>(undefined);
+  const [candidates, setCandidates] = useState<readonly StudioResult[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState('');
+  const serial = useRef(0);
+  const { draft } = workspace;
+  const room = draft.plan.rooms[roomIndex] ?? draft.plan.rooms[0];
+  const focus = draft.plan.elements.find(item => item.id === 'studio-focus')?.footprint;
+  const [focusStart, , focusEnd] = focus?.outer ?? [];
+  const [viewingCandidate, setViewingCandidate] = useState(false);
+  const target = selection?.kind === 'room'
+    ? draft.plan.rooms.find(item => item.id === selection.id)?.boundary
+    : draft.plan.elements.find(item => item.id === selection?.id)?.footprint;
+  const selectedVertex = target?.outer[vertex];
 
+  function clearResults() {
+    ++serial.current;
+    setBusy(false);
+    setResult(undefined);
+    appliedResult.current = undefined;
+    setCandidates([]);
+    setViewingCandidate(false);
+  }
+
+  function edit(next: Draft) {
+    clearResults();
+    dispatch({ type: 'edit', draft: next });
+    setStatus('');
+  }
+
+  function loadFixture(id: string) {
+    const fixture = fixtures.find(item => item.id === id);
+    if (!fixture) return;
+    edit(openFixture(fixture).draft);
+    setFixtureId(id);
+    setRoomIndex(0);
+    setSelection(null);
+    setDrawing(undefined);
+  }
+
+  function finishShape(tool: Drawing) {
+    const { points, mode } = tool;
+    const [a, b] = points;
+    const outer: readonly Point[] = mode === 'rectangle' && a && b
+      ? [a, [b[0], a[1]], b, [a[0], b[1]]] : points;
+    const checked = validatePolygon({ outer, holes: [] });
+    if (!checked.ok) {
+      setStatus('请绘制至少三个不重复的顶点。矩形应有非零宽高。');
+      if (mode === 'rectangle') setDrawing({ mode, points: [] });
+      return;
+    }
+    const next = { ...draft.plan, revision: crypto.randomUUID() };
+    if (mode === 'exclusion') {
+      const element = { id: crypto.randomUUID(), footprint: checked.value, role: 'confirmed-exclusion' as const };
+      edit({ ...draft, plan: { ...next, elements: [...next.elements, element] } });
+      setSelection({ kind: 'element', id: element.id });
+    } else if (room) {
+      edit({ ...draft, plan: { ...next, rooms: next.rooms.map(item => item.id === room.id ? { ...item, boundary: checked.value } : item) } });
+      setSelection({ kind: 'room', id: room.id });
+    }
+    setVertex(0);
+    setDrawing(undefined);
+  }
+
+  function appendPoint(point: Point) {
+    if (!drawing) return;
+    const next = { ...drawing, points: [...drawing.points, point] };
+    setDrawing(next);
+    if (next.mode === 'rectangle' && next.points.length === 2) finishShape(next);
+  }
+
+  function updateVertex(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selection || !target) return;
+    const data = new FormData(event.currentTarget);
+    const point: Point = [Number(data.get('x')), Number(data.get('y'))];
+    const checked = validatePolygon({ ...target, outer: target.outer.map((item, i) => i === vertex ? point : item) });
+    if (!checked.ok) { setStatus('该坐标无效或与其他顶点重合。'); return; }
+    const plan = { ...draft.plan, revision: crypto.randomUUID() };
+    const spatialUpdate = selection.kind === 'room'
+      ? { rooms: plan.rooms.map(item => item.id === selection.id ? { ...item, boundary: checked.value } : item) }
+      : { elements: plan.elements.map(item => item.id === selection.id ? { ...item, footprint: checked.value } : item) };
+    edit({ ...draft, plan: { ...plan, ...spatialUpdate } });
+  }
+
+  async function calculate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!room) return;
+    const data = new FormData(event.currentTarget);
+    const read = (key: string) => Number(data.get(key));
+    const tile = validateTileSpec({ ...draft.tile, widthMm: read('width'), heightMm: read('height') });
+    const layout = validateLayoutParameters({
+      ...draft.layout, jointMm: read('joint'), angleDegrees: read('angle'), offsetMm: [read('x'), read('y')],
+    });
+    if (!tile.ok || !layout.ok) { setStatus('请检查砖规格、砖缝、方向和偏移。'); return; }
+    const focusInput = ['focus-x', 'focus-y', 'focus-width', 'focus-height'].map(key => String(data.get(key) ?? '').trim());
+    let focusShape: Polygon | undefined;
+    if (focusInput.some(Boolean)) {
+      const [x, y, width, height] = focusInput.map(Number);
+      if (focusInput.some(value => !value) || ![x, y, width, height].every(Number.isFinite) || width <= 0 || height <= 0) {
+        setStatus('请填写重点区域的起点、宽度与高度，或清空全部字段。');
+        return;
+      }
+      focusShape = { outer: [[x, y], [x + width, y], [x + width, y + height], [x, y + height]], holes: [] };
+    }
+    const unchangedFocus = JSON.stringify(focus) === JSON.stringify(focusShape);
+    const otherElements = draft.plan.elements.filter(item => item.id !== 'studio-focus');
+    const elements = focusShape
+      ? [...otherElements, { id: 'studio-focus', footprint: focusShape, role: 'reference' as const }]
+      : otherElements;
+    const plan = unchangedFocus ? draft.plan : { ...draft.plan, revision: crypto.randomUUID(), elements };
+    const next = { ...draft, plan, tile: tile.value, layout: layout.value };
+    const optimize = (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'optimize';
+    edit(next);
+    const id = serial.current;
+    setBusy(true);
+    setStatus(optimize ? '正在比较真实铺贴方案…' : '正在计算真实铺贴…');
+    try {
+      const computed = await runStudio(next.plan, room.id, next.tile, next.layout, optimize, focusShape);
+      if (id !== serial.current) return;
+      appliedResult.current = computed.current;
+      setResult(computed.current);
+      setCandidates(computed.candidates);
+      setStatus(optimize && !computed.candidates.length ? '没有可比较的候选方案。' : '');
+    } catch (error) {
+      if (id === serial.current) setStatus(error instanceof Error ? error.message : '计算未完成。');
+    } finally {
+      if (id === serial.current) setBusy(false);
+    }
+  }
+
+  function projectAction(action: 'save' | 'restore') {
+    try {
+      if (action === 'save') {
+        localStorage.setItem(projectKey, JSON.stringify({ version: 1, fixtureId, draft }));
+        setStatus('已将应用的空间与参数保存到此浏览器。');
+        return;
+      }
+      const value = JSON.parse(localStorage.getItem(projectKey) ?? 'null') as null | { version: number; fixtureId: string; draft: Draft };
+      if (value?.version !== 1 || !value.draft.plan.rooms.length || !validateTileSpec(value.draft.tile).ok
+        || !validateLayoutParameters(value.draft.layout).ok) throw new Error();
+      edit(value.draft);
+      setFixtureId(value.fixtureId);
+      setSelection(null);
+      setRoomIndex(0);
+      setDrawing(undefined);
+      setStatus('已恢复项目。计算结果可重新生成。');
+    } catch { setStatus(action === 'save' ? '浏览器无法保存项目。' : '未找到可恢复的项目。'); }
+  }
+
+  function selectShape(next: ShapeSelection | null) {
+    setSelection(next);
+    setVertex(0);
+    if (next?.kind === 'room' && next.id !== room?.id) {
+      setRoomIndex(draft.plan.rooms.findIndex(item => item.id === next.id));
+      clearResults();
+    }
+  }
+
+  function applyCandidate(candidate: StudioResult) {
+    ++serial.current;
+    dispatch({ type: 'edit', draft: { ...draft, layout: candidate.layout } });
+    appliedResult.current = candidate;
+    setResult(candidate);
+    setViewingCandidate(false);
+    setStatus('候选方案已应用。');
+  }
+
+  function history(type: 'undo' | 'redo') {
+    clearResults();
+    dispatch({ type });
+    setSelection(null);
+    setDrawing(undefined);
+    setStatus('');
+  }
+
+  const fixtureName = fixtures.find(item => item.id === fixtureId)?.name ?? '本地项目';
+  const editedShape: Polygon | undefined = target;
   return (
     <>
-      <header><div className="identity"><span className="mark" aria-hidden="true" /><strong>Tessora</strong><span>序格</span></div><span className="version">v0.1.0-alpha</span></header>
-      <main>
-        <h1>研发工作台</h1>
-        <div className="workspace">
-          <nav aria-label="标准夹具">
-            <h2>标准夹具</h2>
-            {fixtures.map(fixture => (
-              <button key={fixture.id} aria-pressed={selected.id === fixture.id} onClick={() => setSelected(fixture)}>
-                <span>{fixture.id}</span>{fixture.name}
-              </button>
-            ))}
-          </nav>
-          <WorkbenchEditor key={selected.id} fixture={selected} state={drafts.get(selected.id) ?? openFixture(selected)}
-            dispatch={action => dispatch({ fixture: selected, action })} />
+      <header className="project-bar">
+        <div className="identity"><span className="mark" aria-hidden="true" /><div><strong>Tessora</strong><span>Alpha Test Studio</span></div></div>
+        <label className="project-select"><span className="sr-only">标准测试空间</span><select value={fixtureId} onChange={event => loadFixture(event.target.value)}>
+          {fixtures.map(item => <option key={item.id} value={item.id}>{item.id} · {item.name}</option>)}
+        </select></label>
+        <div className="project-actions">
+          <button title="撤销" disabled={!workspace.past.length} onClick={() => history('undo')}>撤销</button>
+          <button title="重做" disabled={!workspace.future.length} onClick={() => history('redo')}>重做</button>
+          <button onClick={() => projectAction('restore')}>恢复</button>
+          <button title="保存已应用的空间与参数" className="save" onClick={() => projectAction('save')}>保存</button>
         </div>
+      </header>
+      <main className="studio">
+        <section className="canvas-area" aria-label="空间画布">
+          <div className="canvas-tools" aria-label="绘制工具">
+            <button aria-pressed={!drawing} onClick={() => setDrawing(undefined)}>选取</button>
+            {([['rectangle', '矩形'], ['polygon', '多边形'], ['exclusion', '排除区']] as const).map(([mode, name]) =>
+              <button key={mode} aria-pressed={drawing?.mode === mode} onClick={() => { setDrawing({ mode, points: [] }); setStatus(''); }}>{name}</button>,
+            )}
+            {drawing && drawing.mode !== 'rectangle' && <button disabled={drawing.points.length < 3} onClick={() => finishShape(drawing)}>完成绘制</button>}
+          </div>
+          <PlanPreview plan={draft.plan} name={fixtureName} selected={selection}
+            tiles={result?.tiles ?? []} drawing={drawing?.points} onAdd={appendPoint} onSelect={selectShape} onVertex={setVertex} />
+          <div className="canvas-label">
+            <span>{drawing ? drawing.mode === 'rectangle' ? '点击两个对角点，替换当前轮廓' : '逐点点击画布，然后完成绘制' : fixtureName}</span>
+            <span>mm</span>
+          </div>
+        </section>
+        <aside className="inspector" aria-label="参数与设计结果">
+          <h1>{selection ? selection.kind === 'element' ? '排除区' : '空间轮廓' : '铺贴设计'}</h1>
+          <form onSubmit={calculate} className="section" key={JSON.stringify([draft.tile, draft.layout, focus])}>
+            <h2>铺贴参数</h2>
+            <div className="fields">
+              <label>砖宽（mm）<input name="width" type="number" min="0.01" step="any" required defaultValue={draft.tile.widthMm} /></label>
+              <label>砖长（mm）<input name="height" type="number" min="0.01" step="any" required defaultValue={draft.tile.heightMm} /></label>
+              <label>砖缝（mm）<input name="joint" type="number" min="0" step="any" required defaultValue={draft.layout.jointMm} /></label>
+              <label>方向（°，支持 0°）<input name="angle" type="number" step="any" required defaultValue={draft.layout.angleDegrees} /></label>
+            </div>
+            <details><summary>精确偏移</summary><div className="fields">
+              <label>X（mm）<input name="x" type="number" step="any" required defaultValue={draft.layout.offsetMm[0]} /></label>
+              <label>Y（mm）<input name="y" type="number" step="any" required defaultValue={draft.layout.offsetMm[1]} /></label>
+            </div></details>
+            <details><summary>重点区域</summary><div className="fields">
+              <label>起点 X（mm）<input name="focus-x" type="number" step="any" defaultValue={focusStart?.[0]} /></label>
+              <label>起点 Y（mm）<input name="focus-y" type="number" step="any" defaultValue={focusStart?.[1]} /></label>
+              <label>宽（mm）<input name="focus-width" type="number" step="any" defaultValue={focusStart && focusEnd ? focusEnd[0] - focusStart[0] : undefined} /></label>
+              <label>高（mm）<input name="focus-height" type="number" step="any" defaultValue={focusStart && focusEnd ? focusEnd[1] - focusStart[1] : undefined} /></label>
+            </div></details>
+            <div className="run-actions">
+              <button className="primary" disabled={busy || !room} type="submit" value="calculate">计算铺贴</button>
+              <button disabled={busy || !room} type="submit" value="optimize">优化方案</button>
+            </div>
+          </form>
+          {editedShape && selectedVertex && <form className="section" onSubmit={updateVertex} key={selection?.id + ':' + vertex + ':' + selectedVertex.join(',')}>
+            <h2>对象顶点</h2>
+            <label>当前顶点<select value={vertex} onChange={event => setVertex(Number(event.target.value))}>
+              {editedShape.outer.map((_, i) => <option key={i} value={i}>{i + 1}</option>)}
+            </select></label>
+            <div className="fields">
+              <label>X（mm）<input name="x" type="number" step="any" required defaultValue={selectedVertex[0]} /></label>
+              <label>Y（mm）<input name="y" type="number" step="any" required defaultValue={selectedVertex[1]} /></label>
+            </div>
+            <button type="submit">应用坐标</button>
+          </form>}
+          <output className="status" aria-live="polite">{status}</output>
+          {result && <section className="section results">
+            <h2>{viewingCandidate ? '候选预览' : '设计结果'}</h2>
+            {viewingCandidate && <button onClick={() => {
+              setResult(appliedResult.current);
+              setViewingCandidate(false);
+            }}>返回已应用方案</button>}
+            <p>{result.tiles.length} 个格位 · {areaFormatter.format(result.areaMm2 / 1e6)} m²</p>
+            <MetricList evaluations={result.evaluations} />
+            {candidates.length > 0 && <details open><summary>候选方案（{candidates.length}）</summary><p className="muted">依据最小矩形边砖宽度比较最多 5 组起铺偏移。</p>
+              {candidates.map((candidate, i) => <div className="candidate" key={candidate.id}>
+                <strong>方案 {i + 1}</strong>
+                <p>偏移 {candidate.layout.offsetMm.map(v => areaFormatter.format(v)).join(' / ')} mm</p>
+                <MetricList evaluations={candidate.evaluations} />
+                <div className="candidate-actions">
+                  <button aria-pressed={result.id === candidate.id} onClick={() => { setResult(candidate); setViewingCandidate(true); }}>预览</button>
+                  <button onClick={() => applyCandidate(candidate)}>应用</button>
+                </div>
+              </div>)}
+            </details>}
+          </section>}
+          <details className="section advanced"><summary>高级工具</summary>
+            <p className="muted">设计参考轴和 AI 工具待接入。</p>
+            {result && <details><summary>几何证据</summary><ul className="evidence">{result.evaluations.flatMap(metric => metric.evidence).map((item, index) => <li key={index}>{item.kind} · {item.objectId}</li>)}</ul></details>}
+            <p className="muted">引擎错误会显示在当前操作下方。</p>
+          </details>
+        </aside>
       </main>
     </>
   );

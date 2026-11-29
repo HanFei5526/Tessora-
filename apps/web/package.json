@@ -12,6 +12,10 @@
     "@tessora/contracts": "0.1.0-alpha",
     "@tessora/fixtures": "0.1.0-alpha",
     "react": "19.2.6",
-    "react-dom": "19.2.6"
+    "react-dom": "19.2.6",
+    "@tessora/geometry-adapter": "0.1.0-alpha",
+    "@tessora/spatial": "0.1.0-alpha",
+    "@tessora/geometry": "0.1.0-alpha",
+    "@tessora/design": "0.1.0-alpha"
   }
 }

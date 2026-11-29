@@ -1,0 +1,12 @@
+{
+  "name": "tessora-geo-002-clipper2-spike",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "node ../../../node_modules/typescript/bin/tsc -p tsconfig.json",
+    "test": "node ../../../node_modules/vitest/vitest.mjs run"
+  },
+  "devDependencies": {
+    "clipper2-wasm": "0.4.0"
+  }
+}

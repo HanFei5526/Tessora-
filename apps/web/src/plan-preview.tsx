@@ -1,4 +1,5 @@
-import type { MouseEvent } from 'react';
+import { useRef } from 'react';
+import type { MouseEvent, PointerEvent } from 'react';
 import type { FloorPlan, Point, Polygon, TileInstance } from '@tessora/contracts';
 
 export function toSvgPoint([x, y]: Point): Point {
@@ -12,7 +13,7 @@ export function polygonPath(polygon: Polygon): string {
 
 export function previewBox(polygons: readonly Polygon[]): string {
   const points = polygons.flatMap(polygon => [polygon.outer, ...polygon.holes].flatMap(ring => ring.map(toSvgPoint)));
-  if (points.length === 0) return '0 0 1000 1000';
+  if (points.length === 0) return '0 -4500 6000 4500';
   let [left, top] = points[0];
   let right = left;
   let bottom = top;
@@ -34,14 +35,44 @@ interface PreviewProps {
   readonly plan: FloorPlan;
   readonly name: string;
   readonly selected: ShapeSelection | null;
+  readonly roomId?: string;
   readonly tiles: readonly TileInstance[];
   readonly drawing?: readonly Point[];
   readonly onAdd: (point: Point) => void;
   readonly onSelect: (selection: ShapeSelection | null) => void;
   readonly onVertex: (index: number) => void;
+  readonly onGridDrag: (delta: Point, phase: 'move' | 'end' | 'cancel') => void;
 }
 
-export function PlanPreview({ plan, name, selected, tiles, drawing, onAdd, onSelect, onVertex }: PreviewProps) {
+export function PlanPreview({ plan, name, selected, roomId, tiles, drawing, onAdd, onSelect, onVertex, onGridDrag }: PreviewProps) {
+  const gesture = useRef<{ id: number; origin: Point; transform: DOMMatrix; moved: boolean }>(undefined);
+  const ignoreClick = useRef(false);
+
+  function startGrid(event: PointerEvent<SVGSVGElement>) {
+    if (drawing || gesture.current || event.button !== 0 || !(event.target as Element).closest('.tiles path')) return;
+    const matrix = event.currentTarget.getScreenCTM();
+    if (!matrix) return;
+    gesture.current = { id: event.pointerId, origin: [event.clientX, event.clientY], transform: matrix.inverse(), moved: false };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+
+  function updateGrid(event: PointerEvent<SVGSVGElement>, phase: 'move' | 'end' | 'cancel') {
+    const drag = gesture.current;
+    if (!drag || drag.id !== event.pointerId) return;
+    if (phase !== 'move') {
+      gesture.current = undefined;
+      if (drag.moved) {
+        ignoreClick.current = true;
+        setTimeout(() => { ignoreClick.current = false; }, 0);
+      }
+    }
+    const x = event.clientX - drag.origin[0];
+    const y = event.clientY - drag.origin[1];
+    if (!drag.moved && Math.hypot(x, y) < 3) return;
+    drag.moved = true;
+    const delta = new DOMPoint(x, y, 0, 0).matrixTransform(drag.transform);
+    onGridDrag([delta.x, -delta.y], phase);
+  }
   const shapes = [
     ...plan.rooms.map(room => ({ id: room.id, shape: room.boundary, kind: 'room' as const })),
     ...plan.elements.filter(element => element.id !== 'studio-focus').map(element => ({ id: element.id, shape: element.footprint, kind: 'element' as const })),
@@ -51,6 +82,7 @@ export function PlanPreview({ plan, name, selected, tiles, drawing, onAdd, onSel
   const markRadius = Number(viewBox.split(' ')[2]) * 0.008;
 
   function handleClick(event: MouseEvent<SVGSVGElement>) {
+    if (ignoreClick.current) return;
     if (!drawing) {
       onSelect(null);
       return;
@@ -62,15 +94,22 @@ export function PlanPreview({ plan, name, selected, tiles, drawing, onAdd, onSel
   }
 
   return (
-    <svg className={drawing ? 'plan drawing' : 'plan'} role="group" aria-label={name + '二维画布'} viewBox={viewBox} onClick={handleClick}>
+    <svg className={drawing ? 'plan drawing' : 'plan'} role="group" aria-label={name + '二维画布'} viewBox={viewBox} onClick={handleClick}
+      onPointerDown={startGrid} onPointerMove={event => updateGrid(event, 'move')}
+      onPointerUp={event => updateGrid(event, 'end')} onPointerCancel={event => updateGrid(event, 'cancel')}
+      onLostPointerCapture={event => updateGrid(event, 'cancel')}>
       {plan.connections.map(edge => <path key={edge.openingId} className="threshold" d={polygonPath(edge.threshold)} fillRule="evenodd" />)}
       {shapes.map(({ id, shape, kind }) =>
         <path key={kind + ':' + id} className={kind + (id === selected?.id && kind === selected.kind ? ' selected' : '')}
           d={polygonPath(shape)} fillRule="evenodd" vectorEffect="non-scaling-stroke" onClick={event => {
+            if (ignoreClick.current) return;
             if (!drawing) { event.stopPropagation(); onSelect({ kind, id }); }
           }} />,
       )}
-      <g className="tiles" aria-hidden="true">
+      <g className="tiles" aria-hidden="true" onClick={event => {
+        event.stopPropagation();
+        if (!ignoreClick.current && !drawing && roomId) onSelect({ kind: 'room', id: roomId });
+      }}>
         {tiles.flatMap(tile => tile.components.map(component =>
           <path key={tile.id + ':' + component.id} d={polygonPath(component.shape)} fillRule="evenodd" vectorEffect="non-scaling-stroke" />,
         ))}

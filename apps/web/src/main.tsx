@@ -29,8 +29,14 @@ function MetricList({ evaluations }: { evaluations: readonly EvaluationResult[] 
 }
 
 function Workbench() {
-  const [workspace, dispatch] = useReducer(workspaceReducer, fixtures[0], openFixture);
-  const [fixtureId, setFixtureId] = useState(fixtures[0].id);
+  const [workspace, dispatch] = useReducer(workspaceReducer, undefined, () => {
+    const defaults = openFixture(fixtures[0]);
+    return { ...defaults, snapshotId: 'custom', draft: {
+      ...defaults.draft,
+      plan: { ...defaults.draft.plan, id: 'custom-plan', revision: 'empty', rooms: [], walls: [], openings: [], elements: [], connections: [] },
+    } };
+  });
+  const [fixtureId, setFixtureId] = useState('');
   const [roomIndex, setRoomIndex] = useState(0);
   const [selection, setSelection] = useState<ShapeSelection | null>(null);
   const [vertex, setVertex] = useState(0);
@@ -41,6 +47,7 @@ function Workbench() {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
   const serial = useRef(0);
+  const gridDrag = useRef<{ frame?: number; offset: Point }>(undefined);
   const { draft } = workspace;
   const room = draft.plan.rooms[roomIndex] ?? draft.plan.rooms[0];
   const focus = draft.plan.elements.find(item => item.id === 'studio-focus')?.footprint;
@@ -53,6 +60,8 @@ function Workbench() {
 
   function clearResults() {
     ++serial.current;
+    if (gridDrag.current?.frame !== undefined) cancelAnimationFrame(gridDrag.current.frame);
+    gridDrag.current = undefined;
     setBusy(false);
     setResult(undefined);
     appliedResult.current = undefined;
@@ -68,8 +77,9 @@ function Workbench() {
 
   function loadFixture(id: string) {
     const fixture = fixtures.find(item => item.id === id);
-    if (!fixture) return;
-    edit(openFixture(fixture).draft);
+    if (fixture) edit(openFixture(fixture).draft);
+    else edit({ ...draft, plan: { ...draft.plan, id: 'custom-plan', revision: crypto.randomUUID(),
+      rooms: [], walls: [], openings: [], elements: [], connections: [] } });
     setFixtureId(id);
     setRoomIndex(0);
     setSelection(null);
@@ -92,9 +102,15 @@ function Workbench() {
       const element = { id: crypto.randomUUID(), footprint: checked.value, role: 'confirmed-exclusion' as const };
       edit({ ...draft, plan: { ...next, elements: [...next.elements, element] } });
       setSelection({ kind: 'element', id: element.id });
-    } else if (room) {
-      edit({ ...draft, plan: { ...next, rooms: next.rooms.map(item => item.id === room.id ? { ...item, boundary: checked.value } : item) } });
-      setSelection({ kind: 'room', id: room.id });
+    } else {
+      const id = room?.id ?? crypto.randomUUID();
+      const rooms = room
+        ? next.rooms.map(item => item.id === id ? { ...item, boundary: checked.value } : item)
+        : [{ id, boundary: checked.value }];
+      const updated = { ...draft, plan: { ...next, rooms } };
+      edit(updated);
+      setSelection({ kind: 'room', id });
+      void compute(updated, id, false, focus);
     }
     setVertex(0);
     setDrawing(undefined);
@@ -150,11 +166,15 @@ function Workbench() {
     const next = { ...draft, plan, tile: tile.value, layout: layout.value };
     const optimize = (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'optimize';
     edit(next);
+    void compute(next, room.id, optimize, focusShape);
+  }
+
+  async function compute(next: Draft, roomId: string, optimize: boolean, focusShape?: Polygon) {
     const id = serial.current;
     setBusy(true);
     setStatus(optimize ? '正在比较真实铺贴方案…' : '正在计算真实铺贴…');
     try {
-      const computed = await runStudio(next.plan, room.id, next.tile, next.layout, optimize, focusShape);
+      const computed = await runStudio(next.plan, roomId, next.tile, next.layout, optimize, focusShape);
       if (id !== serial.current) return;
       appliedResult.current = computed.current;
       setResult(computed.current);
@@ -167,6 +187,47 @@ function Workbench() {
     }
   }
 
+  function moveGrid(delta: Point, phase: 'move' | 'end' | 'cancel') {
+    if (!room || viewingCandidate) return;
+    const roomId = room.id;
+    const active = gridDrag.current;
+    if (active?.frame !== undefined) cancelAnimationFrame(active.frame);
+    const id = ++serial.current;
+    if (phase === 'cancel') {
+      gridDrag.current = undefined;
+      setResult(appliedResult.current);
+      return;
+    }
+    const drag = gridDrag.current ??= { offset: draft.layout.offsetMm };
+    const offsetMm: Point = [
+      Math.round(drag.offset[0] + delta[0]),
+      Math.round(drag.offset[1] + delta[1]),
+    ];
+    const next = { ...draft, layout: { ...draft.layout, offsetMm } };
+    setCandidates([]);
+    async function preview() {
+      try {
+        const { current } = await runStudio(next.plan, roomId, next.tile, next.layout, false, focus);
+        if (id !== serial.current) return;
+        setResult(current);
+        if (phase === 'end') {
+          appliedResult.current = current;
+          dispatch({ type: 'edit', draft: next });
+        }
+        setStatus('');
+      } catch (error) {
+        if (id !== serial.current) return;
+        setResult(appliedResult.current);
+        setStatus(error instanceof Error ? error.message : '无法更新铺贴位置。');
+      }
+    }
+    if (phase === 'move') drag.frame = requestAnimationFrame(() => { void preview(); });
+    else {
+      gridDrag.current = undefined;
+      void preview();
+    }
+  }
+
   function projectAction(action: 'save' | 'restore') {
     try {
       if (action === 'save') {
@@ -175,14 +236,16 @@ function Workbench() {
         return;
       }
       const value = JSON.parse(localStorage.getItem(projectKey) ?? 'null') as null | { version: number; fixtureId: string; draft: Draft };
-      if (value?.version !== 1 || !value.draft.plan.rooms.length || !validateTileSpec(value.draft.tile).ok
+      if (value?.version !== 1 || !Array.isArray(value.draft.plan.rooms) || !validateTileSpec(value.draft.tile).ok
         || !validateLayoutParameters(value.draft.layout).ok) throw new Error();
       edit(value.draft);
       setFixtureId(value.fixtureId);
       setSelection(null);
       setRoomIndex(0);
       setDrawing(undefined);
-      setStatus('已恢复项目。计算结果可重新生成。');
+      const restored = value.draft.plan.rooms[0];
+      if (restored) void compute(value.draft, restored.id, false, value.draft.plan.elements.find(item => item.id === 'studio-focus')?.footprint);
+      else setStatus('已恢复空白项目。');
     } catch { setStatus(action === 'save' ? '浏览器无法保存项目。' : '未找到可恢复的项目。'); }
   }
 
@@ -205,11 +268,15 @@ function Workbench() {
   }
 
   function history(type: 'undo' | 'redo') {
+    const restored = type === 'undo' ? workspace.past.at(-1) : workspace.future[0];
+    if (!restored) return;
     clearResults();
     dispatch({ type });
     setSelection(null);
     setDrawing(undefined);
     setStatus('');
+    const restoredRoom = restored.plan.rooms[roomIndex] ?? restored.plan.rooms[0];
+    if (restoredRoom) void compute(restored, restoredRoom.id, false, restored.plan.elements.find(item => item.id === 'studio-focus')?.footprint);
   }
 
   const fixtureName = fixtures.find(item => item.id === fixtureId)?.name ?? '本地项目';
@@ -219,9 +286,11 @@ function Workbench() {
       <header className="project-bar">
         <div className="identity"><span className="mark" aria-hidden="true" /><div><strong>Tessora</strong><span>Alpha Test Studio</span></div></div>
         <label className="project-select"><span className="sr-only">标准测试空间</span><select value={fixtureId} onChange={event => loadFixture(event.target.value)}>
+          <option value="">自绘空间</option>
           {fixtures.map(item => <option key={item.id} value={item.id}>{item.id} · {item.name}</option>)}
         </select></label>
         <div className="project-actions">
+          <button onClick={() => loadFixture('')}>新建</button>
           <button title="撤销" disabled={!workspace.past.length} onClick={() => history('undo')}>撤销</button>
           <button title="重做" disabled={!workspace.future.length} onClick={() => history('redo')}>重做</button>
           <button onClick={() => projectAction('restore')}>恢复</button>
@@ -237,10 +306,10 @@ function Workbench() {
             )}
             {drawing && drawing.mode !== 'rectangle' && <button disabled={drawing.points.length < 3} onClick={() => finishShape(drawing)}>完成绘制</button>}
           </div>
-          <PlanPreview plan={draft.plan} name={fixtureName} selected={selection}
-            tiles={result?.tiles ?? []} drawing={drawing?.points} onAdd={appendPoint} onSelect={selectShape} onVertex={setVertex} />
+          <PlanPreview plan={draft.plan} name={fixtureName} selected={selection} roomId={room?.id}
+            tiles={result?.tiles ?? []} drawing={drawing?.points} onAdd={appendPoint} onSelect={selectShape} onVertex={setVertex} onGridDrag={moveGrid} />
           <div className="canvas-label">
-            <span>{drawing ? drawing.mode === 'rectangle' ? '点击两个对角点，替换当前轮廓' : '逐点点击画布，然后完成绘制' : fixtureName}</span>
+            <span>{drawing ? drawing.mode === 'rectangle' ? '点击两个对角点，替换当前轮廓' : '逐点点击画布，然后完成绘制' : !room ? '选择矩形或多边形，在空白画布绘制房间' : result && !viewingCandidate ? '拖动砖面，实时调整铺贴位置' : fixtureName}</span>
             <span>mm</span>
           </div>
         </section>
@@ -289,7 +358,7 @@ function Workbench() {
             }}>返回已应用方案</button>}
             <p>{result.tiles.length} 个格位 · {areaFormatter.format(result.areaMm2 / 1e6)} m²</p>
             <MetricList evaluations={result.evaluations} />
-            {candidates.length > 0 && <details open><summary>候选方案（{candidates.length}）</summary><p className="muted">依据最小矩形边砖宽度比较最多 5 组起铺偏移。</p>
+            {candidates.length > 0 && <details open><summary>候选方案（{candidates.length}）</summary><p className="muted">{focus ? '依据重点区域整砖覆盖率' : '依据最小矩形边砖宽度'}比较最多 5 组起铺偏移。</p>
               {candidates.map((candidate, i) => <div className="candidate" key={candidate.id}>
                 <strong>方案 {i + 1}</strong>
                 <p>偏移 {candidate.layout.offsetMm.map(v => areaFormatter.format(v)).join(' / ')} mm</p>

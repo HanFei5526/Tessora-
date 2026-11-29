@@ -37,7 +37,9 @@ button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-v
 .plan .element { fill: #dce2d6; stroke: #667b6b; stroke-width: 1.25px; }
 .plan .threshold { fill: #e4e6de; }
 .plan .room.selected, .plan .element.selected { stroke: #295541; stroke-width: 3px; }
-.plan .tiles { pointer-events: none; }
+.plan .tiles { cursor: grab; touch-action: none; }
+.plan:active .tiles { cursor: grabbing; }
+.plan.drawing .tiles { pointer-events: none; }
 .plan .tiles path { fill: #b8cab9; fill-opacity: .6; stroke: #6c8375; stroke-width: .8px; }
 .plan .vertex { fill: white; stroke: #315d4b; stroke-width: 2px; cursor: pointer; }
 .plan .draft-geometry { fill: #3a5c4d; stroke: #315d4b; }

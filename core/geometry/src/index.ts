@@ -3,3 +3,6 @@ import type { EngineResult, GeometryInput, LayoutResult } from '@tessora/contrac
 export interface TileGeometryEngine {
   calculate(input: GeometryInput): Promise<EngineResult<LayoutResult>>;
 }
+
+export { createStraightCoverageEngine } from './coverage';
+export type { StraightCoverage, StraightCoverageEngine } from './coverage';

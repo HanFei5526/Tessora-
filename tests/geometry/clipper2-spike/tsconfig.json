@@ -1,0 +1,5 @@
+{
+  "extends": "../../../tsconfig.core.json",
+  "compilerOptions": { "lib": ["ES2022", "DOM"] },
+  "include": ["browser-probe.mts", "vite-env.d.ts", "adapter.mts", "factory.d.mts", "verify.mts", "vitest.config.mts"]
+}

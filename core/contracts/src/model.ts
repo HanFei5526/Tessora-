@@ -11,7 +11,14 @@ export interface Frame {
   readonly axes: 'x-right-y-up';
   readonly angle: 'degrees-counterclockwise';
 }
-export interface Room { readonly id: Id; readonly boundary: Polygon }
+export interface Room {
+  readonly id: Id;
+  readonly boundary: Polygon;
+  readonly wallBoundary?: {
+    readonly kind: 'rectangular-wall-axes';
+    readonly wallIds: readonly [south: Id, east: Id, north: Id, west: Id];
+  };
+}
 export interface Wall { readonly id: Id; readonly axis: readonly [Point, Point]; readonly thickness: number }
 export interface Opening { readonly id: Id; readonly wallId: Id; readonly spanMm: readonly [number, number] }
 export interface ArchitecturalElement {

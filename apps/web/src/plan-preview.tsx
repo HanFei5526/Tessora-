@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import type { MouseEvent, PointerEvent } from 'react';
-import type { FloorPlan, Point, Polygon, TileInstance } from '@tessora/contracts';
+import type { FloorPlan, Point, Polygon, TileInstance, Wall } from '@tessora/contracts';
 
 export function toSvgPoint([x, y]: Point): Point {
   return [x, -y];
@@ -27,6 +27,30 @@ export function previewBox(polygons: readonly Polygon[]): string {
   const height = bottom - top;
   const padding = Math.max(width, height, 100) * 0.08;
   return [left - padding, top - padding, width + 2 * padding, height + 2 * padding].join(' ');
+}
+
+function wallPieces(wall: Wall, plan: FloorPlan): Polygon[] {
+  const [start, end] = wall.axis;
+  const length = Math.hypot(end[0] - start[0], end[1] - start[1]);
+  if (!(length > 0)) return [];
+  const dx = (end[0] - start[0]) / length;
+  const dy = (end[1] - start[1]) / length;
+  const half = wall.thickness / 2;
+  const openings = plan.openings.filter(opening => opening.wallId === wall.id)
+    .map(opening => opening.spanMm).sort((a, b) => a[0] - b[0]);
+  const pieces: Polygon[] = [];
+  const point = (along: number, normal: number): Point =>
+    [start[0] + along * dx - normal * dy, start[1] + along * dy + normal * dx];
+  function append(from: number, to: number) {
+    if (to > from) pieces.push({ outer: [point(from, -half), point(to, -half), point(to, half), point(from, half)], holes: [] });
+  }
+  let from = -half;
+  for (const [openingStart, openingEnd] of openings) {
+    append(from, openingStart);
+    from = Math.max(from, openingEnd);
+  }
+  append(from, length + half);
+  return pieces;
 }
 
 export type ShapeSelection = { kind: 'room' | 'element'; id: string };
@@ -78,7 +102,11 @@ export function PlanPreview({ plan, name, selected, roomId, tiles, drawing, onAd
     ...plan.elements.filter(element => element.id !== 'studio-focus').map(element => ({ id: element.id, shape: element.footprint, kind: 'element' as const })),
   ];
   const selectedShape = shapes.find(shape => shape.id === selected?.id && shape.kind === selected.kind)?.shape;
-  const viewBox = previewBox([...shapes.map(item => item.shape), ...plan.connections.map(edge => edge.threshold)]);
+  const wallShapes = plan.walls.flatMap(wall => wallPieces(wall, plan).map((shape, index) => ({
+    id: wall.id + ':' + index, shape,
+    room: plan.rooms.find(room => room.wallBoundary?.wallIds.some(id => id === wall.id)),
+  })));
+  const viewBox = previewBox([...shapes.map(item => item.shape), ...plan.connections.map(edge => edge.threshold), ...wallShapes.map(wall => wall.shape)]);
   const markRadius = Number(viewBox.split(' ')[2]) * 0.008;
 
   function handleClick(event: MouseEvent<SVGSVGElement>) {
@@ -106,6 +134,9 @@ export function PlanPreview({ plan, name, selected, roomId, tiles, drawing, onAd
             if (!drawing) { event.stopPropagation(); onSelect({ kind, id }); }
           }} />,
       )}
+      {wallShapes.map(wall => <path key={wall.id} className="wall" d={polygonPath(wall.shape)} onClick={event => {
+        if (!drawing && wall.room) { event.stopPropagation(); onSelect({ kind: 'room', id: wall.room.id }); }
+      }} />)}
       <g className="tiles" aria-hidden="true" onClick={event => {
         event.stopPropagation();
         if (!ignoreClick.current && !drawing && roomId) onSelect({ kind: 'room', id: roomId });

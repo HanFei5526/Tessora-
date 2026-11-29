@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { validateLayoutParameters, validatePolygon, validateTileSpec } from '@tessora/contracts';
 import type { EvaluationResult, Point, Polygon } from '@tessora/contracts';
 import { fixtures } from '@tessora/fixtures';
+import { HybridRoomForm } from './hybrid-room-form';
 import { PlanPreview } from './plan-preview';
 import type { ShapeSelection } from './plan-preview';
 import { runStudio } from './studio-engine';
@@ -99,6 +100,11 @@ function Workbench() {
 
   function finishShape(tool: Drawing) {
     const { points, mode } = tool;
+    if (mode !== 'exclusion' && room?.wallBoundary) {
+      setStatus('此房间由墙体派生，请通过「编辑墙体模型」改变尺寸。');
+      setDrawing(undefined);
+      return;
+    }
     const [a, b] = points;
     const outer: readonly Point[] = mode === 'rectangle' && a && b
       ? [a, [b[0], a[1]], b, [a[0], b[1]]] : points;
@@ -139,6 +145,10 @@ function Workbench() {
   function updateVertex(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!selection || !target) return;
+    if (selection.kind === 'room' && draft.plan.rooms.find(item => item.id === selection.id)?.wallBoundary) {
+      setStatus('请编辑墙体模型。');
+      return;
+    }
     const data = new FormData(event.currentTarget);
     const point: Point = [Number(data.get('x')), Number(data.get('y'))];
     const checked = validatePolygon({ ...target, outer: target.outer.map((item, i) => i === vertex ? point : item) });
@@ -333,6 +343,18 @@ function Workbench() {
         </section>
         <aside className="inspector" aria-label="参数与设计结果">
           <h1>{selection ? selection.kind === 'element' ? '排除区' : '空间轮廓' : '铺贴设计'}</h1>
+          <HybridRoomForm key={room?.id + ':' + draft.plan.revision} plan={draft.plan} room={room}
+            makeId={newLocalId} onError={setStatus} onApply={(plan, roomId) => {
+              const next = { ...draft, plan };
+              edit(next);
+              setFixtureId('');
+              setDrawing(undefined);
+              setSelection({ kind: 'room', id: roomId });
+              setVertex(0);
+              setRoomIndex(plan.rooms.findIndex(item => item.id === roomId));
+              void compute(next, roomId, false, focus);
+            }} />
+          {room?.wallBoundary && <p className="muted">墙体派生净尺寸：{areaFormatter.format(room.boundary.outer[1][0] - room.boundary.outer[0][0])} × {areaFormatter.format(room.boundary.outer[2][1] - room.boundary.outer[0][1])} mm</p>}
           <form onSubmit={calculate} className="section" key={JSON.stringify([draft.tile, draft.layout, focus])}>
             <h2>铺贴参数</h2>
             <div className="fields">
@@ -357,7 +379,7 @@ function Workbench() {
               <button disabled={busy || !room} type="submit" value="optimize">优化方案</button>
             </div>
           </form>
-          {editedShape && selectedVertex && <form className="section" onSubmit={updateVertex} key={selection?.id + ':' + vertex + ':' + selectedVertex.join(',')}>
+          {editedShape && selectedVertex && !(selection?.kind === 'room' && room?.wallBoundary) && <form className="section" onSubmit={updateVertex} key={selection?.id + ':' + vertex + ':' + selectedVertex.join(',')}>
             <h2>对象顶点</h2>
             <label>当前顶点<select value={vertex} onChange={event => setVertex(Number(event.target.value))}>
               {editedShape.outer.map((_, i) => <option key={i} value={i}>{i + 1}</option>)}

@@ -1,6 +1,7 @@
 import type { DomainInput, EffectiveTilingDomain, EngineResult, FloorPlan, ValidationResult } from '@tessora/contracts';
 import type { GeometryAdapter } from '@tessora/geometry-adapter';
 import { validateNetFloorPlan } from './validation';
+import { deriveRoomBoundary } from './hybrid';
 
 export interface SpatialEngine {
   validatePlan(input: unknown): ValidationResult<FloorPlan>;
@@ -23,9 +24,11 @@ export function createNetSpatialEngine(adapter: GeometryAdapter): SpatialEngine 
         code: 'unknown-room', path: 'zone.roomIds', message: 'The selected room is missing.',
       }] };
 
+      const boundary = deriveRoomBoundary(room, plan.value.walls);
+      if (!boundary.ok) return { ok: false, kind: 'invalid', issues: boundary.issues };
       const clip = plan.value.elements.filter(({ role }) => role === 'confirmed-exclusion').map(({ footprint }) => footprint);
       const result = adapter.boolean({
-        policyId: input.policyId, operation: 'difference', subject: [room.boundary], clip,
+        policyId: input.policyId, operation: 'difference', subject: [boundary.value], clip,
       });
       if (!result.ok) return result;
       return { ok: true, value: {
@@ -39,3 +42,5 @@ export function createNetSpatialEngine(adapter: GeometryAdapter): SpatialEngine 
     },
   };
 }
+export { deriveRoomBoundary, updateRectangularRoom } from './hybrid';
+export type { RectangularRoomInput } from './hybrid';

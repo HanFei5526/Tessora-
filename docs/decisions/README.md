@@ -33,3 +33,5 @@
 - [D07 工程组织与研究集成](ADR-0007-D07.md)
 
 CTRL-002 清单保留为历史议题，其状态以以上 ADR 为准。验证细节见[验证清单](../roadmap/validation-v02.md)。
+
+- [ADR-0008 Alpha 工程工具链](ADR-0008-ctrl-004-toolchain.md)

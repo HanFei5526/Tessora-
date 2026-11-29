@@ -1,0 +1,36 @@
+{
+  "name": "tessora",
+  "version": "0.1.0-alpha",
+  "private": true,
+  "type": "module",
+  "packageManager": "npm@11.11.0",
+  "engines": {
+    "node": "^22.12.0 || >=24.0.0",
+    "npm": ">=11"
+  },
+  "workspaces": [
+    "core/contracts",
+    "core/spatial",
+    "core/geometry-adapter",
+    "core/geometry",
+    "core/design",
+    "ai",
+    "apps/web",
+    "apps/api",
+    "tests/fixtures"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w @tessora/web --",
+    "build": "npm run typecheck && npm run build -w @tessora/web",
+    "typecheck": "tsc -p tsconfig.core.json && tsc -p tsconfig.json",
+    "test": "vitest run",
+    "lint": "node scripts/check-boundaries.mjs"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3",
+    "typescript": "5.9.3",
+    "vite": "7.3.8",
+    "vitest": "4.1.12"
+  }
+}

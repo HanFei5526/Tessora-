@@ -1,0 +1,17 @@
+{
+  "name": "@tessora/web",
+  "version": "0.1.0-alpha",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --strictPort",
+    "build": "vite build",
+    "preview": "vite preview --host 127.0.0.1 --strictPort"
+  },
+  "dependencies": {
+    "@tessora/contracts": "0.1.0-alpha",
+    "@tessora/fixtures": "0.1.0-alpha",
+    "react": "19.2.6",
+    "react-dom": "19.2.6"
+  }
+}

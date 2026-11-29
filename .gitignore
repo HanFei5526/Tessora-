@@ -13,3 +13,7 @@ Thumbs.db
 
 # Optional directory for local Git worktrees
 /.worktrees/
+
+node_modules/
+dist/
+coverage/

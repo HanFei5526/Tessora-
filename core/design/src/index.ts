@@ -7,3 +7,8 @@ export interface DesignEngine {
     Promise<EngineResult<{ readonly candidates: readonly CandidateSolution[]; readonly evidence: readonly EvidenceRef[] }>>;
   getEvidence(reference: EvidenceRef): Promise<EngineResult<readonly EvidenceRef[]>>;
 }
+
+export { evaluateLayout, metricIds } from './metrics';
+export type { EvaluationContext } from './metrics';
+export { searchZone } from './search';
+export type { CalculateLayout } from './search';

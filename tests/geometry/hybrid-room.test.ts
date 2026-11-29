@@ -3,7 +3,7 @@ import type { FloorPlan, MultiPolygon } from '@tessora/contracts';
 import type { GeometryAdapter } from '@tessora/geometry-adapter';
 import {
   addWallSegment, convertRoomMode, createNetSpatialEngine, createSpatialEngine,
-  createWallLoopRoom, deriveRoomBoundary, detectPlanConflicts, placeOpening,
+  createWallLoopRoom, deriveRoomBoundary, detectPlanConflicts, openingFootprint, placeOpening,
   polygonArea, updateRectangularRoom, updateWallProperties,
 } from '@tessora/spatial';
 import { fixtures } from '@tessora/fixtures';
@@ -24,6 +24,23 @@ function makeSeqId(prefix = 'id') {
 }
 
 describe('rectangular hybrid modeling', () => {
+  it('moves and resizes one opening on another wall, and derives its footprint without room connectivity', () => {
+    const plan = requireValue(updateRectangularRoom(empty, input, 'walls-v1'));
+    const [opening] = plan.openings;
+    const east = plan.walls[1];
+    const moved = requireValue(placeOpening(plan, { id: opening.id, wallId: east.id, offsetMm: 800, widthMm: 1050 }, 'moved'));
+    expect(moved.openings).toEqual([{ ...opening, wallId: east.id, spanMm: [800, 1850] }]);
+    expect(moved.connections).toHaveLength(1);
+    expect(moved.connections[0].threshold).toEqual(openingFootprint(east, [800, 1850]));
+
+    const withoutRooms = requireValue(placeOpening({ ...plan, rooms: [] }, {
+      id: opening.id, wallId: east.id, offsetMm: 200, widthMm: 750,
+    }, 'unconnected'));
+    expect(withoutRooms.connections).toHaveLength(0);
+    expect(polygonArea(openingFootprint(east, withoutRooms.openings[0].spanMm)!)).toBe(150000);
+    expect(placeOpening(plan, { id: opening.id, wallId: east.id, offsetMm: 200, widthMm: 0.00001 }, 'collapsed').ok).toBe(false);
+  });
+
   it('derives net faces and the actual clear doorway from wall centerlines', () => {
     const plan = requireValue(updateRectangularRoom(empty, input, 'walls-v1'));
     expect(plan.walls).toHaveLength(4);

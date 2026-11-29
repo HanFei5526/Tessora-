@@ -11,6 +11,19 @@ const value = <T>(result: EngineResult<T>): T => {
   return result.value;
 };
 const area = (surface: readonly Polygon[]) => surface.reduce((sum, polygon) => sum + polygonArea(polygon), 0);
+
+it('keeps column references in the floor plan and excludes only confirmed footprints', async () => {
+  const fixture = fixtures[3].input;
+  const [column] = fixture.plan.elements;
+  const engine = createSpatialEngine(adapter);
+  const request = { ...fixture, policyId: spikePolicy };
+  const exclusion = value(await engine.buildDomain(request));
+  const reference = value(await engine.buildDomain({ ...request, plan: { ...fixture.plan, elements: [{ ...column, role: 'reference' }] } }));
+  const legacy = value(await engine.buildDomain({ ...request, plan: { ...fixture.plan, elements: [{ ...column, kind: undefined }] } }));
+  expect(area(reference.surface) - area(exclusion.surface)).toBe(360000);
+  expect(area(legacy.surface)).toBe(area(exclusion.surface));
+});
+
 it('honors manually selected doorway floor for one room, trims it to the boundary and retains explicit exclusions', async () => {
   const fixture = fixtures[4].input;
   const connection = fixture.plan.connections[0];

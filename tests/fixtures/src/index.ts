@@ -64,7 +64,7 @@ export const fixtures: readonly Fixture[] = [
     { rooms: [room('trapezoid', [[0, 0], [4000, 0], [3000, 3000], [0, 3000]])] },
     { roomAreaMm2: 10500000, exclusionAreaMm2: 0, thresholdAreaMm2: 0 }, '斜边交点精度和允许角度待验证。'),
   fixture('F04', '含柱孔房间', '柱子作为已确认物理排除区。',
-    { rooms: [west], elements: [{ id: 'column', footprint: polygon(rect(1700, 1200, 600, 600)), role: 'confirmed-exclusion' }] },
+    { rooms: [west], elements: [{ id: 'column', kind: 'column', footprint: polygon(rect(1700, 1200, 600, 600)), role: 'confirmed-exclusion' }] },
     { roomAreaMm2: 12000000, exclusionAreaMm2: 360000, thresholdAreaMm2: 0 }, '参考排除后面积为 11,640,000 mm²，生产布尔运算与孔规则待验证。'),
   fixture('F05', '门洞连接双房间', '门槛跨越 200 mm 隔墙。',
     {

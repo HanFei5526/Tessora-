@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import type { FloorPlan, Opening, Room, SpatialConnection, Wall } from '@tessora/contracts';
+import { validatePolygon } from '@tessora/contracts';
+import type { ArchitecturalElement, FloorPlan, Opening, Room, SpatialConnection, Wall } from '@tessora/contracts';
 import {
-  convertRoomMode, placeOpening, polygonArea, removeOpening, removeWall,
+  convertRoomMode, placeOpening, polygonArea, rectangle, removeOpening, removeWall,
   updateRectangularRoom, updateWallProperties,
 } from '@tessora/spatial';
 
@@ -12,6 +13,7 @@ interface Props {
   readonly wall?: Wall;
   readonly opening?: Opening;
   readonly connection?: SpatialConnection;
+  readonly column?: ArchitecturalElement;
   readonly defaultWallThickness: number;
   readonly onApply: (plan: FloorPlan, focusRoomId?: string) => void;
   readonly onError: (message: string) => void;
@@ -21,7 +23,7 @@ interface Props {
 const fmt = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 });
 
 export function HybridRoomForm({
-  plan, room, wall, opening, connection, defaultWallThickness, onApply, onError, makeId,
+  plan, room, wall, opening, connection, column, defaultWallThickness, onApply, onError, makeId,
 }: Props) {
   const isRectWall = room?.wallBoundary?.kind === 'rectangular-wall-axes';
   const wallIds = isRectWall ? room?.wallBoundary?.wallIds : undefined;
@@ -34,6 +36,10 @@ export function HybridRoomForm({
   const [originX, originY] = south?.axis[0] ?? [plan.rooms.length ? maxX + 800 : 0, 0];
   const connected = plan.connections.some(item => item.rooms.includes(room?.id ?? ''));
   const canUpdateRect = room && (isRectWall || (!room.wallBoundary && !connected)) ? room : undefined;
+  const columnXs = column?.footprint.outer.map(([x]) => x) ?? [];
+  const columnYs = column?.footprint.outer.map(([, y]) => y) ?? [];
+  const columnWidth = Math.max(...columnXs) - Math.min(...columnXs);
+  const columnDepth = Math.max(...columnYs) - Math.min(...columnYs);
 
   function submitRect(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -82,11 +88,23 @@ export function HybridRoomForm({
     if (!opening) return;
     const data = new FormData(event.currentTarget);
     const result = placeOpening(plan, {
-      id: opening.id, wallId: opening.wallId,
+      id: opening.id, wallId: String(data.get('wallId')),
       offsetMm: Number(data.get('offset')), widthMm: Number(data.get('width')),
     }, makeId());
     if (!result.ok) { onError(result.issues.map(issue => issue.message).join(' ')); return; }
     onApply(result.value);
+  }
+
+  function submitColumnEdit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!column) return;
+    const data = new FormData(event.currentTarget);
+    const [x, y, width, depth] = ['x', 'y', 'width', 'depth'].map(name => Number(data.get(name)));
+    const footprint = validatePolygon(rectangle([x - width / 2, y - depth / 2], width, depth));
+    if (!footprint.ok) { onError('请输入有效的柱子位置和尺寸。'); return; }
+    const role = data.has('exclude') ? 'confirmed-exclusion' : 'reference';
+    onApply({ ...plan, revision: makeId(), elements: plan.elements.map(element => element.id === column.id
+      ? { ...element, footprint: footprint.value, role } : element) });
   }
 
   function renameRoom(name: string) {
@@ -149,25 +167,49 @@ export function HybridRoomForm({
 
       {opening && (
         <section className="section">
-          <h2>门洞位置</h2>
-          <p className="muted">按住画布中的门洞沿墙拖动，或在下方输入精确位置。</p>
+          <h2>门洞位置和尺寸</h2>
+          <p className="muted">拖到原墙的另一位置或其他墙段，也可在这里精确调整。</p>
           <p className="muted">
             连通：{connection?.rooms.map(id => id ? (plan.rooms.find(r => r.id === id)?.name ?? id.slice(0, 6)) : '外部').join(' ↔ ') ?? '未识别连通房间'}
           </p>
-          <form onSubmit={submitOpeningEdit} key={opening.id + ':' + opening.spanMm.join(',')}>
+          <form onSubmit={submitOpeningEdit} key={opening.id + ':' + opening.wallId + ':' + opening.spanMm.join(',')}>
+            <label>所在墙段<select name="wallId" defaultValue={opening.wallId}>
+              {plan.walls.map(({ id, axis }, i) => <option value={id} key={id}>
+                墙段 {i + 1} · ({axis[0].map(n => fmt.format(n)).join(', ')}) → ({axis[1].map(n => fmt.format(n)).join(', ')})
+              </option>)}
+            </select></label>
             <div className="fields">
               <label>距墙起点（mm）<input name="offset" type="number" min="0" step="any" required defaultValue={opening.spanMm[0]} /></label>
               <label>门洞宽度（mm）<input name="width" type="number" min="1" step="any" required defaultValue={opening.spanMm[1] - opening.spanMm[0]} /></label>
             </div>
             <div className="run-actions">
-              <button type="submit">更新门洞</button>
+              <button type="submit" className="primary">更新门洞</button>
               <button type="button" onClick={() => onApply(removeOpening(plan, opening.id, makeId()))}>删除门洞</button>
             </div>
           </form>
         </section>
       )}
 
-      {room && !wall && !opening && (
+      {column && (
+        <section className="section">
+          <h2>矩形柱</h2>
+          <form onSubmit={submitColumnEdit}>
+            <div className="fields">
+              <label>中心 X（mm）<input name="x" type="number" step="any" required defaultValue={Math.min(...columnXs) + columnWidth / 2} /></label>
+              <label>中心 Y（mm）<input name="y" type="number" step="any" required defaultValue={Math.min(...columnYs) + columnDepth / 2} /></label>
+              <label>柱宽（mm）<input name="width" type="number" min="1" step="any" required defaultValue={columnWidth} /></label>
+              <label>柱深（mm）<input name="depth" type="number" min="1" step="any" required defaultValue={columnDepth} /></label>
+            </div>
+            <label className="check-item"><input name="exclude" type="checkbox" defaultChecked={column.role === 'confirmed-exclusion'} />从铺贴范围扣除柱子占地</label>
+            <div className="run-actions">
+              <button type="submit" className="primary">更新柱子</button>
+              <button type="button" onClick={() => onApply({ ...plan, revision: makeId(), elements: plan.elements.filter(element => element.id !== column.id) })}>删除柱子</button>
+            </div>
+          </form>
+        </section>
+      )}
+
+      {room && !wall && !opening && !column && (
         <section className="section">
           <h2>当前房间属性</h2>
           <p className="muted">

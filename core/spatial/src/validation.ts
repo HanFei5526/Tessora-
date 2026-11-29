@@ -51,6 +51,9 @@ export function validateNetFloorPlan(input: unknown): ValidationResult<FloorPlan
   elements.forEach((element, i) => {
     const path = 'elements.' + i;
     issues.push(...validateNetPolygon(element.footprint, path + '.footprint'));
+    if (element.kind !== undefined && element.kind !== 'column') {
+      issues.push(issue(path + '.kind', 'Expected a column.'));
+    }
     if (element.role !== 'reference' && element.role !== 'confirmed-exclusion') {
       issues.push(issue(path + '.role', 'Expected a reference or a confirmed exclusion.'));
     }

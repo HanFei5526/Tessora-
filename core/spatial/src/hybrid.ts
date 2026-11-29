@@ -155,7 +155,7 @@ export function deriveRoomBoundary(room: Room, walls: readonly Wall[]): Validati
   return { ok: true, value: polygon };
 }
 
-function buildThreshold(wall: Wall, spanMm: readonly [number, number]): Polygon | null {
+export function openingFootprint(wall: Wall, spanMm: readonly [number, number]): Polygon | null {
   const [start, end] = wall.axis;
   const length = Math.hypot(end[0] - start[0], end[1] - start[1]);
   if (!(length > 0)) return null;
@@ -196,7 +196,7 @@ export function recomputeConnections(plan: FloorPlan): readonly SpatialConnectio
   for (const opening of plan.openings) {
     const wall = plan.walls.find(item => item.id === opening.wallId);
     if (!wall) continue;
-    const threshold = buildThreshold(wall, opening.spanMm);
+    const threshold = openingFootprint(wall, opening.spanMm);
     const rooms = detectAdjacentRooms(wall, opening.spanMm, plan.rooms);
     if (threshold && rooms) {
       connections.push({ openingId: opening.id, rooms, threshold });
@@ -436,7 +436,8 @@ export function placeOpening(
   if (![offsetMm, widthMm].every(Number.isFinite) || widthMm <= 0 || offsetMm < 0 || offsetMm + widthMm > wallLen) {
     return invalid('spanMm', `门洞范围须落在墙体长度（0–${Math.round(wallLen)} mm）内。`);
   }
-  const span: readonly [number, number] = [roundCoord(offsetMm), roundCoord(offsetMm + widthMm)];
+  const span: readonly [number, number] = [roundCoord(offsetMm), Math.min(wallLen, roundCoord(offsetMm + widthMm))];
+  if (span[0] >= span[1]) return invalid('spanMm', '门洞宽度小于空间坐标精度。');
   const conflict = plan.openings.some(o =>
     o.wallId === wall.id && o.id !== input.id && span[0] < o.spanMm[1] && span[1] > o.spanMm[0]);
   if (conflict) return invalid('spanMm', '同一墙体上的门洞区间不能重叠。');

@@ -31,6 +31,7 @@ export interface Wall { readonly id: Id; readonly axis: readonly [Point, Point];
 export interface Opening { readonly id: Id; readonly wallId: Id; readonly spanMm: readonly [number, number] }
 export interface ArchitecturalElement {
   readonly id: Id;
+  readonly kind?: 'column';
   readonly footprint: Polygon;
   readonly role: 'reference' | 'confirmed-exclusion';
 }

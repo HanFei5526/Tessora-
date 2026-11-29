@@ -6,12 +6,12 @@ import { validateLayoutParameters, validatePolygon, validateTileSpec } from '@te
 import type { EvaluationResult, FloorPlan, Point, TileSpec, TilingZone } from '@tessora/contracts';
 import { fixtures } from '@tessora/fixtures';
 import {
-  addWallSegment, updateRectangularRoom, detectPlanConflicts, placeOpening,
+  addWallSegment, updateRectangularRoom, detectPlanConflicts, placeOpening, rectangle,
 } from '@tessora/spatial';
 import { parseQuickDesign } from './quick-design';
 import { HybridRoomForm } from './hybrid-room-form';
-import { PlanPreview } from './plan-preview';
-import type { CanvasToolMode, ShapeSelection, UnderlayConfig } from './plan-preview';
+import { defaultColumnSizeMm, PlanPreview } from './plan-preview';
+import type { CanvasToolMode, DoorDragTarget, ShapeSelection, UnderlayConfig } from './plan-preview';
 import { pointAtLength } from './snap';
 import type { SnapOptions } from './snap';
 import { runZoneStudio, findTilingRoomIds } from './studio-engine';
@@ -24,7 +24,7 @@ import { summarizeTiles } from './tile-summary';
 import './styles.css';
 
 type StudioMode = 'spatial' | 'tiling';
-type DrawKind = 'wall' | 'net-rect' | 'net-poly' | 'exclusion' | 'zone-rect' | 'zone-poly' | 'calibrate';
+type DrawKind = 'wall' | 'net-rect' | 'net-poly' | 'exclusion' | 'column' | 'zone-rect' | 'zone-poly' | 'calibrate';
 type DrawingState = { kind: DrawKind; points: readonly Point[] };
 
 const projectKey = 'tessora-alpha-studio-project-v2';
@@ -124,6 +124,7 @@ function Workbench() {
 
   const serial = useRef(0);
   const gridDrag = useRef<{ frame?: number; offset: Point; original?: StudioResult }>(undefined);
+  const openingDragBase = useRef<Draft | undefined>(undefined);
   const [vertexDragDraft, setVertexDragDraft] = useState<Draft | undefined>(undefined);
   const importInputRef = useRef<HTMLInputElement>(null);
   const underlayInputRef = useRef<HTMLInputElement>(null);
@@ -144,6 +145,8 @@ function Workbench() {
   const selectedWall = selection?.kind === 'wall' ? draft.plan.walls.find(w => w.id === selection.id) : undefined;
   const selectedOpening = selection?.kind === 'opening' ? draft.plan.openings.find(o => o.id === selection.id) : undefined;
   const selectedConnection = selectedOpening ? draft.plan.connections.find(c => c.openingId === selectedOpening.id) : undefined;
+  const selectedColumn = selection?.kind === 'element'
+    ? draft.plan.elements.find(element => element.id === selection.id && element.kind === 'column') : undefined;
 
   const targetShape = selection?.kind === 'room'
     ? draft.plan.rooms.find(item => item.id === selection.id)?.boundary
@@ -250,7 +253,7 @@ function Workbench() {
   function switchCanvasTool(mode: CanvasToolMode) {
     setToolMode(mode);
     setLengthInput('');
-    if (mode === 'wall' || mode === 'net-rect' || mode === 'net-poly' || mode === 'exclusion' || mode === 'zone-rect' || mode === 'zone-poly' || mode === 'calibrate') {
+    if (mode === 'wall' || mode === 'net-rect' || mode === 'net-poly' || mode === 'exclusion' || mode === 'column' || mode === 'zone-rect' || mode === 'zone-poly' || mode === 'calibrate') {
       setDrawing({ kind: mode, points: [] });
     } else {
       setDrawing(undefined);
@@ -397,6 +400,18 @@ function Workbench() {
 
   function appendPoint(pt: Point) {
     if (!drawing) return;
+    if (drawing.kind === 'column') {
+      const size = defaultColumnSizeMm;
+      const element = {
+        id: newLocalId(), kind: 'column' as const, role: 'reference' as const,
+        footprint: rectangle([Math.round(pt[0]) - size / 2, Math.round(pt[1]) - size / 2], size, size),
+      };
+      applyPlanChange({ ...draft.plan, revision: newLocalId(), elements: [...draft.plan.elements, element] });
+      setSelection({ kind: 'element', id: element.id });
+      setPropertiesOpen(true);
+      switchCanvasTool('select');
+      return;
+    }
     if (drawing.kind === 'wall') {
       const prev = drawing.points.at(-1);
       if (prev) {
@@ -476,31 +491,41 @@ function Workbench() {
     return () => window.removeEventListener('keydown', onKeyDown);
   });
 
-  const openingDragBase = useRef<Draft | undefined>(undefined);
-  function moveOpening(openingId: string, alongDelta: number, phase: 'move' | 'end' | 'cancel') {
+  function moveOpening(openingId: string, target: DoorDragTarget | null, phase: 'move' | 'end' | 'cancel') {
     const base = openingDragBase.current ?? draft;
-    if (phase === 'cancel') {
-      openingDragBase.current = undefined; setVertexDragDraft(undefined); return;
+    if (phase !== 'move') {
+      openingDragBase.current = undefined;
+      setVertexDragDraft(undefined);
     }
-    openingDragBase.current = base;
+    if (phase === 'cancel' || base !== draft) return;
+    if (phase === 'move') openingDragBase.current = base;
     const opening = base.plan.openings.find(item => item.id === openingId);
-    const wall = base.plan.walls.find(item => item.id === opening?.wallId);
-    if (!opening || !wall) return;
+    if (!opening) return;
     const width = opening.spanMm[1] - opening.spanMm[0];
-    const length = Math.hypot(wall.axis[1][0] - wall.axis[0][0], wall.axis[1][1] - wall.axis[0][1]);
-    const offset = Math.max(0, Math.min(length - width, opening.spanMm[0] + alongDelta));
-    const next = placeOpening(base.plan, { id: opening.id, wallId: wall.id, offsetMm: offset, widthMm: width }, newLocalId());
-    if (!next.ok) { setStatus(next.issues.map(issue => issue.message).join(' ')); }
-    else if (phase === 'move') setVertexDragDraft({ ...base, plan: next.value });
-    else { setVertexDragDraft(undefined); applyPlanChange(next.value); }
-    if (phase === 'end') { openingDragBase.current = undefined; setVertexDragDraft(undefined); }
+    if (!target || target.wallLengthMm < width) {
+      setVertexDragDraft(undefined);
+      setStatus(target ? '该墙段放不下当前宽度的门洞。' : '将门洞拖到一段墙上。');
+      return;
+    }
+    const offset = Math.max(0, Math.min(target.wallLengthMm - width, target.offsetMm));
+    const next = placeOpening(base.plan, { id: opening.id, wallId: target.wallId, offsetMm: offset, widthMm: width }, newLocalId());
+    if (!next.ok) {
+      setVertexDragDraft(undefined);
+      setStatus(next.issues.map(issue => issue.message).join(' '));
+    } else if (phase === 'move') {
+      setStatus('');
+      setVertexDragDraft({ ...base, plan: next.value });
+    } else {
+      const moved = next.value.openings.find(item => item.id === openingId);
+      if (moved && (moved.wallId !== opening.wallId || moved.spanMm[0] !== opening.spanMm[0])) applyPlanChange(next.value);
+    }
   }
 
   function handlePlaceOpeningOnCanvas(wallId: string, alongMm: number) {
     const wall = draft.plan.walls.find(w => w.id === wallId);
     if (!wall) return;
     const wallLen = Math.hypot(wall.axis[1][0] - wall.axis[0][0], wall.axis[1][1] - wall.axis[0][1]);
-    const width = Math.min(defaultDoorWidth, Math.max(200, wallLen - 100));
+    const width = Math.min(defaultDoorWidth, wallLen);
     const offset = Math.max(0, Math.min(wallLen - width, Math.round(alongMm - width / 2)));
     const openingId = newLocalId();
     const res = placeOpening(draft.plan, { id: openingId, wallId, offsetMm: offset, widthMm: width }, newLocalId());
@@ -510,7 +535,9 @@ function Workbench() {
     }
     applyPlanChange(res.value);
     setSelection({ kind: 'opening', id: openingId });
-    setStatus('已放置门洞并自动更新空间连通门槛。');
+    setPropertiesOpen(true);
+    switchCanvasTool('select');
+    setStatus('已放置门洞。可拖动位置，或在属性中修改宽度。');
   }
 
   function applyShapeVertex(baseDraft: Draft, index: number, point: Point, revision: string): Draft | null {
@@ -912,6 +939,7 @@ function Workbench() {
                 <button aria-pressed={toolMode === 'pan'} onClick={() => switchCanvasTool('pan')} aria-label="平移" title="平移"><StudioIcon name="pan" /></button>
                 <button aria-pressed={toolMode === 'wall'} onClick={() => switchCanvasTool('wall')} aria-label="画墙体" title="画墙体"><StudioIcon name="wall" /></button>
                 <button aria-pressed={toolMode === 'opening'} onClick={() => switchCanvasTool('opening')} aria-label="放门洞" title="放门洞"><StudioIcon name="door" /></button>
+                <button aria-pressed={toolMode === 'column'} onClick={() => switchCanvasTool('column')} aria-label="放柱子" title="放柱子"><StudioIcon name="column" /></button>
                 <button aria-pressed={toolMode === 'exclusion'} onClick={() => switchCanvasTool('exclusion')} aria-label="排除区" title="排除区"><StudioIcon name="exclude" /></button>
               </>
             ) : (
@@ -983,7 +1011,7 @@ function Workbench() {
             onHoverPoint={setHoverPoint}
             onAdd={appendPoint}
             onPlaceOpening={handlePlaceOpeningOnCanvas}
-            onOpeningDrag={moveOpening}
+            onOpeningDrag={studioMode === 'spatial' ? moveOpening : undefined}
             onSelect={next => {
               setSelection(next);
               setPropertiesOpen(Boolean(next));
@@ -1003,13 +1031,14 @@ function Workbench() {
             <span>
               {toolMode === 'wall' && '画墙体：依次点击墙角（可直接键入数字 + 回车精确输入墙长），闭合环自动识别房间。'}
               {toolMode === 'opening' && '放门洞：直接点击任意墙体位置放置门洞，自动连接两侧空间。'}
+              {toolMode === 'column' && '放柱子：点击画布确定柱子中心，再在属性中调整尺寸。'}
               {(toolMode === 'net-rect' || toolMode === 'zone-rect') && (toolMode === 'zone-rect' ? '选择局部铺贴范围：靠近可见墙边的角点或边线可吸附，不捕捉墙中线。' : '点两个对角画出大致轮廓，再核对尺寸。')}
               {(toolMode === 'net-poly' || toolMode === 'zone-poly' || toolMode === 'exclusion') && (toolMode === 'zone-poly' ? '沿可见墙边选择铺贴范围，门洞地面按所画范围纳入，实体墙体不铺；完成后点击「确认房间边界」。' : '逐点点击轮廓，完成后点击「完成绘制」。')}
               {toolMode === 'calibrate' && '点击底图上两个已知距离的点，按输入实际长度校准比例尺。'}
               {toolMode === 'pan' && '拖动画布平移；滚轮可缩放。'}
               {toolMode === 'select' && (studioMode === 'tiling' && activeResult && !viewingCandidate
                 ? '拖动当前铺设区砖面实时调整起铺点；滚轮缩放画布。'
-                : '点击房间、墙体、门洞或铺设区查看并编辑属性；滚轮缩放画布。')}
+                : '点击对象编辑属性；可将门洞拖到任意能容纳它的墙段。')}
             </span>
             <span>mm · 滚轮缩放</span>
           </div>
@@ -1047,6 +1076,7 @@ function Workbench() {
                 wall={selectedWall}
                 opening={selectedOpening}
                 connection={selectedConnection}
+                column={selectedColumn}
                 defaultWallThickness={defaultWallThickness}
                 makeId={newLocalId}
                 onError={setStatus}
@@ -1056,7 +1086,7 @@ function Workbench() {
                 }}
               />
 
-              {targetShape && selectedVertex && !(selection?.kind === 'room' && selectedRoom?.wallBoundary) && (
+              {targetShape && selectedVertex && !selectedColumn && !(selection?.kind === 'room' && selectedRoom?.wallBoundary) && (
                 <form className="section" onSubmit={updateVertexForm} key={selection?.id + ':' + vertex + ':' + selectedVertex.join(',')}>
                   <h2>对象顶点（可直接在画布拖拽）</h2>
                   <label>当前顶点<select value={vertex} onChange={event => setVertex(Number(event.target.value))}>

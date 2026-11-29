@@ -3,6 +3,7 @@ import { summarizeTiles } from './tile-summary';
 import { useEffect, useRef, useState } from 'react';
 import type { MouseEvent, PointerEvent, WheelEvent } from 'react';
 import type { FloorPlan, Point, Polygon, TileInstance, TilingZone, Wall } from '@tessora/contracts';
+import { openingFootprint } from '@tessora/spatial';
 import { findWallHit, snapPoint } from './snap';
 import type { SnapGuide, SnapOptions } from './snap';
 
@@ -74,6 +75,7 @@ export type CanvasToolMode =
   | 'pan'
   | 'wall'
   | 'opening'
+  | 'column'
   | 'net-rect'
   | 'net-poly'
   | 'exclusion'
@@ -95,6 +97,12 @@ export interface ZoneTileLayer {
   readonly tiles: readonly TileInstance[];
 }
 
+export type DoorDragTarget = Pick<NonNullable<ReturnType<typeof findWallHit>>, 'wallId' | 'wallLengthMm'> & {
+  readonly offsetMm: number;
+};
+
+export const defaultColumnSizeMm = 400;
+
 interface PreviewProps {
   readonly plan: FloorPlan;
   readonly name: string;
@@ -110,7 +118,7 @@ interface PreviewProps {
   readonly onHoverPoint?: (point: Point | undefined) => void;
   readonly onAdd: (point: Point) => void;
   readonly narrowThresholdMm?: number;
-  readonly onOpeningDrag?: (openingId: string, alongDelta: number, phase: 'move' | 'end' | 'cancel') => void;
+  readonly onOpeningDrag?: (openingId: string, target: DoorDragTarget | null, phase: 'move' | 'end' | 'cancel') => void;
   readonly onPlaceOpening?: (wallId: string, alongMm: number) => void;
   readonly onSelect: (selection: ShapeSelection | null) => void;
   readonly onVertex: (index: number) => void;
@@ -124,7 +132,9 @@ export function PlanPreview({
   onHoverPoint, onAdd, onPlaceOpening, onOpeningDrag, onSelect, onVertex, onVertexDrag, onGridDrag,
 }: PreviewProps) {
   const svgRef = useRef<SVGSVGElement>(null);
-  const doorGesture = useRef<{ id: number; openingId: string; start: Point; direction: Point; moved: boolean }>(undefined);
+  const doorGesture = useRef<{
+    id: number; openingId: string; wallId: string; origin: Point; width: number; grabMm: number; moved: boolean;
+  }>(undefined);
   const gridGesture = useRef<{ id: number; origin: Point; transform: DOMMatrix; moved: boolean }>(undefined);
   const panGesture = useRef<{ id: number; origin: Point; startBox: [number, number, number, number]; transform: DOMMatrix; moved: boolean }>(undefined);
   const vertexGesture = useRef<{ id: number; index: number; moved: boolean }>(undefined);
@@ -138,8 +148,10 @@ export function PlanPreview({
   }, [fitTrigger]);
 
   const shapes = [
-    ...plan.rooms.map(room => ({ id: room.id, shape: room.boundary, kind: 'room' as const, isWall: Boolean(room.wallBoundary) })),
-    ...plan.elements.filter(element => element.id !== 'studio-focus').map(element => ({ id: element.id, shape: element.footprint, kind: 'element' as const, isWall: false })),
+    ...plan.rooms.map(room => ({ id: room.id, shape: room.boundary, kind: 'room' as const, isWall: Boolean(room.wallBoundary), isColumn: false })),
+    ...plan.elements.filter(element => element.id !== 'studio-focus').map(element => ({
+      id: element.id, shape: element.footprint, kind: 'element' as const, isWall: false, isColumn: element.kind === 'column',
+    })),
   ];
   const wallShapes = plan.walls.flatMap(wall => wallPieces(wall, plan).map((shape, index) => ({
     key: wall.id + ':' + index, wallId: wall.id, shape,
@@ -176,7 +188,7 @@ export function PlanPreview({
 
   const selectedShape = selected?.kind === 'zone'
     ? zones.find(z => z.id === selected.id)?.boundary
-    : shapes.find(shape => shape.id === selected?.id && shape.kind === selected.kind)?.shape;
+    : shapes.find(shape => shape.id === selected?.id && shape.kind === selected.kind && !shape.isColumn)?.shape;
 
   function clientToWorld(clientX: number, clientY: number): Point | null {
     const svg = svgRef.current;
@@ -233,12 +245,11 @@ export function PlanPreview({
   function handlePointerMove(event: PointerEvent<SVGSVGElement>) {
     const door = doorGesture.current;
     if (door && door.id === event.pointerId) {
-      const point = clientToWorld(event.clientX, event.clientY);
-      if (!point) return;
-      const along = (point[0] - door.start[0]) * door.direction[0] + (point[1] - door.start[1]) * door.direction[1];
-      if (!door.moved && Math.abs(along) < 2) return;
+      if (!door.moved && Math.hypot(event.clientX - door.origin[0], event.clientY - door.origin[1]) < 3) return;
       door.moved = true;
-      onOpeningDrag?.(door.openingId, along, 'move');
+      const target = resolveDoorTarget(event, door);
+      setWallHoverId(target?.wallId ?? null);
+      onOpeningDrag?.(door.openingId, target, 'move');
       return;
     }
     const pan = panGesture.current;
@@ -278,7 +289,7 @@ export function PlanPreview({
     if (isDrawingTool || toolMode === 'opening' || toolMode === 'calibrate') {
       const world = clientToWorld(event.clientX, event.clientY);
       if (!world) return;
-      const snapped = snapWorld(world);
+      const snapped = toolMode === 'column' ? { point: world, guides: [] } : snapWorld(world);
       setHoverSnap(snapped);
       onHoverPoint?.(snapped.point);
       if (toolMode === 'opening') {
@@ -294,17 +305,21 @@ export function PlanPreview({
     }
   }
 
+  function resolveDoorTarget(event: PointerEvent<SVGSVGElement>, door: NonNullable<typeof doorGesture.current>): DoorDragTarget | null {
+    const point = clientToWorld(event.clientX, event.clientY);
+    const hit = point && findWallHit(point, plan, Math.max(activeBox[2], activeBox[3]) * 0.015);
+    return hit && { ...hit, offsetMm: hit.alongMm - (hit.wallId === door.wallId ? door.grabMm : door.width / 2) };
+  }
+
   function finishPointer(event: PointerEvent<SVGSVGElement>, phase: 'end' | 'cancel') {
     const door = doorGesture.current;
     if (door && door.id === event.pointerId) {
       doorGesture.current = undefined;
-      if (door.moved) {
-        ignoreClick.current = true;
-        setTimeout(() => { ignoreClick.current = false; }, 0);
-        const point = clientToWorld(event.clientX, event.clientY) ?? door.start;
-        const along = (point[0] - door.start[0]) * door.direction[0] + (point[1] - door.start[1]) * door.direction[1];
-        onOpeningDrag?.(door.openingId, along, phase);
-      } else onOpeningDrag?.(door.openingId, 0, 'cancel');
+      setWallHoverId(null);
+      ignoreClick.current = true;
+      setTimeout(() => { ignoreClick.current = false; }, 0);
+      if (door.moved && phase === 'end') onOpeningDrag?.(door.openingId, resolveDoorTarget(event, door), 'end');
+      else onOpeningDrag?.(door.openingId, null, 'cancel');
       return;
     }
     const pan = panGesture.current;
@@ -353,8 +368,7 @@ export function PlanPreview({
     }
 
     if (drawing) {
-      const snapped = snapWorld(world);
-      onAdd(snapped.point);
+      onAdd(toolMode === 'column' ? world : snapWorld(world).point);
       return;
     }
 
@@ -403,51 +417,33 @@ export function PlanPreview({
         />
       )}
 
-      {plan.connections.map(edge => (
-        <path
-          onPointerDown={event => {
-            if (toolMode !== 'select' || event.button !== 0 || !onOpeningDrag) return;
-            const opening = plan.openings.find(item => item.id === edge.openingId);
-            const wall = plan.walls.find(item => item.id === opening?.wallId);
-            const start = clientToWorld(event.clientX, event.clientY);
-            if (!wall || !start) return;
-            const dx = wall.axis[1][0] - wall.axis[0][0], dy = wall.axis[1][1] - wall.axis[0][1];
-            const length = Math.hypot(dx, dy);
-            if (!length) return;
-            event.stopPropagation();
-            onSelect({ kind: 'opening', id: edge.openingId });
-            doorGesture.current = { id: event.pointerId, openingId: edge.openingId, start, direction: [dx / length, dy / length], moved: false };
-            svgRef.current?.setPointerCapture(event.pointerId);
-          }}
-          key={edge.openingId}
-          className={'threshold' + (selected?.kind === 'opening' && selected.id === edge.openingId ? ' selected' : '')}
-          d={polygonPath(edge.threshold)}
-          fillRule="evenodd"
-          onClick={event => {
-            if (ignoreClick.current || isDrawingTool || toolMode === 'pan' || toolMode === 'opening') return;
-            event.stopPropagation();
-            onSelect({ kind: 'opening', id: edge.openingId });
-          }}
-        />
-      ))}
-
-      {shapes.map(({ id, shape, kind, isWall }) => (
+      {shapes.map(({ id, shape, kind, isWall, isColumn }) => (
         <path
           key={kind + ':' + id}
           className={[
             kind,
             isWall ? 'wall-derived' : 'net-source',
+            isColumn ? 'column' : '',
             id === selected?.id && kind === selected.kind ? 'selected' : '',
           ].join(' ')}
           d={polygonPath(shape)}
           fillRule="evenodd"
           vectorEffect="non-scaling-stroke"
+          role={isColumn && toolMode === 'select' ? 'button' : undefined}
+          aria-label={isColumn ? '矩形柱' : undefined}
+          tabIndex={isColumn && toolMode === 'select' ? 0 : undefined}
+          onKeyDown={event => {
+            if (isColumn && toolMode === 'select' && (event.key === 'Enter' || event.key === ' ')) {
+              event.preventDefault();
+              onSelect({ kind, id });
+            }
+          }}
           onClick={event => {
             if (ignoreClick.current || isDrawingTool || toolMode === 'pan' || toolMode === 'opening') return;
             event.stopPropagation();
             onSelect({ kind, id });
           }}
-        />
+        >{isColumn && <title>矩形柱</title>}</path>
       ))}
 
       {wallShapes.map(wall => (
@@ -465,7 +461,7 @@ export function PlanPreview({
               event.stopPropagation();
               const world = clientToWorld(event.clientX, event.clientY);
               const hit = world && findWallHit(world, plan, Math.max(activeBox[2], activeBox[3]) * 0.04);
-              if (hit) onPlaceOpening(wall.wallId, hit.alongMm);
+              if (hit) onPlaceOpening(hit.wallId, hit.alongMm);
               return;
             }
             event.stopPropagation();
@@ -473,6 +469,53 @@ export function PlanPreview({
           }}
         />
       ))}
+
+      {plan.openings.map((opening, index) => {
+        const wall = plan.walls.find(item => item.id === opening.wallId);
+        const footprint = wall && openingFootprint(wall, opening.spanMm);
+        if (!wall || !footprint) return null;
+        const editable = toolMode === 'select' && Boolean(onOpeningDrag);
+        const id = opening.id;
+        const width = opening.spanMm[1] - opening.spanMm[0];
+        const select = () => onSelect({ kind: 'opening', id });
+        const label = `门洞 ${index + 1} · ${Number(width.toFixed(2))} mm`;
+        return <path
+          key={id}
+          className={'threshold' + (editable ? ' editable' : '') + (selected?.kind === 'opening' && selected.id === id ? ' selected' : '')}
+          d={polygonPath(footprint)}
+          fillRule="evenodd"
+          vectorEffect="non-scaling-stroke"
+          role={editable ? 'button' : undefined}
+          aria-label={editable ? label : undefined}
+          tabIndex={editable ? 0 : undefined}
+          onPointerDown={event => {
+            if (!editable || !event.isPrimary || event.button !== 0) return;
+            const start = clientToWorld(event.clientX, event.clientY);
+            if (!start) return;
+            const [a, b] = wall.axis;
+            const dx = b[0] - a[0], dy = b[1] - a[1];
+            const along = ((start[0] - a[0]) * dx + (start[1] - a[1]) * dy) / Math.hypot(dx, dy);
+            event.stopPropagation();
+            select();
+            doorGesture.current = {
+              id: event.pointerId, openingId: id, wallId: wall.id, origin: [event.clientX, event.clientY],
+              width, grabMm: along - opening.spanMm[0], moved: false,
+            };
+            svgRef.current?.setPointerCapture(event.pointerId);
+          }}
+          onClick={event => {
+            if (!editable || ignoreClick.current) return;
+            event.stopPropagation();
+            select();
+          }}
+          onKeyDown={event => {
+            if (editable && (event.key === 'Enter' || event.key === ' ')) {
+              event.preventDefault();
+              select();
+            }
+          }}
+        ><title>{label}</title></path>;
+      })}
 
       {zoneTiles.map((layer, index) => {
         const isActive = layer.zoneId === activeZoneId;
@@ -562,6 +605,9 @@ export function PlanPreview({
 
       {isDrawingTool && (
         <g className="draft-geometry" pointerEvents="none">
+          {toolMode === 'column' && hoverPt && <rect className="column-preview"
+            x={Math.round(hoverPt[0]) - defaultColumnSizeMm / 2} y={-Math.round(hoverPt[1]) - defaultColumnSizeMm / 2}
+            width={defaultColumnSizeMm} height={defaultColumnSizeMm} vectorEffect="non-scaling-stroke" />}
           {drawing && drawing.length > 0 && (
             <polyline
               points={[...drawing, ...(hoverPt ? [hoverPt] : [])].map(point => toSvgPoint(point).join(',')).join(' ')}

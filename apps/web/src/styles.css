@@ -272,7 +272,12 @@ textarea { border: 1px solid var(--border); background: var(--surface-secondary)
 }
 .start-tiling { display: flex; align-items: center; justify-content: space-between; box-shadow: var(--float-shadow); padding: 10px 16px; min-height: 48px; border-radius: var(--radius-panel); font-weight: var(--weight-title); }
 .start-tiling svg { margin: 0; transform: rotate(90deg); }
-.plan .threshold { cursor: ew-resize; touch-action: none; }
+.plan .threshold.editable { cursor: grab; touch-action: none; }
+.plan .threshold.editable:active { cursor: grabbing; }
+.plan .column { cursor: pointer; }
+.plan .threshold:focus-visible, .plan .column:focus-visible { outline: 2px solid var(--accent); }
+.plan .column-preview { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.5px; stroke-dasharray: 4px 3px; }
+.canvas-tools button[aria-label="放柱子"] { min-width: 44px; }
 .mode-switch button { min-width: 74px; }
 .canvas-tools { left: 520px; }
 @media(max-width:1100px) { .canvas-tools { left: 50%; } }

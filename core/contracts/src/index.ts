@@ -1,2 +1,5 @@
 export * from './model';
-export { validateFrame, validateLayoutParameters, validatePolygon, validateMultiPolygon, validateTileSpec, validateGeometryInput } from './validation';
+export {
+  validateFrame, validateLayoutParameters, validatePolygon, validateMultiPolygon,
+  validateTileSpec, validateTilingZone, validateGeometryInput,
+} from './validation';

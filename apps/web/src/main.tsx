@@ -1,27 +1,68 @@
-import { useReducer, useRef, useState } from 'react';
-import type { FormEvent } from 'react';
+import { gridWallAlignment } from './grid-alignment';
+import { useEffect, useReducer, useRef, useState } from 'react';
+import type { ChangeEvent, FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { validateLayoutParameters, validatePolygon, validateTileSpec } from '@tessora/contracts';
-import type { EvaluationResult, Point, Polygon } from '@tessora/contracts';
+import type { EvaluationResult, FloorPlan, Point, TileSpec, TilingZone } from '@tessora/contracts';
 import { fixtures } from '@tessora/fixtures';
+import {
+  addWallSegment, updateRectangularRoom, detectPlanConflicts, placeOpening,
+} from '@tessora/spatial';
+import { parseQuickDesign } from './quick-design';
 import { HybridRoomForm } from './hybrid-room-form';
 import { PlanPreview } from './plan-preview';
-import type { ShapeSelection } from './plan-preview';
-import { runStudio } from './studio-engine';
+import type { CanvasToolMode, ShapeSelection, UnderlayConfig } from './plan-preview';
+import { pointAtLength } from './snap';
+import type { SnapOptions } from './snap';
+import { runZoneStudio, findTilingRoomIds } from './studio-engine';
 import type { StudioResult } from './studio-engine';
 import { openFixture, workspaceReducer } from './workspace';
-import type { Draft } from './workspace';
+import type { Draft, ZoneDesign } from './workspace';
+import { ZonePanel } from './zone-panel';
+import { StudioIcon } from './studio-icon';
+import { summarizeTiles } from './tile-summary';
 import './styles.css';
 
-type Drawing = { mode: 'rectangle' | 'polygon' | 'exclusion'; points: readonly Point[] };
-const projectKey = 'tessora-alpha-studio-project-v1';
+type StudioMode = 'spatial' | 'tiling';
+type DrawKind = 'wall' | 'net-rect' | 'net-poly' | 'exclusion' | 'zone-rect' | 'zone-poly' | 'calibrate';
+type DrawingState = { kind: DrawKind; points: readonly Point[] };
+
+const projectKey = 'tessora-alpha-studio-project-v2';
+const areaFormatter = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 });
+
 function newLocalId() {
   if (typeof globalThis.crypto?.randomUUID === 'function') return globalThis.crypto.randomUUID();
   const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
   return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
-const areaFormatter = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 });
+function nextTilingRoomName(zones: readonly TilingZone[]): string {
+  const used = new Set(zones.map(zone => zone.name));
+  let index = 1;
+  while (used.has(`房间${index}`)) index++;
+  return `房间${index}`;
+}
+
+function ensureZonesForPlan(
+  plan: FloorPlan,
+  zones: readonly TilingZone[],
+  zoneDesigns: Readonly<Record<string, ZoneDesign>>,
+  defaultTile: TileSpec,
+  defaultLayout: Draft['layout'],
+  activeZoneId?: string,
+): { zones: readonly TilingZone[]; zoneDesigns: Readonly<Record<string, ZoneDesign>>; activeZoneId: string } {
+  const validRoomIds = new Set(plan.rooms.map(r => r.id));
+  const nextZones = zones
+    .map(z => ({ ...z, roomIds: z.roomIds.filter(id => validRoomIds.has(id)) }))
+    .filter(z => z.roomIds.length > 0);
+  const nextDesigns: Record<string, ZoneDesign> = { ...zoneDesigns };
+
+  for (const zone of nextZones) {
+    if (!nextDesigns[zone.id]) nextDesigns[zone.id] = { tile: defaultTile, layout: defaultLayout };
+  }
+  const resolvedActive = nextZones.some(z => z.id === activeZoneId) ? activeZoneId! : (nextZones[0]?.id ?? '');
+  return { zones: nextZones, zoneDesigns: nextDesigns, activeZoneId: resolvedActive };
+}
 
 function MetricList({ evaluations }: { evaluations: readonly EvaluationResult[] }) {
   if (!evaluations.length) return <p className="muted">当前计算未返回可展示的指标。</p>;
@@ -31,220 +72,593 @@ function MetricList({ evaluations }: { evaluations: readonly EvaluationResult[] 
   };
   return <dl className="metrics">{evaluations.map((item, index) => <div key={item.metricId + index}>
     <dt>{names[item.metricId] ?? item.metricId}</dt>
-    <dd title={item.value.state === 'measured' ? undefined : item.value.reason}>{item.value.state === 'measured' ? areaFormatter.format(item.value.value) + (item.unit ? ' ' + item.unit : '') : {missing:'待设参考', 'not-applicable':'不适用', invalid:'输入无效', failed:'计算失败'}[item.value.state]}</dd>
+    <dd title={item.value.state === 'measured' ? undefined : item.value.reason}>
+      {item.value.state === 'measured'
+        ? areaFormatter.format(item.value.value) + (item.unit ? ' ' + item.unit : '')
+        : { missing: '待设参考', 'not-applicable': '不适用', invalid: '输入无效', failed: '计算失败' }[item.value.state]}
+    </dd>
   </div>)}</dl>;
 }
 
 function Workbench() {
   const [workspace, dispatch] = useReducer(workspaceReducer, undefined, () => {
     const defaults = openFixture(fixtures[0]);
-    return { ...defaults, snapshotId: 'custom', draft: {
-      ...defaults.draft,
-      plan: { ...defaults.draft.plan, id: 'custom-plan', revision: 'empty', rooms: [], walls: [], openings: [], elements: [], connections: [] },
-    } };
+    return {
+      ...defaults,
+      snapshotId: 'custom',
+      draft: {
+        ...defaults.draft,
+        plan: { ...defaults.draft.plan, id: 'custom-plan', revision: 'empty', rooms: [], walls: [], openings: [], elements: [], connections: [] },
+        zones: [],
+        activeZoneId: '',
+        zoneDesigns: {},
+      },
+    };
   });
+
+  const [studioMode, setStudioMode] = useState<StudioMode>('spatial');
+  const [propertiesOpen, setPropertiesOpen] = useState(false);
+  const [narrowThreshold, setNarrowThreshold] = useState(50);
+  const [showAssist, setShowAssist] = useState(false);
+  const [quickText, setQuickText] = useState('');
   const [fixtureId, setFixtureId] = useState('');
-  const [roomIndex, setRoomIndex] = useState(0);
+  const [toolMode, setToolMode] = useState<CanvasToolMode>('wall');
+  const [drawing, setDrawing] = useState<DrawingState | undefined>({ kind: 'wall', points: [] });
+  const [redrawZoneId, setRedrawZoneId] = useState<string | null>(null);
+  const [defaultWallThickness, setDefaultWallThickness] = useState(200);
+  const [defaultDoorWidth, setDefaultDoorWidth] = useState(900);
+  const [snapOptions, setSnapOptions] = useState<SnapOptions>({ endpoint: true, edge: true, ortho: true, perpendicular: true });
+  const [hoverPoint, setHoverPoint] = useState<Point | undefined>(undefined);
+  const [lengthInput, setLengthInput] = useState('');
   const [selection, setSelection] = useState<ShapeSelection | null>(null);
   const [vertex, setVertex] = useState(0);
-  const [drawing, setDrawing] = useState<Drawing | undefined>({ mode: 'rectangle', points: [] });
-  const [result, setResult] = useState<StudioResult>();
-  const appliedResult = useRef<StudioResult>(undefined);
+  const [fitTrigger, setFitTrigger] = useState(0);
+  const [underlay, setUnderlay] = useState<UnderlayConfig | undefined>(undefined);
+  const [calibrateDistanceMm, setCalibrateDistanceMm] = useState(4000);
+
+  const [zoneResults, setZoneResults] = useState<Readonly<Record<string, StudioResult>>>({});
   const [candidates, setCandidates] = useState<readonly StudioResult[]>([]);
+  const [previewResult, setPreviewResult] = useState<StudioResult | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
-  const serial = useRef(0);
-  const gridDrag = useRef<{ frame?: number; offset: Point }>(undefined);
-  const { draft } = workspace;
-  const room = draft.plan.rooms[roomIndex] ?? draft.plan.rooms[0];
-  const focus = draft.plan.elements.find(item => item.id === 'studio-focus')?.footprint;
-  const [focusStart, , focusEnd] = focus?.outer ?? [];
-  const [viewingCandidate, setViewingCandidate] = useState(false);
-  const target = selection?.kind === 'room'
-    ? draft.plan.rooms.find(item => item.id === selection.id)?.boundary
-    : draft.plan.elements.find(item => item.id === selection?.id)?.footprint;
-  const selectedVertex = target?.outer[vertex];
 
-  function clearResults() {
+  const serial = useRef(0);
+  const gridDrag = useRef<{ frame?: number; offset: Point; original?: StudioResult }>(undefined);
+  const [vertexDragDraft, setVertexDragDraft] = useState<Draft | undefined>(undefined);
+  const importInputRef = useRef<HTMLInputElement>(null);
+  const underlayInputRef = useRef<HTMLInputElement>(null);
+
+  const { draft } = workspace;
+  const displayDraft = vertexDragDraft ?? draft;
+  const zones = displayDraft.zones ?? [];
+  const activeZoneId = draft.activeZoneId ?? zones[0]?.id ?? '';
+  const activeZone = zones.find(z => z.id === activeZoneId) ?? zones[0];
+  const zoneDesigns = draft.zoneDesigns ?? {};
+  const activeDesign: ZoneDesign = (activeZone && zoneDesigns[activeZone.id]) ?? { tile: draft.tile, layout: draft.layout };
+  const activeResult = previewResult ?? (activeZone ? zoneResults[activeZone.id] : undefined);
+  const viewingCandidate = Boolean(previewResult);
+
+  const selectedRoom = selection?.kind === 'room'
+    ? draft.plan.rooms.find(item => item.id === selection.id)
+    : draft.plan.rooms.find(item => activeZone?.roomIds.includes(item.id)) ?? draft.plan.rooms[0];
+  const selectedWall = selection?.kind === 'wall' ? draft.plan.walls.find(w => w.id === selection.id) : undefined;
+  const selectedOpening = selection?.kind === 'opening' ? draft.plan.openings.find(o => o.id === selection.id) : undefined;
+  const selectedConnection = selectedOpening ? draft.plan.connections.find(c => c.openingId === selectedOpening.id) : undefined;
+
+  const targetShape = selection?.kind === 'room'
+    ? draft.plan.rooms.find(item => item.id === selection.id)?.boundary
+    : selection?.kind === 'element'
+      ? draft.plan.elements.find(item => item.id === selection.id)?.footprint
+      : selection?.kind === 'zone'
+        ? zones.find(item => item.id === selection.id)?.boundary
+        : undefined;
+  const selectedVertex = targetShape?.outer[vertex];
+  const conflicts = detectPlanConflicts(draft.plan);
+
+  function cancelPending() {
     ++serial.current;
     if (gridDrag.current?.frame !== undefined) cancelAnimationFrame(gridDrag.current.frame);
     gridDrag.current = undefined;
     setBusy(false);
-    setResult(undefined);
-    appliedResult.current = undefined;
     setCandidates([]);
-    setViewingCandidate(false);
+    setPreviewResult(undefined);
   }
 
-  function edit(next: Draft) {
-    clearResults();
+  function commitDraft(next: Draft, recomputeZoneId?: string) {
+    cancelPending();
     dispatch({ type: 'edit', draft: next });
     setStatus('');
+    if (recomputeZoneId) {
+      const zone = next.zones?.find(z => z.id === recomputeZoneId);
+      const design = next.zoneDesigns?.[recomputeZoneId] ?? { tile: next.tile, layout: next.layout };
+      if (zone) void computeZone(next, zone, design, false);
+    }
+  }
+
+  function applyPlanChange(nextPlan: FloorPlan, focusRoomId?: string) {
+    const synced = ensureZonesForPlan(
+      nextPlan, zones, zoneDesigns, activeDesign.tile, activeDesign.layout, activeZoneId,
+    );
+    const nextDesign = synced.zoneDesigns[synced.activeZoneId] ?? activeDesign;
+    const nextDraft: Draft = {
+      ...draft,
+      plan: nextPlan,
+      zones: synced.zones,
+      zoneDesigns: synced.zoneDesigns,
+      activeZoneId: synced.activeZoneId,
+      tile: nextDesign.tile,
+      layout: nextDesign.layout,
+    };
+    setZoneResults({});
+    commitDraft(nextDraft);
+    if (focusRoomId) setSelection({ kind: 'room', id: focusRoomId });
+  }
+
+  async function submitQuickDesign(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    try {
+      const intent = parseQuickDesign(quickText);
+      let plan = draft.plan;
+      let room = selectedRoom;
+      if (intent.roomName && !intent.room) {
+        room = plan.rooms.find(item => item.name === intent.roomName);
+        if (!room) throw new Error('请先选中对应房间，或补充它的长宽和单位。');
+      }
+      if (intent.room) {
+        const id = newLocalId();
+        const maxX = Math.max(0, ...plan.rooms.flatMap(item => item.boundary.outer.map(([x]) => x)));
+        const result = updateRectangularRoom(plan, {
+          id, origin: [plan.rooms.length ? maxX + 800 : 0, 0],
+          width: intent.room[0] + defaultWallThickness, height: intent.room[1] + defaultWallThickness, thickness: defaultWallThickness,
+        }, newLocalId());
+        if (!result.ok) throw new Error(result.issues.map(issue => issue.message).join(' '));
+        plan = { ...result.value, rooms: result.value.rooms.map(item => item.id === id ? { ...item, name: intent.roomName } : item) };
+        room = plan.rooms.find(item => item.id === id);
+      }
+      if (!room && plan.rooms.length === 1) room = plan.rooms[0];
+      if (!room) throw new Error('请先画出并选中房间，或在这句话中补充矩形房间长宽及单位。');
+      const tile = validateTileSpec({
+        ...activeDesign.tile,
+        ...(intent.tile ? { widthMm: intent.tile[0], heightMm: intent.tile[1] } : {}),
+      });
+      const layout = validateLayoutParameters({
+        ...activeDesign.layout, angleDegrees: 0,
+        jointMm: intent.jointMm ?? activeDesign.layout.jointMm,
+      });
+      if (!tile.ok || !layout.ok) throw new Error('瓷砖尺寸或缝宽无效，请检查。');
+      const zone: TilingZone = {
+        id: newLocalId(), name: room.name ?? '当前房间',
+        roomIds: [room.id], tileId: tile.value.id, mode: 'independent',
+      };
+      const design = { tile: tile.value, layout: layout.value };
+      const next: Draft = {
+        ...draft, plan, tile: tile.value, layout: layout.value,
+        zones: [...zones, zone], activeZoneId: zone.id,
+        zoneDesigns: { ...zoneDesigns, [zone.id]: design },
+      };
+      commitDraft(next);
+      setSelection({ kind: 'room', id: room.id });
+      setStudioMode('tiling');
+      switchCanvasTool('select');
+      setFitTrigger(value => value + 1);
+      await computeZone(next, zone, design, true);
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : '请补充空间尺寸与设计意向。');
+    }
+  }
+
+  function switchCanvasTool(mode: CanvasToolMode) {
+    setToolMode(mode);
+    setLengthInput('');
+    if (mode === 'wall' || mode === 'net-rect' || mode === 'net-poly' || mode === 'exclusion' || mode === 'zone-rect' || mode === 'zone-poly' || mode === 'calibrate') {
+      setDrawing({ kind: mode, points: [] });
+    } else {
+      setDrawing(undefined);
+    }
+    if (mode !== 'zone-rect' && mode !== 'zone-poly') setRedrawZoneId(null);
+  }
+
+  function switchStudioMode(mode: StudioMode) {
+    setStudioMode(mode);
+    if (mode === 'tiling') setPropertiesOpen(true);
+    if (mode === 'tiling') {
+      switchCanvasTool(zones.length ? 'select' : 'zone-poly');
+      setStatus('先圈定或选择要铺贴的房间，再设置瓷砖并点击「开始铺设」。');
+    } else {
+      switchCanvasTool(draft.plan.rooms.length === 0 ? 'wall' : 'select');
+    }
   }
 
   function loadFixture(id: string) {
     const fixture = fixtures.find(item => item.id === id);
     if (fixture) {
-      const next = openFixture(fixture).draft;
-      edit(next);
-      const firstRoom = next.plan.rooms[0];
-      if (firstRoom) void compute(next, firstRoom.id, false);
+      const opened = openFixture(fixture);
+      const next = opened.draft;
+      setZoneResults({});
+      commitDraft(next);
+      setFixtureId(id);
+      setSelection(null);
+      switchCanvasTool('select');
+      setFitTrigger(v => v + 1);
+      setStatus('空间已加载，请选择铺贴房间后开始铺设。');
+    } else {
+      setZoneResults({});
+      commitDraft({
+        ...draft,
+        plan: { ...draft.plan, id: 'custom-plan', revision: newLocalId(), rooms: [], walls: [], openings: [], elements: [], connections: [] },
+        zones: [],
+        activeZoneId: '',
+        zoneDesigns: {},
+      });
+      setFixtureId('');
+      setSelection(null);
+      setStudioMode('spatial');
+      switchCanvasTool('wall');
+      setFitTrigger(v => v + 1);
     }
-    else edit({ ...draft, plan: { ...draft.plan, id: 'custom-plan', revision: newLocalId(),
-      rooms: [], walls: [], openings: [], elements: [], connections: [] } });
-    setFixtureId(id);
-    setRoomIndex(0);
-    setSelection(null);
-    setDrawing(fixture ? undefined : { mode: 'rectangle', points: [] });
   }
 
-  function finishShape(tool: Drawing) {
-    const { points, mode } = tool;
-    if (mode !== 'exclusion' && room?.wallBoundary) {
-      setStatus('此房间由墙体派生，请通过「编辑墙体模型」改变尺寸。');
-      setDrawing(undefined);
+  async function finishDrawing(tool: DrawingState) {
+    const { kind, points } = tool;
+    if (kind === 'wall') {
+      setDrawing({ kind: 'wall', points: [] });
+      setLengthInput('');
       return;
     }
+    if (kind === 'calibrate') {
+      if (points.length === 2 && underlay) {
+        const measured = Math.hypot(points[1][0] - points[0][0], points[1][1] - points[0][1]);
+        if (measured > 1 && calibrateDistanceMm > 0) {
+          const factor = calibrateDistanceMm / measured;
+          setUnderlay({
+            ...underlay,
+            widthMm: Math.round(underlay.widthMm * factor),
+            heightMm: Math.round(underlay.heightMm * factor),
+          });
+          setStatus(`底图已按实测 ${calibrateDistanceMm} mm 完成比例校准。`);
+        }
+      }
+      switchCanvasTool('select');
+      return;
+    }
+
     const [a, b] = points;
-    const outer: readonly Point[] = mode === 'rectangle' && a && b
+    const isRect = kind === 'net-rect' || kind === 'zone-rect';
+    const outer: readonly Point[] = isRect && a && b
       ? [a, [b[0], a[1]], b, [a[0], b[1]]] : points;
     const checked = validatePolygon({ outer, holes: [] });
     if (!checked.ok) {
-      setStatus('请绘制至少三个不重复的顶点。矩形应有非零宽高。');
-      if (mode === 'rectangle') setDrawing({ mode, points: [] });
+      setStatus('请绘制至少三个不重复的顶点，矩形须有非零宽高。');
+      if (isRect) setDrawing({ kind, points: [] });
       return;
     }
-    const next = { ...draft.plan, revision: newLocalId() };
-    if (mode === 'exclusion') {
+
+    const nextPlanBase = { ...draft.plan, revision: newLocalId() };
+    if (kind === 'exclusion') {
       const element = { id: newLocalId(), footprint: checked.value, role: 'confirmed-exclusion' as const };
-      const updated = { ...draft, plan: { ...next, elements: [...next.elements, element] } };
-      edit(updated);
-      if (room) void compute(updated, room.id, false, focus);
+      const nextPlan = { ...nextPlanBase, elements: [...nextPlanBase.elements, element] };
+      applyPlanChange(nextPlan);
       setSelection({ kind: 'element', id: element.id });
-    } else {
-      const id = room?.id ?? newLocalId();
-      const rooms = room
-        ? next.rooms.map(item => item.id === id ? { ...item, boundary: checked.value } : item)
-        : [{ id, boundary: checked.value }];
-      const updated = { ...draft, plan: { ...next, rooms } };
-      edit(updated);
-      setSelection({ kind: 'room', id });
-      void compute(updated, id, false, focus);
-    }
-    setVertex(0);
-    setDrawing(undefined);
-  }
-
-  function appendPoint(point: Point) {
-    if (!drawing) return;
-    const next = { ...drawing, points: [...drawing.points, point] };
-    setDrawing(next);
-    if (next.mode === 'rectangle' && next.points.length === 2) finishShape(next);
-  }
-
-  function updateVertex(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!selection || !target) return;
-    if (selection.kind === 'room' && draft.plan.rooms.find(item => item.id === selection.id)?.wallBoundary) {
-      setStatus('请编辑墙体模型。');
-      return;
-    }
-    const data = new FormData(event.currentTarget);
-    const point: Point = [Number(data.get('x')), Number(data.get('y'))];
-    const checked = validatePolygon({ ...target, outer: target.outer.map((item, i) => i === vertex ? point : item) });
-    if (!checked.ok) { setStatus('该坐标无效或与其他顶点重合。'); return; }
-    const plan = { ...draft.plan, revision: newLocalId() };
-    const spatialUpdate = selection.kind === 'room'
-      ? { rooms: plan.rooms.map(item => item.id === selection.id ? { ...item, boundary: checked.value } : item) }
-      : { elements: plan.elements.map(item => item.id === selection.id ? { ...item, footprint: checked.value } : item) };
-    const updated = { ...draft, plan: { ...plan, ...spatialUpdate } };
-    edit(updated);
-    if (room) void compute(updated, room.id, false, updated.plan.elements.find(item => item.id === 'studio-focus')?.footprint);
-  }
-
-  async function calculate(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!room) return;
-    const data = new FormData(event.currentTarget);
-    const read = (key: string) => Number(data.get(key));
-    const tile = validateTileSpec({ ...draft.tile, widthMm: read('width'), heightMm: read('height') });
-    const layout = validateLayoutParameters({
-      ...draft.layout, jointMm: read('joint'), angleDegrees: read('angle'), offsetMm: [read('x'), read('y')],
-    });
-    if (!tile.ok || !layout.ok) { setStatus('请检查砖规格、砖缝、方向和偏移。'); return; }
-    const focusInput = ['focus-x', 'focus-y', 'focus-width', 'focus-height'].map(key => String(data.get(key) ?? '').trim());
-    let focusShape: Polygon | undefined;
-    if (focusInput.some(Boolean)) {
-      const [x, y, width, height] = focusInput.map(Number);
-      if (focusInput.some(value => !value) || ![x, y, width, height].every(Number.isFinite) || width <= 0 || height <= 0) {
-        setStatus('请填写重点区域的起点、宽度与高度，或清空全部字段。');
+    } else if (kind === 'net-rect' || kind === 'net-poly') {
+      const id = newLocalId();
+      const nextRoom = { id, name: `净房间 ${draft.plan.rooms.length + 1}`, boundary: checked.value };
+      const nextPlan = { ...nextPlanBase, rooms: [...nextPlanBase.rooms, nextRoom] };
+      applyPlanChange(nextPlan, id);
+      setStatus('已创建净边界房间。');
+    } else if (kind === 'zone-rect' || kind === 'zone-poly') {
+      const request = ++serial.current;
+      setBusy(true);
+      let matchedRooms: string[];
+      try { matchedRooms = await findTilingRoomIds(draft.plan, checked.value); }
+      catch (error) { if (request === serial.current) setStatus('无法确认范围：' + (error instanceof Error ? error.message : '请重试')); return; }
+      finally { if (request === serial.current) setBusy(false); }
+      if (request !== serial.current) return;
+      if (matchedRooms.length === 0) {
+        setStatus('所绘制的铺设区域未覆盖任何房间，请先绘制房间或在房间范围内划定区域。');
+        setDrawing({ kind, points: [] });
         return;
       }
-      focusShape = { outer: [[x, y], [x + width, y], [x + width, y + height], [x, y + height]], holes: [] };
+      const targetZoneId = redrawZoneId ?? newLocalId();
+      const existing = zones.find(z => z.id === targetZoneId);
+      const zoneMode: TilingZone['mode'] = existing?.mode
+        ?? (matchedRooms.length > 1 ? 'coordinated' : 'independent');
+      const nextZone: TilingZone = existing
+        ? { ...existing, roomIds: matchedRooms, boundary: checked.value }
+        : {
+          id: targetZoneId,
+          name: nextTilingRoomName(zones),
+          roomIds: matchedRooms,
+          boundary: checked.value,
+          tileId: activeDesign.tile.id,
+          mode: zoneMode,
+        };
+      const nextZones = existing ? zones.map(z => z.id === targetZoneId ? nextZone : z) : [...zones, nextZone];
+      const nextDesigns = { ...zoneDesigns, [targetZoneId]: zoneDesigns[targetZoneId] ?? activeDesign };
+      const nextDraft: Draft = {
+        ...draft,
+        zones: nextZones,
+        activeZoneId: targetZoneId,
+        zoneDesigns: nextDesigns,
+        tile: nextDesigns[targetZoneId].tile,
+        layout: nextDesigns[targetZoneId].layout,
+      };
+      setRedrawZoneId(null);
+      setZoneResults(previous => { const next = { ...previous }; delete next[targetZoneId]; return next; });
+      commitDraft(nextDraft);
+      setStatus('铺贴范围已选好，请设置瓷砖后点击「开始铺设」。');
+      setSelection({ kind: 'zone', id: targetZoneId });
+      setPropertiesOpen(true);
     }
-    const unchangedFocus = JSON.stringify(focus) === JSON.stringify(focusShape);
-    const otherElements = draft.plan.elements.filter(item => item.id !== 'studio-focus');
-    const elements = focusShape
-      ? [...otherElements, { id: 'studio-focus', footprint: focusShape, role: 'reference' as const }]
-      : otherElements;
-    const plan = unchangedFocus ? draft.plan : { ...draft.plan, revision: newLocalId(), elements };
-    const next = { ...draft, plan, tile: tile.value, layout: layout.value };
-    const optimize = (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'optimize';
-    edit(next);
-    void compute(next, room.id, optimize, focusShape);
+
+    setVertex(0);
+    setLengthInput('');
+    switchCanvasTool('select');
   }
 
-  async function compute(next: Draft, roomId: string, optimize: boolean, focusShape?: Polygon) {
-    const id = serial.current;
+  function appendPoint(pt: Point) {
+    if (!drawing) return;
+    if (drawing.kind === 'wall') {
+      const prev = drawing.points.at(-1);
+      if (prev) {
+        // Close loop if clicking back on the starting point of the current chain.
+        const first = drawing.points[0];
+        const closing = drawing.points.length >= 3 && Math.hypot(pt[0] - first[0], pt[1] - first[1]) <= 20;
+        const targetPt = closing ? first : pt;
+        const res = addWallSegment(draft.plan, { start: prev, end: targetPt, thickness: defaultWallThickness }, newLocalId(), newLocalId);
+        if (!res.ok) {
+          setStatus(res.issues.map(i => i.message).join(' '));
+          return;
+        }
+        applyPlanChange(res.value);
+        if (closing) {
+          setDrawing({ kind: 'wall', points: [] });
+          setStatus('墙体已闭合，已自动生成并派生室内净边界。');
+        } else {
+          setDrawing({ kind: 'wall', points: [...drawing.points, targetPt] });
+          setStatus('已添加墙段。继续点击下一点，点击起点闭合，或点击「完成墙段」。');
+        }
+        setLengthInput('');
+        return;
+      }
+      setDrawing({ kind: 'wall', points: [pt] });
+      return;
+    }
+
+    if (drawing.kind === 'zone-poly' && drawing.points.length >= 3
+      && Math.hypot(pt[0] - drawing.points[0][0], pt[1] - drawing.points[0][1]) < 1) {
+      void finishDrawing(drawing);
+      return;
+    }
+    const next = { ...drawing, points: [...drawing.points, pt] };
+    setDrawing(next);
+    setLengthInput('');
+    if ((next.kind === 'net-rect' || next.kind === 'zone-rect' || next.kind === 'calibrate') && next.points.length === 2) {
+      finishDrawing(next);
+    }
+  }
+
+  function submitNumericLength(event?: FormEvent) {
+    event?.preventDefault();
+    if (!drawing || drawing.points.length === 0) return;
+    const len = Number(lengthInput);
+    if (!Number.isFinite(len) || len <= 0) return;
+    const anchor = drawing.points[drawing.points.length - 1];
+    const dir = hoverPoint ?? [anchor[0] + 1000, anchor[1]];
+    const nextPt = pointAtLength(anchor, dir, len);
+    if (nextPt) appendPoint(nextPt);
+  }
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape' && drawing) {
+        setDrawing({ kind: drawing.kind, points: [] });
+        setLengthInput('');
+        return;
+      }
+      const tag = (event.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+      if (drawing && drawing.points.length > 0) {
+        if (/^[0-9.]$/.test(event.key)) {
+          setLengthInput(prev => prev + event.key);
+        } else if (event.key === 'Backspace') {
+          setLengthInput(prev => prev.slice(0, -1));
+        } else if (event.key === 'Enter' && lengthInput) {
+          event.preventDefault();
+          const len = Number(lengthInput);
+          const anchor = drawing.points[drawing.points.length - 1];
+          const dir = hoverPoint ?? [anchor[0] + 1000, anchor[1]];
+          const nextPt = pointAtLength(anchor, dir, len);
+          if (nextPt) appendPoint(nextPt);
+        }
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
+
+  const openingDragBase = useRef<Draft | undefined>(undefined);
+  function moveOpening(openingId: string, alongDelta: number, phase: 'move' | 'end' | 'cancel') {
+    const base = openingDragBase.current ?? draft;
+    if (phase === 'cancel') {
+      openingDragBase.current = undefined; setVertexDragDraft(undefined); return;
+    }
+    openingDragBase.current = base;
+    const opening = base.plan.openings.find(item => item.id === openingId);
+    const wall = base.plan.walls.find(item => item.id === opening?.wallId);
+    if (!opening || !wall) return;
+    const width = opening.spanMm[1] - opening.spanMm[0];
+    const length = Math.hypot(wall.axis[1][0] - wall.axis[0][0], wall.axis[1][1] - wall.axis[0][1]);
+    const offset = Math.max(0, Math.min(length - width, opening.spanMm[0] + alongDelta));
+    const next = placeOpening(base.plan, { id: opening.id, wallId: wall.id, offsetMm: offset, widthMm: width }, newLocalId());
+    if (!next.ok) { setStatus(next.issues.map(issue => issue.message).join(' ')); }
+    else if (phase === 'move') setVertexDragDraft({ ...base, plan: next.value });
+    else { setVertexDragDraft(undefined); applyPlanChange(next.value); }
+    if (phase === 'end') { openingDragBase.current = undefined; setVertexDragDraft(undefined); }
+  }
+
+  function handlePlaceOpeningOnCanvas(wallId: string, alongMm: number) {
+    const wall = draft.plan.walls.find(w => w.id === wallId);
+    if (!wall) return;
+    const wallLen = Math.hypot(wall.axis[1][0] - wall.axis[0][0], wall.axis[1][1] - wall.axis[0][1]);
+    const width = Math.min(defaultDoorWidth, Math.max(200, wallLen - 100));
+    const offset = Math.max(0, Math.min(wallLen - width, Math.round(alongMm - width / 2)));
+    const openingId = newLocalId();
+    const res = placeOpening(draft.plan, { id: openingId, wallId, offsetMm: offset, widthMm: width }, newLocalId());
+    if (!res.ok) {
+      setStatus(res.issues.map(i => i.message).join(' '));
+      return;
+    }
+    applyPlanChange(res.value);
+    setSelection({ kind: 'opening', id: openingId });
+    setStatus('已放置门洞并自动更新空间连通门槛。');
+  }
+
+  function applyShapeVertex(baseDraft: Draft, index: number, point: Point, revision: string): Draft | null {
+    if (!selection || !targetShape) return null;
+    const nextOuter = targetShape.outer.map((item, i) => i === index ? point : item);
+    const checked = validatePolygon({ ...targetShape, outer: nextOuter });
+    if (!checked.ok) return null;
+    if (selection.kind === 'room') {
+      const targetRoom = baseDraft.plan.rooms.find(r => r.id === selection.id);
+      if (!targetRoom || targetRoom.wallBoundary) return null;
+      return {
+        ...baseDraft,
+        plan: {
+          ...baseDraft.plan,
+          revision,
+          rooms: baseDraft.plan.rooms.map(r => r.id === selection.id ? { ...r, boundary: checked.value } : r),
+        },
+      };
+    }
+    if (selection.kind === 'element') {
+      return {
+        ...baseDraft,
+        plan: {
+          ...baseDraft.plan,
+          revision,
+          elements: baseDraft.plan.elements.map(e => e.id === selection.id ? { ...e, footprint: checked.value } : e),
+        },
+      };
+    }
+    if (selection.kind === 'zone') {
+      const nextZones = (baseDraft.zones ?? []).map(z => z.id === selection.id ? { ...z, boundary: checked.value } : z);
+      return { ...baseDraft, zones: nextZones };
+    }
+    return null;
+  }
+
+  function handleVertexDrag(index: number, point: Point, phase: 'move' | 'end' | 'cancel') {
+    if (phase === 'cancel') {
+      setVertexDragDraft(undefined);
+      return;
+    }
+    const base = vertexDragDraft ?? draft;
+    const updated = applyShapeVertex(base, index, point, newLocalId());
+    if (!updated) return;
+    if (phase === 'move') {
+      setVertexDragDraft(updated);
+      return;
+    }
+    setVertexDragDraft(undefined);
+    setZoneResults({});
+    commitDraft(updated, selection?.kind === 'zone' ? selection.id : activeZoneId);
+  }
+
+  function updateVertexForm(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const pt: Point = [Number(data.get('x')), Number(data.get('y'))];
+    const updated = applyShapeVertex(draft, vertex, pt, newLocalId());
+    if (!updated) {
+      setStatus('该坐标无效、与其他顶点重合或当前对象为墙体派生。');
+      return;
+    }
+    setZoneResults({});
+    commitDraft(updated, selection?.kind === 'zone' ? selection.id : activeZoneId);
+  }
+
+  async function computeZone(targetDraft: Draft, zone: TilingZone, design: ZoneDesign, optimize: boolean) {
+    const id = ++serial.current;
     setBusy(true);
-    setStatus(optimize ? '正在比较真实铺贴方案…' : '正在计算真实铺贴…');
+    setPreviewResult(undefined);
+    setStatus(optimize ? `正在优化「${zone.name ?? zone.id}」…` : `正在计算「${zone.name ?? zone.id}」真实铺贴…`);
     try {
-      const computed = await runStudio(next.plan, roomId, next.tile, next.layout, optimize, focusShape);
+      const computed = await runZoneStudio(targetDraft.plan, zone, design.tile, design.layout, optimize, design.focus);
       if (id !== serial.current) return;
-      appliedResult.current = computed.current;
-      setResult(computed.current);
+      setZoneResults(prev => ({ ...prev, [zone.id]: computed.current }));
       setCandidates(computed.candidates);
+      if (optimize) dispatch({ type: 'apply-calculated-layout', zoneId: zone.id, layout: computed.current.layout });
       setStatus(optimize && !computed.candidates.length
         ? '已生成铺贴。当前目标没有可比较的候选方案。'
-        : '已计算真实铺贴。可拖动砖面调整起铺位置。');
+        : optimize ? '已根据房间与瓷砖尺寸自动排砖。' : '已更新铺砖方案。');
     } catch (error) {
-      if (id === serial.current) setStatus('计算未完成。' + (error instanceof Error ? ' ' + error.message : ' 请重试。'));
+      if (id === serial.current) {
+        setStatus('计算未完成。' + (error instanceof Error ? ' ' + error.message : ' 请重试。'));
+      }
     } finally {
       if (id === serial.current) setBusy(false);
     }
   }
 
+  function calculateForm(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!activeZone) return;
+    const data = new FormData(event.currentTarget);
+    const read = (key: string) => Number(data.get(key));
+    const tile = validateTileSpec({ ...activeDesign.tile, widthMm: read('width'), heightMm: read('height') });
+    const layout = validateLayoutParameters({
+      ...activeDesign.layout, jointMm: read('joint'), angleDegrees: 0,
+    });
+    if (!tile.ok || !layout.ok) { setStatus('请检查瓷砖长宽和砖缝。'); return; }
+
+    const focusShape = activeDesign.focus;
+    const nextDesign: ZoneDesign = { tile: tile.value, layout: layout.value, focus: focusShape };
+    const nextDraft: Draft = {
+      ...draft,
+      tile: tile.value,
+      layout: layout.value,
+      zoneDesigns: { ...zoneDesigns, [activeZone.id]: nextDesign },
+    };
+    commitDraft(nextDraft);
+    void computeZone(nextDraft, activeZone, nextDesign, true);
+  }
+
   function moveGrid(delta: Point, phase: 'move' | 'end' | 'cancel') {
-    if (!room || viewingCandidate) return;
-    const roomId = room.id;
+    if (studioMode !== 'tiling' || !activeZone || viewingCandidate || busy) return;
+    const zone = activeZone;
+    const design = activeDesign;
     const active = gridDrag.current;
     if (active?.frame !== undefined) cancelAnimationFrame(active.frame);
     const id = ++serial.current;
     if (phase === 'cancel') {
+      if (active?.original) setZoneResults(prev => ({ ...prev, [zone.id]: active.original! }));
       gridDrag.current = undefined;
-      setResult(appliedResult.current);
       return;
     }
-    const drag = gridDrag.current ??= { offset: draft.layout.offsetMm };
-    const offsetMm: Point = [
-      Math.round(drag.offset[0] + delta[0]),
-      Math.round(drag.offset[1] + delta[1]),
-    ];
-    const next = { ...draft, layout: { ...draft.layout, offsetMm } };
+    const drag = gridDrag.current ??= { offset: design.layout.offsetMm, original: zoneResults[zone.id] };
+    const alignments = gridWallAlignment(drag.original?.tiles ?? [],
+      draft.plan.rooms.filter(room => zone.roomIds.includes(room.id)), delta, 8);
+    const alignment = alignments.find(hit => hit.distance > 0.1) ?? alignments[0];
+    const correction = alignment?.correction ?? [0, 0];
+    const offsetMm: Point = [drag.offset[0] + delta[0] + correction[0], drag.offset[1] + delta[1] + correction[1]];
+    const nextLayout = { ...design.layout, offsetMm };
+    const nextDesign: ZoneDesign = { ...design, layout: nextLayout };
+    const nextDraft: Draft = {
+      ...draft,
+      layout: nextLayout,
+      zoneDesigns: { ...zoneDesigns, [zone.id]: nextDesign },
+    };
     setCandidates([]);
     async function preview() {
       try {
-        const { current } = await runStudio(next.plan, roomId, next.tile, next.layout, false, focus);
+        const { current } = await runZoneStudio(nextDraft.plan, zone, design.tile, nextLayout, false, design.focus);
         if (id !== serial.current) return;
-        setResult(current);
-        if (phase === 'end') {
-          appliedResult.current = current;
-          dispatch({ type: 'edit', draft: next });
-        }
-        setStatus('');
+        setZoneResults(prev => ({ ...prev, [zone.id]: current }));
+        if (phase === 'end') dispatch({ type: 'edit', draft: nextDraft });
+        setStatus(alignment ? '砖边已对齐墙内线。' : '');
       } catch (error) {
         if (id !== serial.current) return;
-        setResult(appliedResult.current);
+        if (drag.original) setZoneResults(prev => ({ ...prev, [zone.id]: drag.original! }));
         setStatus(error instanceof Error ? error.message : '无法更新铺贴位置。');
       }
     }
@@ -255,64 +669,201 @@ function Workbench() {
     }
   }
 
-  function projectAction(action: 'save' | 'restore') {
-    try {
-      if (action === 'save') {
-        localStorage.setItem(projectKey, JSON.stringify({ version: 1, fixtureId, draft }));
-        setStatus('已将应用的空间与参数保存到此浏览器。');
-        return;
-      }
-      const value = JSON.parse(localStorage.getItem(projectKey) ?? 'null') as null | { version: number; fixtureId: string; draft: Draft };
-      if (value?.version !== 1 || !Array.isArray(value.draft.plan.rooms) || !validateTileSpec(value.draft.tile).ok
-        || !validateLayoutParameters(value.draft.layout).ok) throw new Error();
-      edit(value.draft);
-      setFixtureId(value.fixtureId);
-      setSelection(null);
-      setRoomIndex(0);
-      setDrawing(undefined);
-      const restored = value.draft.plan.rooms[0];
-      if (restored) void compute(value.draft, restored.id, false, value.draft.plan.elements.find(item => item.id === 'studio-focus')?.footprint);
-      else setStatus('已恢复空白项目。');
-    } catch { setStatus(action === 'save' ? '浏览器无法保存项目。' : '未找到可恢复的项目。'); }
+  function selectZone(zoneId: string) {
+    const design = zoneDesigns[zoneId] ?? activeDesign;
+    const nextDraft: Draft = { ...draft, activeZoneId: zoneId, tile: design.tile, layout: design.layout };
+    dispatch({ type: 'edit', draft: nextDraft });
+    setPreviewResult(undefined);
+    setCandidates([]);
+
   }
 
-  function selectShape(next: ShapeSelection | null) {
-    setSelection(next);
-    setVertex(0);
-    if (next?.kind === 'room' && next.id !== room?.id) {
-      setRoomIndex(draft.plan.rooms.findIndex(item => item.id === next.id));
-      clearResults();
-      void compute(draft, next.id, false, focus);
-    }
+  function createNewZone() {
+    setRedrawZoneId(null);
+    switchCanvasTool('zone-poly');
+    setPropertiesOpen(false);
+    setStatus('逐点圈出房间的铺贴边界，点击「确认房间边界」完成。');
+  }
+
+  function updateZone(updated: TilingZone) {
+    const nextZones = zones.map(z => z.id === updated.id ? updated : z);
+    const nextDraft: Draft = { ...draft, zones: nextZones };
+    setZoneResults(previous => { const next = { ...previous }; delete next[updated.id]; return next; });
+    commitDraft(nextDraft);
+  }
+
+  function deleteZone(zoneId: string) {
+    const nextZones = zones.filter(z => z.id !== zoneId);
+    const nextActive = nextZones[0]?.id ?? '';
+    const nextDesign = (nextActive && zoneDesigns[nextActive]) || activeDesign;
+    setZoneResults(prev => {
+      const copy = { ...prev };
+      delete copy[zoneId];
+      return copy;
+    });
+    commitDraft({
+      ...draft,
+      zones: nextZones,
+      activeZoneId: nextActive,
+      tile: nextDesign.tile,
+      layout: nextDesign.layout,
+    });
   }
 
   function applyCandidate(candidate: StudioResult) {
+    if (!activeZone) return;
     ++serial.current;
-    dispatch({ type: 'edit', draft: { ...draft, layout: candidate.layout } });
-    appliedResult.current = candidate;
-    setResult(candidate);
-    setViewingCandidate(false);
+    const nextDesign: ZoneDesign = { ...activeDesign, layout: candidate.layout };
+    const nextDraft: Draft = {
+      ...draft,
+      layout: candidate.layout,
+      zoneDesigns: { ...zoneDesigns, [activeZone.id]: nextDesign },
+    };
+    dispatch({ type: 'edit', draft: nextDraft });
+    setZoneResults(prev => ({ ...prev, [activeZone.id]: candidate }));
+    setPreviewResult(undefined);
     setStatus('候选方案已应用。');
+  }
+
+  function projectAction(action: 'save' | 'restore') {
+    try {
+      if (action === 'save') {
+        localStorage.setItem(projectKey, JSON.stringify({ version: 2, fixtureId, draft }));
+        setStatus('已将空间、铺设区域与参数保存到此浏览器。');
+        return;
+      }
+      const value = JSON.parse(localStorage.getItem(projectKey) ?? 'null') as null | { version: number; fixtureId: string; draft: Draft };
+      if (!value || value.version !== 2 || !Array.isArray(value.draft.plan.rooms)) throw new Error();
+      setZoneResults({});
+      commitDraft(value.draft);
+      setFixtureId(value.fixtureId);
+      setSelection(null);
+      switchCanvasTool('select');
+      const restoredZone = value.draft.zones?.find(z => z.id === value.draft.activeZoneId) ?? value.draft.zones?.[0];
+      if (restoredZone) {
+        const design = value.draft.zoneDesigns?.[restoredZone.id] ?? { tile: value.draft.tile, layout: value.draft.layout };
+        void computeZone(value.draft, restoredZone, design, false);
+      } else setStatus('已恢复项目。');
+    } catch { setStatus(action === 'save' ? '浏览器无法保存项目。' : '未找到可恢复的项目。'); }
+  }
+
+  function exportProjectJson() {
+    const payload = JSON.stringify({ version: 2, exportedAt: new Date().toISOString(), fixtureId, draft }, null, 2);
+    const blob = new Blob([payload], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${draft.plan.id || 'tessora-project'}.tessora.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+    setStatus('已导出 .tessora.json 工程文件。');
+  }
+
+  async function importProjectJson(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text()) as { version?: number; fixtureId?: string; draft?: Draft };
+      if (!parsed.draft || !Array.isArray(parsed.draft.plan?.rooms)) throw new Error('无效的项目文件结构。');
+      const synced = ensureZonesForPlan(
+        parsed.draft.plan, parsed.draft.zones ?? [], parsed.draft.zoneDesigns ?? {},
+        parsed.draft.tile ?? draft.tile, parsed.draft.layout ?? draft.layout, parsed.draft.activeZoneId,
+      );
+      const nextDraft: Draft = { ...parsed.draft, ...synced };
+      setZoneResults({});
+      commitDraft(nextDraft);
+      setFixtureId(parsed.fixtureId ?? '');
+      setFitTrigger(v => v + 1);
+      setStatus(`已导入项目文件「${file.name}」。`);
+    } catch (error) {
+      setStatus('导入失败：' + (error instanceof Error ? error.message : '文件格式无效。'));
+    }
+  }
+
+  function handleUnderlayFile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const url = String(reader.result ?? '');
+      const img = new Image();
+      img.onload = () => {
+        const aspect = img.naturalHeight / Math.max(1, img.naturalWidth);
+        const widthMm = 10000;
+        setUnderlay({
+          url,
+          origin: [0, 0],
+          widthMm,
+          heightMm: Math.round(widthMm * aspect),
+          opacity: 0.42,
+          visible: true,
+        });
+        setFitTrigger(v => v + 1);
+        setStatus('已载入参考底图（仅作视觉描摹参考，不代表真实尺寸，建议使用「两点校准」）。');
+      };
+      img.src = url;
+    };
+    reader.readAsDataURL(file);
   }
 
   function history(type: 'undo' | 'redo') {
     const restored = type === 'undo' ? workspace.past.at(-1) : workspace.future[0];
     if (!restored) return;
-    clearResults();
+    cancelPending();
+    setZoneResults({});
     dispatch({ type });
     setSelection(null);
-    setDrawing(undefined);
     setStatus('');
-    const restoredRoom = restored.plan.rooms[roomIndex] ?? restored.plan.rooms[0];
-    if (restoredRoom) void compute(restored, restoredRoom.id, false, restored.plan.elements.find(item => item.id === 'studio-focus')?.footprint);
+    const restoredZone = restored.zones?.find(z => z.id === restored.activeZoneId) ?? restored.zones?.[0];
+    if (restoredZone) {
+      const design = restored.zoneDesigns?.[restoredZone.id] ?? { tile: restored.tile, layout: restored.layout };
+      void computeZone(restored, restoredZone, design, false);
+    }
   }
 
   const fixtureName = fixtures.find(item => item.id === fixtureId)?.name ?? '本地项目';
-  const editedShape: Polygon | undefined = target;
+  const focus = activeDesign.focus;
+  const tileSummary = activeResult ? summarizeTiles(activeResult.tiles, narrowThreshold) : undefined;
+  const zoneTiles = Object.entries(zoneResults).map(([zoneId, res]) => ({
+    zoneId,
+    tiles: zoneId === activeZoneId && previewResult ? previewResult.tiles : res.tiles,
+  }));
+
+  const infoRooms = selectedRoom ? [selectedRoom] : draft.plan.rooms;
+  const roomSummary = infoRooms.reduce((total, room) => {
+    const area = (ring: readonly Point[]) => Math.abs(ring.reduce((sum, a, i) => {
+      const b = ring[(i + 1) % ring.length]; return sum + a[0] * b[1] - b[0] * a[1];
+    }, 0)) / 2;
+    const perimeter = (ring: readonly Point[]) => ring.reduce((sum, a, i) => {
+      const b = ring[(i + 1) % ring.length]; return sum + Math.hypot(a[0] - b[0], a[1] - b[1]);
+    }, 0);
+    return { area: total.area + area(room.boundary.outer) - room.boundary.holes.reduce((sum, hole) => sum + area(hole), 0),
+      perimeter: total.perimeter + perimeter(room.boundary.outer) + room.boundary.holes.reduce((sum, hole) => sum + perimeter(hole), 0) };
+  }, { area: 0, perimeter: 0 });
+
   return (
-    <>
+    <div className={'floating-app ' + studioMode}>
       <header className="project-bar">
-        <div className="identity"><span className="mark" aria-hidden="true" /><div><strong>Tessora</strong><span>Alpha Test Studio</span></div></div>
+        <div className="identity"><span className="mark" aria-hidden="true" /><div><strong>Tessora</strong><span>序格 · 混合建模与铺贴设计</span></div></div>
+        <div className="mode-switch" role="tablist" aria-label="工作模式">
+          <button type="button" role="tab" aria-selected={studioMode === 'spatial'} aria-pressed={studioMode === 'spatial'} onClick={() => switchStudioMode('spatial')}>
+            空间建模
+          </button>
+          <button type="button" role="tab" aria-selected={studioMode === 'tiling'} aria-pressed={studioMode === 'tiling'} onClick={() => switchStudioMode('tiling')}>
+            铺贴设计
+          </button>
+        </div>
+        <button className="header-undo" title="撤销" aria-label="撤销" disabled={!workspace.past.length} onClick={() => history('undo')}><StudioIcon name="undo" /></button>
+        <button className="header-redo" title="重做" aria-label="重做" disabled={!workspace.future.length} onClick={() => history('redo')}><StudioIcon name="redo" /></button>
+      </header>
+
+      <main className="studio">
+        <div className="left-stack">
+          <section className="floating-project">
+            <div className="panel-head"><h2>我的项目</h2><button title="新建项目" aria-label="新建项目" onClick={() => loadFixture('')}><StudioIcon name="plus" /></button></div>
+            <details className="project-menu"><summary>项目与测试空间</summary>
         <label className="project-select"><span className="sr-only">标准测试空间</span><select value={fixtureId} onChange={event => loadFixture(event.target.value)}>
           <option value="">自绘空间</option>
           {fixtures.map(item => <option key={item.id} value={item.id}>{item.id} · {item.name}</option>)}
@@ -322,103 +873,325 @@ function Workbench() {
           <button title="撤销" disabled={!workspace.past.length} onClick={() => history('undo')}>撤销</button>
           <button title="重做" disabled={!workspace.future.length} onClick={() => history('redo')}>重做</button>
           <button onClick={() => projectAction('restore')}>恢复</button>
-          <button title="保存已应用的空间与参数" className="save" onClick={() => projectAction('save')}>保存</button>
+          <button title="保存" className="save" onClick={() => projectAction('save')}>保存</button>
+          <button onClick={exportProjectJson}>导出</button>
+          <button onClick={() => importInputRef.current?.click()}>导入</button>
+          <input ref={importInputRef} type="file" accept=".json,.tessora.json" hidden onChange={importProjectJson} />
         </div>
-      </header>
-      <main className="studio">
+
+            </details>
+            <nav className="space-list" aria-label="项目空间">
+              {draft.plan.rooms.length === 0 && <p className="muted">画出你的第一个房间</p>}
+              {studioMode === 'tiling' && zones.map(zone => <button key={zone.id} aria-pressed={activeZoneId === zone.id} onClick={() => selectZone(zone.id)}>{zone.name || '铺贴房间'}</button>)}
+              {studioMode === 'tiling' && <button onClick={createNewZone}>＋ 圈定新房间</button>}
+              {studioMode === 'spatial' && draft.plan.rooms.map((room, index) => <button key={room.id}
+                aria-pressed={selection?.kind === 'room' && selection.id === room.id}
+                onClick={() => {
+                  setSelection({ kind: 'room', id: room.id }); setVertex(0);
+                }}>{room.name || '围合空间 ' + (index + 1)}</button>)}
+            </nav>
+          </section>
+          {studioMode === 'spatial' && draft.plan.rooms.length > 0 && <button
+            className="start-tiling primary" disabled={busy} onClick={() => { switchStudioMode('tiling'); setPropertiesOpen(true); }}>
+            选择铺贴区域 <StudioIcon name="arrow" />
+          </button>}
+          <section className="floating-information">
+            <div className="panel-head"><h2>空间信息</h2><button aria-label="编辑空间属性" title="编辑空间属性" onClick={() => setPropertiesOpen(value => !value)}><StudioIcon name="settings" /></button></div>
+            <dl className="space-facts">
+              <div><dt>面积</dt><dd>{areaFormatter.format(roomSummary.area / 1e6)} m²</dd></div>
+              <div><dt>周长</dt><dd>{areaFormatter.format(roomSummary.perimeter / 1000)} m</dd></div>
+            </dl>
+            <button className="text-action" onClick={() => setPropertiesOpen(value => !value)}>{propertiesOpen ? '收起属性' : studioMode === 'spatial' ? '输入尺寸 / 校准' : '瓷砖与方案'}</button>
+          </section>
+        </div>
         <section className="canvas-area" aria-label="空间画布">
           <div className="canvas-tools" aria-label="绘制工具">
-            <button aria-pressed={!drawing} onClick={() => setDrawing(undefined)}>选取</button>
-            {([['rectangle', '矩形'], ['polygon', '多边形'], ['exclusion', '排除区']] as const).map(([mode, name]) =>
-              <button key={mode} aria-pressed={drawing?.mode === mode} onClick={() => { setDrawing({ mode, points: [] }); setStatus(''); }}>{name}</button>,
+            {studioMode === 'spatial' ? (
+              <>
+                <button aria-pressed={toolMode === 'select'} onClick={() => switchCanvasTool('select')} aria-label="选取" title="选取"><StudioIcon name="select" /></button>
+                <button aria-pressed={toolMode === 'pan'} onClick={() => switchCanvasTool('pan')} aria-label="平移" title="平移"><StudioIcon name="pan" /></button>
+                <button aria-pressed={toolMode === 'wall'} onClick={() => switchCanvasTool('wall')} aria-label="画墙体" title="画墙体"><StudioIcon name="wall" /></button>
+                <button aria-pressed={toolMode === 'opening'} onClick={() => switchCanvasTool('opening')} aria-label="放门洞" title="放门洞"><StudioIcon name="door" /></button>
+                <button aria-pressed={toolMode === 'exclusion'} onClick={() => switchCanvasTool('exclusion')} aria-label="排除区" title="排除区"><StudioIcon name="exclude" /></button>
+              </>
+            ) : (
+              <>
+                <button aria-pressed={toolMode === 'select'} onClick={() => switchCanvasTool('select')} aria-label="选房间" title="选房间"><StudioIcon name="select" /></button>
+                <button aria-pressed={toolMode === 'pan'} onClick={() => switchCanvasTool('pan')} aria-label="平移" title="平移"><StudioIcon name="pan" /></button>
+                <button aria-pressed={toolMode === 'zone-rect'} onClick={() => { setRedrawZoneId(null); switchCanvasTool('zone-rect'); }} aria-label="画铺贴矩形" title="画铺贴矩形"><StudioIcon name="rectangle" /></button>
+                <button aria-pressed={toolMode === 'zone-poly'} onClick={() => { setRedrawZoneId(null); switchCanvasTool('zone-poly'); }} aria-label="画铺贴多边形" title="画铺贴多边形"><StudioIcon name="polygon" /></button>
+              </>
             )}
-            {drawing && drawing.mode !== 'rectangle' && <button disabled={drawing.points.length < 3} onClick={() => finishShape(drawing)}>完成绘制</button>}
+            <button onClick={() => setFitTrigger(v => v + 1)} aria-label="适配视图" title="适配视图"><StudioIcon name="fit" /></button>
+            {drawing && drawing.kind === 'wall' && drawing.points.length >= 2 && (
+              <button className="primary" onClick={() => finishDrawing(drawing)}>结束当前墙链</button>
+            )}
+            {drawing && (drawing.kind === 'net-poly' || drawing.kind === 'exclusion' || drawing.kind === 'zone-poly') && (
+              <button className="primary" disabled={busy || drawing.points.length < 3} onClick={() => finishDrawing(drawing)}>{drawing.kind === 'zone-poly' ? '确认房间边界' : '完成绘制'}</button>
+            )}
+            {drawing && drawing.points.length > 0 && (
+              <button onClick={() => { setDrawing({ kind: drawing.kind, points: [] }); setLengthInput(''); }}>清空草稿</button>
+            )}
           </div>
-          <PlanPreview plan={draft.plan} name={fixtureName} selected={selection} roomId={room?.id}
-            tiles={result?.tiles ?? []} drawing={drawing?.points} onAdd={appendPoint} onSelect={selectShape} onVertex={setVertex} onGridDrag={moveGrid} />
-          <div className="canvas-label">
-            <span>{drawing ? drawing.mode === 'rectangle' ? room ? '点击两个对角点，替换当前轮廓' : '点击两个对角点，绘制房间并计算铺贴' : '逐点点击画布，然后完成绘制' : !room ? '选择矩形或多边形，在空白画布绘制房间' : result && !viewingCandidate ? '拖动砖面，实时调整铺贴位置' : fixtureName}</span>
-            <span>mm</span>
+
+          <datalist id="wall-thickness-options">
+            {[100, 120, 150, 180, 200, 240, 300].map(value => <option key={value} value={value}>{value} 毫米</option>)}
+          </datalist>
+          <div className="assist-container">
+            <button className="assist-toggle" aria-pressed={showAssist} onClick={() => setShowAssist(value => !value)} title="绘图辅助"><StudioIcon name="settings" /><span>辅助</span></button>
+          <div className={'canvas-subbar' + (showAssist ? ' expanded' : '')}>
+            <label className="chip"><input type="checkbox" checked={snapOptions.endpoint} onChange={e => setSnapOptions(s => ({ ...s, endpoint: e.target.checked }))} />端点捕捉</label>
+            <label className="chip"><input type="checkbox" checked={snapOptions.edge} onChange={e => setSnapOptions(s => ({ ...s, edge: e.target.checked }))} />边线捕捉</label>
+            <label className="chip"><input aria-label="自动识别垂直" type="checkbox" checked={snapOptions.perpendicular ?? true} onChange={e => setSnapOptions(s => ({ ...s, perpendicular: e.target.checked }))} />垂直识别</label>
+            <label className="chip"><input type="checkbox" checked={snapOptions.ortho} onChange={e => setSnapOptions(s => ({ ...s, ortho: e.target.checked }))} />对齐辅助</label>
+            {studioMode === 'spatial' && toolMode === 'wall' && (
+              <label className="chip wall-thickness-choice">墙厚 <input aria-label="绘制墙厚（毫米）" list="wall-thickness-options" className="mini-num" type="number" min="1" step="any" value={defaultWallThickness} onChange={e => {
+                const value = Number(e.target.value);
+                if (Number.isFinite(value) && value > 0) setDefaultWallThickness(value);
+              }} /> 毫米</label>
+            )}
+            {studioMode === 'spatial' && toolMode === 'opening' && (
+              <label className="chip">门洞宽 <input className="mini-num" type="number" min="100" value={defaultDoorWidth} onChange={e => setDefaultDoorWidth(Number(e.target.value) || 900)} /> mm</label>
+            )}
+            {drawing && drawing.points.length > 0 && drawing.kind !== 'calibrate' && (
+              <form className="length-entry" onSubmit={submitNumericLength}>
+                <input
+                  className="mini-num"
+                  placeholder="输入边长 mm"
+                  value={lengthInput}
+                  onChange={e => setLengthInput(e.target.value)}
+                />
+                <button type="submit">按长度落点</button>
+              </form>
+            )}
           </div>
-        </section>
-        <aside className="inspector" aria-label="参数与设计结果">
-          <h1>{selection ? selection.kind === 'element' ? '排除区' : '空间轮廓' : '铺贴设计'}</h1>
-          <HybridRoomForm key={room?.id + ':' + draft.plan.revision} plan={draft.plan} room={room}
-            makeId={newLocalId} onError={setStatus} onApply={(plan, roomId) => {
-              const next = { ...draft, plan };
-              edit(next);
-              setFixtureId('');
-              setDrawing(undefined);
-              setSelection({ kind: 'room', id: roomId });
+
+          </div>
+          <PlanPreview
+            plan={displayDraft.plan}
+            name={fixtureName}
+            selected={selection}
+            activeZoneId={activeZoneId}
+            zones={zones}
+            zoneTiles={zoneTiles}
+            narrowThresholdMm={narrowThreshold}
+            toolMode={toolMode}
+            drawing={drawing?.points}
+            snapOptions={snapOptions}
+            underlay={underlay}
+            fitTrigger={fitTrigger}
+            onHoverPoint={setHoverPoint}
+            onAdd={appendPoint}
+            onPlaceOpening={handlePlaceOpeningOnCanvas}
+            onOpeningDrag={moveOpening}
+            onSelect={next => {
+              setSelection(next);
+              setPropertiesOpen(Boolean(next));
               setVertex(0);
-              setRoomIndex(plan.rooms.findIndex(item => item.id === roomId));
-              void compute(next, roomId, false, focus);
-            }} />
-          {room?.wallBoundary && <p className="muted">墙体派生净尺寸：{areaFormatter.format(room.boundary.outer[1][0] - room.boundary.outer[0][0])} × {areaFormatter.format(room.boundary.outer[2][1] - room.boundary.outer[0][1])} mm</p>}
-          <form onSubmit={calculate} className="section" key={JSON.stringify([draft.tile, draft.layout, focus])}>
-            <h2>铺贴参数</h2>
-            <div className="fields">
-              <label>砖宽（mm）<input name="width" type="number" min="0.01" step="any" required defaultValue={draft.tile.widthMm} /></label>
-              <label>砖长（mm）<input name="height" type="number" min="0.01" step="any" required defaultValue={draft.tile.heightMm} /></label>
-              <label>砖缝（mm）<input name="joint" type="number" min="0" step="any" required defaultValue={draft.layout.jointMm} /></label>
-              <label>方向（°，支持 0°）<input name="angle" type="number" step="any" required defaultValue={draft.layout.angleDegrees} /></label>
-            </div>
-            <details><summary>精确偏移</summary><div className="fields">
-              <label>X（mm）<input name="x" type="number" step="any" required defaultValue={draft.layout.offsetMm[0]} /></label>
-              <label>Y（mm）<input name="y" type="number" step="any" required defaultValue={draft.layout.offsetMm[1]} /></label>
-            </div></details>
-            <details><summary>重点区域</summary><div className="fields">
-              <label>起点 X（mm）<input name="focus-x" type="number" step="any" defaultValue={focusStart?.[0]} /></label>
-              <label>起点 Y（mm）<input name="focus-y" type="number" step="any" defaultValue={focusStart?.[1]} /></label>
-              <label>宽（mm）<input name="focus-width" type="number" step="any" defaultValue={focusStart && focusEnd ? focusEnd[0] - focusStart[0] : undefined} /></label>
-              <label>高（mm）<input name="focus-height" type="number" step="any" defaultValue={focusStart && focusEnd ? focusEnd[1] - focusStart[1] : undefined} /></label>
-            </div></details>
-            {!room && <p className="muted">先在画布画出房间，或从顶部选择标准测试空间。轮廓就绪后会自动计算。</p>}
-            <div className="run-actions">
-              <button className="primary" disabled={busy || !room} type="submit" value="calculate">计算铺贴</button>
-              <button disabled={busy || !room} type="submit" value="optimize">优化方案</button>
-            </div>
+              if (next?.kind === 'zone') selectZone(next.id);
+              else if (next?.kind === 'room' && studioMode === 'tiling') {
+                const matchingZone = zones.find(z => z.roomIds.includes(next.id));
+                if (matchingZone) selectZone(matchingZone.id);
+              }
+            }}
+            onVertex={setVertex}
+            onVertexDrag={handleVertexDrag}
+            onGridDrag={moveGrid}
+          />
+
+          <div className="canvas-label">
+            <span>
+              {toolMode === 'wall' && '画墙体：依次点击墙角（可直接键入数字 + 回车精确输入墙长），闭合环自动识别房间。'}
+              {toolMode === 'opening' && '放门洞：直接点击任意墙体位置放置门洞，自动连接两侧空间。'}
+              {(toolMode === 'net-rect' || toolMode === 'zone-rect') && (toolMode === 'zone-rect' ? '选择局部铺贴范围：靠近可见墙边的角点或边线可吸附，不捕捉墙中线。' : '点两个对角画出大致轮廓，再核对尺寸。')}
+              {(toolMode === 'net-poly' || toolMode === 'zone-poly' || toolMode === 'exclusion') && (toolMode === 'zone-poly' ? '沿可见墙边选择铺贴范围，门洞地面按所画范围纳入，实体墙体不铺；完成后点击「确认房间边界」。' : '逐点点击轮廓，完成后点击「完成绘制」。')}
+              {toolMode === 'calibrate' && '点击底图上两个已知距离的点，按输入实际长度校准比例尺。'}
+              {toolMode === 'pan' && '拖动画布平移；滚轮可缩放。'}
+              {toolMode === 'select' && (studioMode === 'tiling' && activeResult && !viewingCandidate
+                ? '拖动当前铺设区砖面实时调整起铺点；滚轮缩放画布。'
+                : '点击房间、墙体、门洞或铺设区查看并编辑属性；滚轮缩放画布。')}
+            </span>
+            <span>mm · 滚轮缩放</span>
+          </div>
+          <output className="floating-status" aria-live="polite">{status}</output>
+          {studioMode === 'tiling' && <div className="intent-dock">
+          <form className="section quick-design" onSubmit={submitQuickDesign}>
+            <label>你想怎么铺？
+              <textarea rows={2} value={quickText} onChange={event => setQuickText(event.target.value)}
+                placeholder="你希望怎样铺贴这个空间？例如：用 60×60 厘米瓷砖，留 3 毫米缝" required />
+            </label>
+
+            <button className="primary" disabled={busy} aria-label="按这句话排砖" title="按这句话排砖"><StudioIcon name="arrow" /></button>
           </form>
-          {editedShape && selectedVertex && !(selection?.kind === 'room' && room?.wallBoundary) && <form className="section" onSubmit={updateVertex} key={selection?.id + ':' + vertex + ':' + selectedVertex.join(',')}>
-            <h2>对象顶点</h2>
-            <label>当前顶点<select value={vertex} onChange={event => setVertex(Number(event.target.value))}>
-              {editedShape.outer.map((_, i) => <option key={i} value={i}>{i + 1}</option>)}
-            </select></label>
-            <div className="fields">
-              <label>X（mm）<input name="x" type="number" step="any" required defaultValue={selectedVertex[0]} /></label>
-              <label>Y（mm）<input name="y" type="number" step="any" required defaultValue={selectedVertex[1]} /></label>
+            <span className="intent-context">{selectedRoom?.name || activeZone?.name || '当前空间'} · 本地尺寸识别</span>
+          </div>}
+        </section>
+
+        <div className="inspector-stack" hidden={!propertiesOpen}>
+        <aside className={'inspector' + (propertiesOpen ? ' is-open' : '')} aria-label="参数与设计结果" hidden={!propertiesOpen}>
+          <button className="close-panel" aria-label="关闭属性" title="关闭属性" onClick={() => setPropertiesOpen(false)}>×</button>
+          <h1>{studioMode === 'spatial' ? '画户型、填尺寸' : '铺贴设置与结果'}</h1>
+          {conflicts.length > 0 && (
+            <div className="conflict-box" role="alert">
+              <strong>空间冲突提示</strong>
+              <ul>{conflicts.map((item, i) => <li key={i}>{item.message}</li>)}</ul>
             </div>
-            <button type="submit">应用坐标</button>
-          </form>}
-          <output className="status" aria-live="polite">{status}</output>
-          {result && <section className="section results">
-            <h2>{viewingCandidate ? '候选预览' : '设计结果'}</h2>
-            {viewingCandidate && <button onClick={() => {
-              setResult(appliedResult.current);
-              setViewingCandidate(false);
-            }}>返回已应用方案</button>}
-            <p>{result.tiles.length} 个格位 · {areaFormatter.format(result.areaMm2 / 1e6)} m²</p>
-            <MetricList evaluations={result.evaluations} />
-            {candidates.length > 0 && <details open><summary>候选方案（{candidates.length}）</summary><p className="muted">{focus ? '依据重点区域整砖覆盖率' : '依据最小矩形边砖宽度'}比较最多 5 组起铺偏移。</p>
-              {candidates.map((candidate, i) => <div className="candidate" key={candidate.id}>
-                <strong>方案 {i + 1}</strong>
-                <p>偏移 {candidate.layout.offsetMm.map(v => areaFormatter.format(v)).join(' / ')} mm</p>
-                <MetricList evaluations={candidate.evaluations} />
-                <div className="candidate-actions">
-                  <button aria-pressed={result.id === candidate.id} onClick={() => { setResult(candidate); setViewingCandidate(true); }}>预览</button>
-                  <button onClick={() => applyCandidate(candidate)}>应用</button>
+          )}
+
+          {studioMode === 'spatial' ? (
+            <>
+              <HybridRoomForm
+                key={(selectedRoom?.id ?? 'none') + ':' + (selectedWall?.id ?? '') + ':' + (selectedOpening?.id ?? '') + ':' + draft.plan.revision}
+                plan={draft.plan}
+                room={selectedRoom}
+                wall={selectedWall}
+                opening={selectedOpening}
+                connection={selectedConnection}
+                defaultWallThickness={defaultWallThickness}
+                makeId={newLocalId}
+                onError={setStatus}
+                onApply={(nextPlan, roomId) => {
+                  applyPlanChange(nextPlan, roomId);
+                  switchCanvasTool('select');
+                }}
+              />
+
+              {targetShape && selectedVertex && !(selection?.kind === 'room' && selectedRoom?.wallBoundary) && (
+                <form className="section" onSubmit={updateVertexForm} key={selection?.id + ':' + vertex + ':' + selectedVertex.join(',')}>
+                  <h2>对象顶点（可直接在画布拖拽）</h2>
+                  <label>当前顶点<select value={vertex} onChange={event => setVertex(Number(event.target.value))}>
+                    {targetShape.outer.map((_, i) => <option key={i} value={i}>顶点 {i + 1}</option>)}
+                  </select></label>
+                  <div className="fields">
+                    <label>X（mm）<input name="x" type="number" step="any" required defaultValue={selectedVertex[0]} /></label>
+                    <label>Y（mm）<input name="y" type="number" step="any" required defaultValue={selectedVertex[1]} /></label>
+                  </div>
+                  <div className="run-actions"><button type="submit">应用坐标</button></div>
+                </form>
+              )}
+
+              <details className="section">
+                <summary>底图导入与描摹校准</summary>
+                <p className="muted">导入户型图作为描摹底图，与真实空间模型严格分离。</p>
+                <div className="run-actions">
+                  <button type="button" onClick={() => underlayInputRef.current?.click()}>选择图片底图</button>
+                  <input ref={underlayInputRef} type="file" accept="image/*" hidden onChange={handleUnderlayFile} />
+                  {underlay && (
+                    <button type="button" onClick={() => setUnderlay({ ...underlay, visible: !underlay.visible })}>
+                      {underlay.visible ? '隐藏底图' : '显示底图'}
+                    </button>
+                  )}
                 </div>
-              </div>)}
-            </details>}
-          </section>}
-          <details className="section advanced"><summary>高级工具</summary>
-            <p className="muted">设计参考轴和 AI 工具待接入。</p>
-            {result && <details><summary>几何证据</summary><ul className="evidence">{result.evaluations.flatMap(metric => metric.evidence).map((item, index) => <li key={index}>{item.kind} · {item.objectId}</li>)}</ul></details>}
-            <p className="muted">引擎错误会显示在当前操作下方。</p>
-          </details>
+                {underlay && (
+                  <div className="subform">
+                    <div className="fields">
+                      <label>校准实测长度（mm）
+                        <input type="number" min="1" value={calibrateDistanceMm} onChange={e => setCalibrateDistanceMm(Number(e.target.value) || 1000)} />
+                      </label>
+                      <label>透明度
+                        <input type="range" min="0.1" max="0.9" step="0.05" value={underlay.opacity} onChange={e => setUnderlay({ ...underlay, opacity: Number(e.target.value) })} />
+                      </label>
+                    </div>
+                    <div className="run-actions">
+                      <button type="button" onClick={() => switchCanvasTool('calibrate')}>两点校准比例尺</button>
+                      <button type="button" onClick={() => setUnderlay(undefined)}>移除底图</button>
+                    </div>
+                  </div>
+                )}
+              </details>
+
+              {draft.plan.rooms.length > 0 && (
+                <div className="section">
+                  <button className="primary" style={{ width: '100%' }} onClick={() => switchStudioMode('tiling')}>
+                    选择铺贴区域 →
+                  </button>
+                </div>
+              )}
+            </>
+          ) : (
+            <>
+              <section className="section settings-card group-card"><h2>选择铺贴房间</h2><p className="muted">勾选一个或多个房间，也可选择全部房间。按墙内净面铺设。</p>
+              <ZonePanel
+                plan={draft.plan}
+                zones={zones}
+                activeZoneId={activeZoneId}
+                onSelectZone={selectZone}
+                onCreateZone={createNewZone}
+                onUpdateZone={updateZone}
+                onDeleteZone={deleteZone}
+                onDrawZoneBoundary={mode => {
+                  if (activeZone) setRedrawZoneId(activeZone.id);
+                  switchCanvasTool(mode);
+                }}
+              />
+              </section>
+              <form id="tiling-settings" onSubmit={calculateForm} className="section settings-card" key={activeZoneId + ':' + JSON.stringify([activeDesign.tile, activeDesign.layout, focus])}>
+                <h2>设置瓷砖</h2>
+                <p className="muted">可设置砖宽、砖长、砖缝。当前为正铺，起铺位置自动计算，也可拖动砖面试铺。</p>
+                <div className="fields">
+                  <label>砖宽（mm）<input name="width" type="number" min="0.01" step="any" required defaultValue={activeDesign.tile.widthMm} /></label>
+                  <label>砖长（mm）<input name="height" type="number" min="0.01" step="any" required defaultValue={activeDesign.tile.heightMm} /></label>
+                  <label>砖缝（mm）<input name="joint" type="number" min="0" step="any" required defaultValue={activeDesign.layout.jointMm} /></label>
+
+                </div>
+
+              </form>
+
+              {activeResult && (
+                <section className="section settings-card results">
+                  <h2>{viewingCandidate ? '候选预览' : '铺贴结果'}</h2>
+                  {!viewingCandidate && <p className="muted">按住画布中的砖面拖动，即可试铺。</p>}
+                  {viewingCandidate && <button onClick={() => setPreviewResult(undefined)}>返回已应用方案</button>}
+                  <p>铺贴面积 {areaFormatter.format(activeResult.areaMm2 / 1e6)} m²</p>
+                  {tileSummary && <div className="tile-overview">
+                    <dl>
+                      <div><dt>整砖</dt><dd>{tileSummary.fullCount} 块</dd></div>
+                      <div><dt>切砖</dt><dd>{tileSummary.cutCount} 个砖位</dd></div>
+                      <div><dt>整砖面积</dt><dd>{areaFormatter.format(tileSummary.fullAreaMm2 / 1e6)} m²</dd></div>
+                      <div><dt>切砖面积</dt><dd>{areaFormatter.format(tileSummary.cutAreaMm2 / 1e6)} m²</dd></div>
+                    </dl>
+                    <p className="muted">切砖按原砖位计数，共 {tileSummary.pieceCount} 个安装片。未计余料复用及采购备料。</p>
+                    <label>细窄切片提醒：小于（毫米）
+                      <input aria-label="细窄切片提醒阈值" type="number" min="1" step="1" value={narrowThreshold}
+                        onChange={event => { const value = Number(event.target.value); if (Number.isFinite(value) && value > 0) setNarrowThreshold(value); }} />
+                    </label>
+                    <p className="narrow-legend"><span aria-hidden="true" />画布橙色标记 {tileSummary.narrow.length} 个细窄切片</p>
+                    <p className="muted">提醒值可自行调整，作为图面检查参考。复杂切片按外轮廓最小包络宽度测量，局部凹口另需核查。</p>
+                  </div>}
+                  <details><summary>查看设计评价</summary><MetricList evaluations={activeResult.evaluations.filter(metric => metric.value.state === 'measured')} /></details>
+                  {candidates.length > 0 && (
+                    <details>
+                      <summary>比较其他方案（{candidates.length}）</summary>
+                      {candidates.map((candidate, i) => (
+                        <div className="candidate" key={candidate.id}>
+                          <strong>方案 {i + 1}</strong>
+
+                          <MetricList evaluations={candidate.evaluations.filter(metric => metric.value.state === 'measured')} />
+                          <div className="candidate-actions">
+                            <button aria-pressed={activeResult.id === candidate.id} onClick={() => setPreviewResult(candidate)}>预览</button>
+                            <button onClick={() => applyCandidate(candidate)}>应用</button>
+                          </div>
+                        </div>
+                      ))}
+                    </details>
+                  )}
+                </section>
+              )}
+            </>
+          )}
         </aside>
+          {studioMode === 'tiling' && (
+              <div className="tiling-submit">
+                <p>{activeZone?.name || '当前铺设区域'} · {activeZone?.roomIds.length ?? 0} 个房间</p>
+                <button className="primary" form="tiling-settings" type="submit" disabled={busy || !activeZone}>
+                  {busy ? '正在计算…' : '开始铺设'}
+                </button>
+              </div>
+
+          )}
+        </div>
       </main>
-    </>
+    </div>
   );
 }
 

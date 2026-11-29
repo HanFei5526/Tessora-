@@ -1,16 +1,19 @@
 import { validatePolygon } from '@tessora/contracts';
-import type { Issue, Point, Ring } from '@tessora/contracts';
+import type { Issue, Point, Polygon, Ring } from '@tessora/contracts';
 
-function orient(a: Point, b: Point, c: Point) {
+export function orient(a: Point, b: Point, c: Point): number {
   return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
 }
 
-function onSegment(a: Point, b: Point, p: Point) {
-  return orient(a, b, p) === 0 && p[0] >= Math.min(a[0], b[0]) && p[0] <= Math.max(a[0], b[0])
-    && p[1] >= Math.min(a[1], b[1]) && p[1] <= Math.max(a[1], b[1]);
+export function onSegment(a: Point, b: Point, p: Point, eps = 0): boolean {
+  const cross = Math.abs(orient(a, b, p));
+  const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  if (eps === 0 ? cross !== 0 : cross > eps * Math.max(len, 1)) return false;
+  return p[0] >= Math.min(a[0], b[0]) - eps && p[0] <= Math.max(a[0], b[0]) + eps
+    && p[1] >= Math.min(a[1], b[1]) - eps && p[1] <= Math.max(a[1], b[1]) + eps;
 }
 
-function intersect(a: Point, b: Point, c: Point, d: Point) {
+export function segmentsIntersect(a: Point, b: Point, c: Point, d: Point): boolean {
   const abc = orient(a, b, c);
   const abd = orient(a, b, d);
   const cda = orient(c, d, a);
@@ -20,7 +23,7 @@ function intersect(a: Point, b: Point, c: Point, d: Point) {
     || onSegment(a, b, c) || onSegment(a, b, d) || onSegment(c, d, a) || onSegment(c, d, b);
 }
 
-function strictInterior(point: Point, ring: Ring) {
+export function pointInRing(point: Point, ring: Ring): boolean {
   let inside = false;
   for (const [i, a] of ring.entries()) {
     const b = ring[(i + 1) % ring.length];
@@ -32,7 +35,48 @@ function strictInterior(point: Point, ring: Ring) {
   return inside;
 }
 
-function simpleRing(ring: Ring) {
+export function pointInPolygon(point: Point, polygon: Polygon): boolean {
+  if (!pointInRing(point, polygon.outer)) return false;
+  return !polygon.holes.some(hole => pointInRing(point, hole));
+}
+
+export function ringSignedArea(ring: Ring): number {
+  if (ring.length < 3) return 0;
+  const [ox, oy] = ring[0];
+  return ring.reduce((sum, [x, y], i) => {
+    const [nextX, nextY] = ring[(i + 1) % ring.length];
+    return sum + (x - ox) * (nextY - oy) - (y - oy) * (nextX - ox);
+  }, 0) / 2;
+}
+
+export function polygonArea(polygon: Polygon): number {
+  return Math.abs(ringSignedArea(polygon.outer))
+    - polygon.holes.reduce((sum, hole) => sum + Math.abs(ringSignedArea(hole)), 0);
+}
+
+export function ensureCCW(ring: Ring): Ring {
+  return ringSignedArea(ring) < 0 ? [...ring].reverse() : ring;
+}
+
+export function ringCentroid(ring: Ring): Point {
+  const area = ringSignedArea(ring);
+  if (Math.abs(area) < 1e-9 || ring.length === 0) {
+    const sum = ring.reduce(([sx, sy], [x, y]) => [sx + x, sy + y] as const, [0, 0] as const);
+    return ring.length ? [sum[0] / ring.length, sum[1] / ring.length] : [0, 0];
+  }
+  let cx = 0;
+  let cy = 0;
+  for (let i = 0; i < ring.length; i++) {
+    const [x0, y0] = ring[i];
+    const [x1, y1] = ring[(i + 1) % ring.length];
+    const cross = x0 * y1 - x1 * y0;
+    cx += (x0 + x1) * cross;
+    cy += (y0 + y1) * cross;
+  }
+  return [cx / (6 * area), cy / (6 * area)];
+}
+
+export function simpleRing(ring: Ring): boolean {
   const origin = ring[0];
   let doubleArea = 0;
   for (let i = 0; i < ring.length; i++) {
@@ -43,15 +87,15 @@ function simpleRing(ring: Ring) {
     doubleArea += orient(origin, a, b);
     for (let j = i + 2; j < ring.length; j++) {
       if (i === 0 && j === ring.length - 1) continue;
-      if (intersect(a, b, ring[j], ring[(j + 1) % ring.length])) return false;
+      if (segmentsIntersect(a, b, ring[j], ring[(j + 1) % ring.length])) return false;
     }
   }
   return Number.isFinite(doubleArea) && doubleArea !== 0;
 }
 
-function ringCollision(a: Ring, b: Ring) {
+export function ringCollision(a: Ring, b: Ring): boolean {
   return a.some((point, i) => b.some((other, j) =>
-    intersect(point, a[(i + 1) % a.length], other, b[(j + 1) % b.length])));
+    segmentsIntersect(point, a[(i + 1) % a.length], other, b[(j + 1) % b.length])));
 }
 
 export function validateNetPolygon(value: unknown, path: string): Issue[] {
@@ -63,11 +107,11 @@ export function validateNetPolygon(value: unknown, path: string): Issue[] {
 
   return holes.flatMap((hole, i) => {
     const location = path + '.holes.' + i;
-    if (!simpleRing(hole) || !strictInterior(hole[0], outer) || ringCollision(hole, outer)) {
+    if (!simpleRing(hole) || !pointInRing(hole[0], outer) || ringCollision(hole, outer)) {
       return [issue(location, 'Expected a simple hole strictly inside the outer ring.')];
     }
     return holes.slice(0, i).some(other => ringCollision(hole, other)
-      || strictInterior(hole[0], other) || strictInterior(other[0], hole))
+      || pointInRing(hole[0], other) || pointInRing(other[0], hole))
       ? [issue(location, 'Holes must be disjoint and may not touch.')] : [];
   });
 }

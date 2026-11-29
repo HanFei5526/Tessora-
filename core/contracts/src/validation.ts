@@ -1,4 +1,4 @@
-import type { Frame, GeometryInput, Issue, LayoutParameters, MultiPolygon, Point, Polygon, Ring, TileSpec, ValidationResult } from './model';
+import type { Frame, GeometryInput, Issue, LayoutParameters, MultiPolygon, Point, Polygon, Ring, TileSpec, TilingZone, ValidationResult } from './model';
 
 type RecordValue = Record<string, unknown>;
 const object = (value: unknown): value is RecordValue =>
@@ -72,6 +72,21 @@ function prefix(path: string, result: ValidationResult<unknown>): Issue[] {
   return result.ok ? [] : result.issues.map(entry => ({
     ...entry, path: entry.path ? path + '.' + entry.path : path,
   }));
+}
+
+export function validateTilingZone(value: unknown): ValidationResult<TilingZone> {
+  return parse(value, record => [
+    ...field(record, 'id', id, 'Expected a zone ID.'),
+    ...field(record, 'tileId', id, 'Expected a tile ID.'),
+    ...field(record, 'mode', item => item === 'independent' || item === 'coordinated' || item === 'continuous',
+      'Expected independent, coordinated, or continuous zone mode.'),
+    ...field(record, 'roomIds', item => Array.isArray(item) && item.length > 0 && item.every(id),
+      'Expected one or more room IDs.'),
+    ...(record.boundary !== undefined ? prefix('boundary', validatePolygon(record.boundary)) : []),
+    ...(record.connectionIds !== undefined
+      ? field(record, 'connectionIds', item => Array.isArray(item) && item.every(id), 'Expected valid connection opening IDs.')
+      : []),
+  ]);
 }
 
 export function validateGeometryInput(value: unknown): ValidationResult<GeometryInput> {

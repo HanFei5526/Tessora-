@@ -11,13 +11,21 @@ export interface Frame {
   readonly axes: 'x-right-y-up';
   readonly angle: 'degrees-counterclockwise';
 }
+export type WallBoundaryRef =
+  | {
+      readonly kind: 'rectangular-wall-axes';
+      readonly wallIds: readonly [south: Id, east: Id, north: Id, west: Id];
+    }
+  | {
+      readonly kind: 'wall-loop';
+      readonly wallIds: readonly Id[];
+    };
+
 export interface Room {
   readonly id: Id;
+  readonly name?: string;
   readonly boundary: Polygon;
-  readonly wallBoundary?: {
-    readonly kind: 'rectangular-wall-axes';
-    readonly wallIds: readonly [south: Id, east: Id, north: Id, west: Id];
-  };
+  readonly wallBoundary?: WallBoundaryRef;
 }
 export interface Wall { readonly id: Id; readonly axis: readonly [Point, Point]; readonly thickness: number }
 export interface Opening { readonly id: Id; readonly wallId: Id; readonly spanMm: readonly [number, number] }
@@ -46,7 +54,10 @@ export interface Project { readonly id: Id; readonly plans: readonly FloorPlan[]
 export interface TileSpec { readonly id: Id; readonly widthMm: number; readonly heightMm: number }
 export interface TilingZone {
   readonly id: Id;
+  readonly name?: string;
   readonly roomIds: readonly Id[];
+  readonly boundary?: Polygon;
+  readonly connectionIds?: readonly Id[];
   readonly tileId: Id;
   readonly mode: 'independent' | 'coordinated' | 'continuous';
 }

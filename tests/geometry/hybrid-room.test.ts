@@ -1,16 +1,26 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { FloorPlan } from '@tessora/contracts';
+import type { FloorPlan, MultiPolygon } from '@tessora/contracts';
 import type { GeometryAdapter } from '@tessora/geometry-adapter';
-import { createNetSpatialEngine, deriveRoomBoundary, updateRectangularRoom } from '@tessora/spatial';
+import {
+  addWallSegment, convertRoomMode, createNetSpatialEngine, createSpatialEngine,
+  createWallLoopRoom, deriveRoomBoundary, detectPlanConflicts, placeOpening,
+  polygonArea, updateRectangularRoom, updateWallProperties,
+} from '@tessora/spatial';
 import { fixtures } from '@tessora/fixtures';
+import { findWallHit, pointAtLength, snapPoint } from '../../apps/web/src/snap';
 
 const empty: FloorPlan = { ...fixtures[0].input.plan, rooms: [] };
 const input = { id: 'room', origin: [0, 0] as const, width: 4200, height: 3200, thickness: 200,
   southOpening: { offset: 600, width: 900 } };
 
-function requireValue<T>(result: { ok: true; value: T } | { ok: false }): T {
-  if (!result.ok) throw new Error('Expected a valid model.');
+function requireValue<T>(result: { ok: true; value: T } | { ok: false; issues?: unknown }): T {
+  if (!result.ok) throw new Error('Expected a valid model: ' + JSON.stringify(result.issues ?? []));
   return result.value;
+}
+
+function makeSeqId(prefix = 'id') {
+  let n = 0;
+  return () => `${prefix}-${++n}`;
 }
 
 describe('rectangular hybrid modeling', () => {
@@ -58,4 +68,163 @@ describe('rectangular hybrid modeling', () => {
     const plan = requireValue(updateRectangularRoom(empty, input, 'walls-v1'));
     expect(deriveRoomBoundary(plan.rooms[0], plan.walls.slice(1)).ok).toBe(false);
   });
+});
+
+describe('freeform wall-loop, shared walls, openings, and mode conversion', () => {
+  it('derives concave L-shaped and slanted wall-loop net boundaries accurately', () => {
+    const makeId = makeSeqId('l');
+    const lPlan = requireValue(createWallLoopRoom(empty, {
+      id: 'l-room',
+      axisPoints: [[0, 0], [5000, 0], [5000, 2000], [3000, 2000], [3000, 4000], [0, 4000]],
+      thickness: 200,
+    }, 'l-v1', makeId));
+    expect(lPlan.rooms).toHaveLength(1);
+    expect(lPlan.rooms[0].wallBoundary?.kind).toBe('wall-loop');
+    expect(lPlan.rooms[0].boundary.outer).toEqual([
+      [100, 100], [4900, 100], [4900, 1900], [2900, 1900], [2900, 3900], [100, 3900],
+    ]);
+
+    const trapPlan = requireValue(createWallLoopRoom(empty, {
+      id: 'trap',
+      axisPoints: [[0, 0], [4000, 0], [3000, 3000], [0, 3000]],
+      thickness: 200,
+    }, 'trap-v1', makeSeqId('t')));
+    expect(trapPlan.rooms).toHaveLength(1);
+    expect(trapPlan.rooms[0].boundary.outer[0]).toEqual([100, 100]);
+    expect(trapPlan.rooms[0].boundary.outer[3]).toEqual([100, 2900]);
+    expect(polygonArea(trapPlan.rooms[0].boundary)).toBeLessThan(10500000);
+  });
+
+  it('splits a wall-enclosed room at T-junctions when a divider wall is drawn and connects rooms with an opening', () => {
+    const makeId = makeSeqId('split');
+    let plan = requireValue(createWallLoopRoom(empty, {
+      axisPoints: [[0, 0], [8000, 0], [8000, 3200], [0, 3200]],
+      thickness: 200,
+    }, 'outer-v1', makeId));
+    expect(plan.rooms).toHaveLength(1);
+
+    // Draw a divider wall down the middle at x = 4100.
+    plan = requireValue(addWallSegment(plan, { start: [4100, 0], end: [4100, 3200], thickness: 200 }, 'split-v2', makeId));
+    expect(plan.rooms).toHaveLength(2);
+    const areas = plan.rooms.map(r => polygonArea(r.boundary)).sort((a, b) => a - b);
+    expect(areas[0]).toBe(3700 * 3000);
+    expect(areas[1]).toBe(3900 * 3000);
+
+    // Find the shared divider wall and place a 900 mm doorway opening on it.
+    const divider = plan.walls.find(w => w.axis[0][0] === 4100 && w.axis[1][0] === 4100);
+    expect(divider).toBeDefined();
+    plan = requireValue(placeOpening(plan, { id: 'mid-door', wallId: divider!.id, offsetMm: 1150, widthMm: 900 }, 'door-v3'));
+    expect(plan.connections).toHaveLength(1);
+    expect(plan.connections[0].rooms.filter(Boolean)).toHaveLength(2);
+    expect(polygonArea(plan.connections[0].threshold)).toBe(900 * 200);
+
+    // Updating the shared divider wall thickness resizes BOTH rooms and the doorway threshold simultaneously.
+    plan = requireValue(updateWallProperties(plan, divider!.id, { thickness: 300 }, 'thick-v4'));
+    expect(polygonArea(plan.connections[0].threshold)).toBe(900 * 300);
+    const resizedAreas = plan.rooms.map(r => polygonArea(r.boundary)).sort((a, b) => a - b);
+    expect(resizedAreas[0]).toBe(3650 * 3000);
+    expect(resizedAreas[1]).toBe(3850 * 3000);
+  });
+
+  it('round-trips a net-boundary room to wall-loop and back without changing net geometry', () => {
+    const makeId = makeSeqId('conv');
+    const netPlan: FloorPlan = {
+      ...empty,
+      rooms: [{ id: 'r1', name: '客厅', boundary: { outer: [[100, 100], [4100, 100], [4100, 3100], [100, 3100]], holes: [] } }],
+    };
+    const asWall = requireValue(convertRoomMode(netPlan, 'r1', { mode: 'wall', thickness: 200 }, 'w1', makeId));
+    expect(asWall.walls).toHaveLength(4);
+    expect(asWall.rooms[0].wallBoundary?.kind).toBe('wall-loop');
+    expect(asWall.rooms[0].boundary.outer).toEqual([[100, 100], [4100, 100], [4100, 3100], [100, 3100]]);
+
+    const backToNet = requireValue(convertRoomMode(asWall, 'r1', { mode: 'net' }, 'n2', makeId));
+    expect(backToNet.walls).toHaveLength(0);
+    expect(backToNet.rooms[0].wallBoundary).toBeUndefined();
+    expect(backToNet.rooms[0].boundary.outer).toEqual([[100, 100], [4100, 100], [4100, 3100], [100, 3100]]);
+  });
+
+  it('detects overlapping rooms as spatial conflicts', () => {
+    const overlapPlan: FloorPlan = {
+      ...empty,
+      rooms: [
+        { id: 'a', boundary: { outer: [[0, 0], [3000, 0], [3000, 3000], [0, 3000]], holes: [] } },
+        { id: 'b', boundary: { outer: [[2000, 0], [5000, 0], [5000, 3000], [2000, 3000]], holes: [] } },
+      ],
+    };
+    expect(detectPlanConflicts(overlapPlan)).toHaveLength(1);
+    expect(detectPlanConflicts(overlapPlan)[0].code).toBe('room-overlap');
+  });
+});
+
+describe('multi-zone and continuous threshold domain building', () => {
+  const passthroughAdapter: GeometryAdapter = {
+    boolean(req) {
+      if (req.operation === 'union') return { ok: true, value: [...req.subject, ...req.clip] as MultiPolygon };
+      if (req.operation === 'intersection') return { ok: true, value: req.clip };
+      return { ok: true, value: req.subject };
+    },
+    offset(req) { return { ok: true, value: req.surface }; },
+  };
+
+  it('merges connected rooms and doorway thresholds in continuous mode and rejects disconnected rooms', async () => {
+    const engine = createSpatialEngine(passthroughAdapter);
+    const f05 = fixtures[4].input;
+    const continuous = requireValue(await engine.buildDomain({
+      ...f05,
+      zone: { id: 'z-cont', roomIds: ['west', 'east'], tileId: 'tile-600x300', mode: 'continuous' },
+    }));
+    // west + east + doorway threshold
+    expect(continuous.surface).toHaveLength(3);
+
+    const noDoorPlan: FloorPlan = { ...f05.plan, openings: [], connections: [] };
+    const disconnected = await engine.buildDomain({
+      ...f05,
+      plan: noDoorPlan,
+      zone: { id: 'z-cont', roomIds: ['west', 'east'], tileId: 'tile-600x300', mode: 'continuous' },
+    });
+    expect(disconnected).toMatchObject({ ok: false, kind: 'invalid', issues: [{ code: 'disconnected-continuous-zone' }] });
+  });
+
+  it('clips custom drawn tiling zone boundary against the room surface', async () => {
+    const engine = createSpatialEngine(passthroughAdapter);
+    const f01 = fixtures[0].input;
+    const customPoly = { outer: [[0, 0], [2000, 0], [2000, 1500], [0, 1500]] as const, holes: [] };
+    const result = requireValue(await engine.buildDomain({
+      ...f01,
+      zone: { ...f01.zone, boundary: customPoly },
+    }));
+    expect(result.surface).toEqual([customPoly]);
+  });
+});
+
+describe('canvas snapping and numeric drafting helpers', () => {
+  it('snaps to endpoints, wall edges, orthogonal angles, and computes exact pointAtLength', () => {
+    const plan = fixtures[4].input.plan;
+    const snapEnd = snapPoint([4008, 2992], plan, [], 40, { endpoint: true, edge: true, ortho: true });
+    expect(snapEnd.point).toEqual([4000, 3000]);
+    expect(snapEnd.kind).toBe('endpoint');
+
+    const snapOrtho = snapPoint([2500, 1035], plan, [[0, 1000]], 60, { endpoint: false, edge: false, ortho: true });
+    expect(snapOrtho.point).toEqual([2500, 1000]);
+    expect(snapOrtho.kind).toBe('ortho');
+
+    expect(pointAtLength([0, 0], [100, 0], 4200)).toEqual([4200, 0]);
+    const hit = findWallHit([4110, 1500], plan, 50);
+    expect(hit).toMatchObject({ wallId: 'divider', alongMm: 1500 });
+  });
+});
+
+
+it('edits one wall thickness without changing other walls, axes, or doorway spans', () => {
+  const first = requireValue(updateRectangularRoom(empty, input, 'single-wall-v1'));
+  const southId = first.rooms[0].wallBoundary!.wallIds[0];
+  const next = requireValue(updateWallProperties(first, southId, {thickness: 300}, 'single-wall-v2'));
+  expect(next.walls.find(wall => wall.id === southId)?.thickness).toBe(300);
+  expect(next.walls.filter(wall => wall.id !== southId)).toEqual(first.walls.filter(wall => wall.id !== southId));
+  expect(next.walls.map(wall => wall.axis)).toEqual(first.walls.map(wall => wall.axis));
+  expect(next.openings).toEqual(first.openings);
+  expect(polygonArea(next.rooms[0].boundary)).toBe(4000 * 2950);
+  expect(polygonArea(first.rooms[0].boundary)).toBe(4000 * 3000);
+  expect(updateWallProperties(first, southId, {thickness: 0}, 'bad').ok).toBe(false);
+  expect(first.walls.every(wall => wall.thickness === 200)).toBe(true);
 });

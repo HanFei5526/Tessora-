@@ -1,17 +1,27 @@
 import { isCurrentResponse, validateLayoutParameters, validatePolygon, validateTileSpec } from '@tessora/contracts';
 import type {
   CalculationRequest, CalculationResponse, FloorPlan, LayoutParameters,
-  Point, RequestVersion, TileSpec, ValidationResult,
+  Point, Polygon, RequestVersion, TileSpec, TilingZone, ValidationResult,
 } from '@tessora/contracts';
 import type { Fixture } from '@tessora/fixtures';
 import { inspectFixtureStub } from './fixture-stub';
 import type { FixtureSummary } from './fixture-stub';
 
+export interface ZoneDesign {
+  readonly tile: TileSpec;
+  readonly layout: LayoutParameters;
+  readonly focus?: Polygon;
+}
+
 export interface Draft {
   readonly plan: FloorPlan;
   readonly tile: TileSpec;
   readonly layout: LayoutParameters;
+  readonly zones?: readonly TilingZone[];
+  readonly activeZoneId?: string;
+  readonly zoneDesigns?: Readonly<Record<string, ZoneDesign>>;
 }
+
 export type Preview =
   | { readonly state: 'idle' }
   | { readonly state: 'running'; readonly version: RequestVersion }
@@ -28,15 +38,32 @@ export interface Workspace {
 
 export type WorkspaceAction =
   | { readonly type: 'edit'; readonly draft: Draft }
+  | { readonly type: 'apply-calculated-layout'; readonly zoneId: string; readonly layout: LayoutParameters }
   | { readonly type: 'undo' }
   | { readonly type: 'redo' }
   | { readonly type: 'run'; readonly version: RequestVersion }
   | { readonly type: 'response'; readonly response: CalculationResponse<FixtureSummary> };
 
 export function openFixture(fixture: Fixture): Workspace {
+  const zones = fixture.zones ?? [fixture.input.zone];
+  const tiles = [fixture.tile, ...(fixture.additionalTiles ?? [])];
+  const zoneDesigns: Record<string, ZoneDesign> = {};
+  for (const zone of zones) {
+    const tile = tiles.find(item => item.id === zone.tileId) ?? fixture.tile;
+    zoneDesigns[zone.id] = { tile, layout: fixture.layout };
+  }
+  const activeZoneId = zones[0]?.id ?? fixture.input.zone.id;
+  const activeDesign = zoneDesigns[activeZoneId] ?? { tile: fixture.tile, layout: fixture.layout };
   return {
     snapshotId: fixture.id, revision: 0,
-    draft: { plan: fixture.input.plan, tile: fixture.tile, layout: fixture.layout },
+    draft: {
+      plan: fixture.input.plan,
+      tile: activeDesign.tile,
+      layout: activeDesign.layout,
+      zones,
+      activeZoneId,
+      zoneDesigns,
+    },
     past: [], future: [], preview: { state: 'idle' },
   };
 }
@@ -54,6 +81,16 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
     case 'edit':
       return { ...state, revision: state.revision + 1, draft: action.draft,
         past: [...state.past, state.draft], future: [], preview: { state: 'idle' } };
+    case 'apply-calculated-layout': {
+      const { zoneId, layout } = action;
+      const design = state.draft.zoneDesigns?.[zoneId];
+      if (!design) return state;
+      return { ...state, draft: {
+        ...state.draft,
+        layout: zoneId === state.draft.activeZoneId ? layout : state.draft.layout,
+        zoneDesigns: { ...state.draft.zoneDesigns, [zoneId]: { ...design, layout } },
+      } };
+    }
     case 'undo': {
       const draft = state.past.at(-1);
       if (!draft) return state;

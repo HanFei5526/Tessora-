@@ -1,6 +1,10 @@
-import { useRef } from 'react';
-import type { MouseEvent, PointerEvent } from 'react';
-import type { FloorPlan, Point, Polygon, TileInstance, Wall } from '@tessora/contracts';
+import { gridWallAlignment } from './grid-alignment';
+import { summarizeTiles } from './tile-summary';
+import { useEffect, useRef, useState } from 'react';
+import type { MouseEvent, PointerEvent, WheelEvent } from 'react';
+import type { FloorPlan, Point, Polygon, TileInstance, TilingZone, Wall } from '@tessora/contracts';
+import { findWallHit, snapPoint } from './snap';
+import type { SnapGuide, SnapOptions } from './snap';
 
 export function toSvgPoint([x, y]: Point): Point {
   return [x, -y];
@@ -29,6 +33,11 @@ export function previewBox(polygons: readonly Polygon[]): string {
   return [left - padding, top - padding, width + 2 * padding, height + 2 * padding].join(' ');
 }
 
+function parseViewBox(box: string): [number, number, number, number] {
+  const parts = box.split(' ').map(Number);
+  return parts.length === 4 && parts.every(Number.isFinite) ? [parts[0], parts[1], parts[2], parts[3]] : [0, -4500, 6000, 4500];
+}
+
 function wallPieces(wall: Wall, plan: FloorPlan): Polygon[] {
   const [start, end] = wall.axis;
   const length = Math.hypot(end[0] - start[0], end[1] - start[1]);
@@ -53,109 +62,570 @@ function wallPieces(wall: Wall, plan: FloorPlan): Polygon[] {
   return pieces;
 }
 
-export type ShapeSelection = { kind: 'room' | 'element'; id: string };
+export type ShapeSelection =
+  | { kind: 'room'; id: string }
+  | { kind: 'element'; id: string }
+  | { kind: 'wall'; id: string }
+  | { kind: 'opening'; id: string }
+  | { kind: 'zone'; id: string };
+
+export type CanvasToolMode =
+  | 'select'
+  | 'pan'
+  | 'wall'
+  | 'opening'
+  | 'net-rect'
+  | 'net-poly'
+  | 'exclusion'
+  | 'zone-rect'
+  | 'zone-poly'
+  | 'calibrate';
+
+export interface UnderlayConfig {
+  readonly url: string;
+  readonly origin: Point;
+  readonly widthMm: number;
+  readonly heightMm: number;
+  readonly opacity: number;
+  readonly visible: boolean;
+}
+
+export interface ZoneTileLayer {
+  readonly zoneId: string;
+  readonly tiles: readonly TileInstance[];
+}
 
 interface PreviewProps {
   readonly plan: FloorPlan;
   readonly name: string;
   readonly selected: ShapeSelection | null;
-  readonly roomId?: string;
-  readonly tiles: readonly TileInstance[];
+  readonly activeZoneId?: string;
+  readonly zones?: readonly TilingZone[];
+  readonly zoneTiles: readonly ZoneTileLayer[];
+  readonly toolMode: CanvasToolMode;
   readonly drawing?: readonly Point[];
+  readonly snapOptions: SnapOptions;
+  readonly underlay?: UnderlayConfig;
+  readonly fitTrigger?: number;
+  readonly onHoverPoint?: (point: Point | undefined) => void;
   readonly onAdd: (point: Point) => void;
+  readonly narrowThresholdMm?: number;
+  readonly onOpeningDrag?: (openingId: string, alongDelta: number, phase: 'move' | 'end' | 'cancel') => void;
+  readonly onPlaceOpening?: (wallId: string, alongMm: number) => void;
   readonly onSelect: (selection: ShapeSelection | null) => void;
   readonly onVertex: (index: number) => void;
+  readonly onVertexDrag?: (index: number, point: Point, phase: 'move' | 'end' | 'cancel') => void;
   readonly onGridDrag: (delta: Point, phase: 'move' | 'end' | 'cancel') => void;
 }
 
-export function PlanPreview({ plan, name, selected, roomId, tiles, drawing, onAdd, onSelect, onVertex, onGridDrag }: PreviewProps) {
-  const gesture = useRef<{ id: number; origin: Point; transform: DOMMatrix; moved: boolean }>(undefined);
+export function PlanPreview({
+  plan, name, selected, activeZoneId, zones = [], zoneTiles, toolMode, drawing,
+  snapOptions, underlay, fitTrigger = 0, narrowThresholdMm = 50,
+  onHoverPoint, onAdd, onPlaceOpening, onOpeningDrag, onSelect, onVertex, onVertexDrag, onGridDrag,
+}: PreviewProps) {
+  const svgRef = useRef<SVGSVGElement>(null);
+  const doorGesture = useRef<{ id: number; openingId: string; start: Point; direction: Point; moved: boolean }>(undefined);
+  const gridGesture = useRef<{ id: number; origin: Point; transform: DOMMatrix; moved: boolean }>(undefined);
+  const panGesture = useRef<{ id: number; origin: Point; startBox: [number, number, number, number]; transform: DOMMatrix; moved: boolean }>(undefined);
+  const vertexGesture = useRef<{ id: number; index: number; moved: boolean }>(undefined);
   const ignoreClick = useRef(false);
+  const [customBox, setCustomBox] = useState<[number, number, number, number] | null>(null);
+  const [hoverSnap, setHoverSnap] = useState<{ point: Point; guides: readonly SnapGuide[] } | null>(null);
+  const [wallHoverId, setWallHoverId] = useState<string | null>(null);
 
-  function startGrid(event: PointerEvent<SVGSVGElement>) {
-    if (drawing || gesture.current || event.button !== 0 || !(event.target as Element).closest('.tiles path')) return;
-    const matrix = event.currentTarget.getScreenCTM();
-    if (!matrix) return;
-    gesture.current = { id: event.pointerId, origin: [event.clientX, event.clientY], transform: matrix.inverse(), moved: false };
-    event.currentTarget.setPointerCapture(event.pointerId);
+  useEffect(() => {
+    setCustomBox(null);
+  }, [fitTrigger]);
+
+  const shapes = [
+    ...plan.rooms.map(room => ({ id: room.id, shape: room.boundary, kind: 'room' as const, isWall: Boolean(room.wallBoundary) })),
+    ...plan.elements.filter(element => element.id !== 'studio-focus').map(element => ({ id: element.id, shape: element.footprint, kind: 'element' as const, isWall: false })),
+  ];
+  const wallShapes = plan.walls.flatMap(wall => wallPieces(wall, plan).map((shape, index) => ({
+    key: wall.id + ':' + index, wallId: wall.id, shape,
+  })));
+  const zonePolygons = zones.flatMap(zone => zone.boundary ? [zone.boundary] : []);
+  const underlayPoly: Polygon[] = underlay?.visible
+    ? [{ outer: [
+      underlay.origin,
+      [underlay.origin[0] + underlay.widthMm, underlay.origin[1]],
+      [underlay.origin[0] + underlay.widthMm, underlay.origin[1] + underlay.heightMm],
+      [underlay.origin[0], underlay.origin[1] + underlay.heightMm],
+    ], holes: [] }]
+    : [];
+  const autoBoxStr = previewBox([
+    ...shapes.map(item => item.shape),
+    ...plan.connections.map(edge => edge.threshold),
+    ...wallShapes.map(wall => wall.shape),
+    ...zonePolygons,
+    ...underlayPoly,
+  ]);
+  const [baseX, baseY, baseWidth, baseHeight] = parseViewBox(autoBoxStr);
+  const activeBox = customBox ?? [baseX - baseWidth * .28, baseY - baseHeight * .25,
+    baseWidth * 1.56, baseHeight * 1.5] as [number, number, number, number];
+  const isDrawing = Boolean(drawing);
+  useEffect(() => {
+    if (isDrawing) setCustomBox(current => current ?? activeBox);
+  }, [isDrawing]);
+  const alignedWalls = !drawing && toolMode === 'select'
+    ? gridWallAlignment(zoneTiles.find(layer => layer.zoneId === activeZoneId)?.tiles ?? [],
+      plan.rooms.filter(room => zones.find(zone => zone.id === activeZoneId)?.roomIds.includes(room.id)), [0, 0], 0.1) : [];
+  const viewBox = activeBox.join(' ');
+  const markRadius = Math.max(activeBox[2], activeBox[3]) * 0.0085;
+  const isDrawingTool = Boolean(drawing);
+
+  const selectedShape = selected?.kind === 'zone'
+    ? zones.find(z => z.id === selected.id)?.boundary
+    : shapes.find(shape => shape.id === selected?.id && shape.kind === selected.kind)?.shape;
+
+  function clientToWorld(clientX: number, clientY: number): Point | null {
+    const svg = svgRef.current;
+    const matrix = svg?.getScreenCTM();
+    if (!matrix) return null;
+    const pt = new DOMPoint(clientX, clientY).matrixTransform(matrix.inverse());
+    return [pt.x, -pt.y];
   }
 
-  function updateGrid(event: PointerEvent<SVGSVGElement>, phase: 'move' | 'end' | 'cancel') {
-    const drag = gesture.current;
-    if (!drag || drag.id !== event.pointerId) return;
-    if (phase !== 'move') {
-      gesture.current = undefined;
-      if (drag.moved) {
+  function snapWorld(raw: Point): { point: Point; guides: readonly SnapGuide[] } {
+    const tol = Math.max(activeBox[2], activeBox[3]) * 0.018;
+    const isZone = toolMode === 'zone-rect' || toolMode === 'zone-poly';
+    return snapPoint(raw, plan, drawing ?? [], tol, snapOptions, isZone ? 'interior' : 'model', isZone ? wallShapes.map(wall => wall.shape) : []);
+  }
+
+  function handleWheel(event: WheelEvent<SVGSVGElement>) {
+    event.preventDefault();
+    const svg = svgRef.current;
+    const matrix = svg?.getScreenCTM();
+    if (!matrix) return;
+    const pt = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
+    const factor = event.deltaY > 0 ? 1.15 : 1 / 1.15;
+    const [vx, vy, vw, vh] = activeBox;
+    const nextW = Math.max(200, Math.min(200000, vw * factor));
+    const nextH = Math.max(200, Math.min(200000, vh * factor));
+    const rx = (pt.x - vx) / vw;
+    const ry = (pt.y - vy) / vh;
+    setCustomBox([pt.x - rx * nextW, pt.y - ry * nextH, nextW, nextH]);
+  }
+
+  function handlePointerDown(event: PointerEvent<SVGSVGElement>) {
+    if (event.button === 1 || (toolMode === 'pan' && event.button === 0)) {
+      const matrix = event.currentTarget.getScreenCTM();
+      if (!matrix) return;
+      event.preventDefault();
+      panGesture.current = {
+        id: event.pointerId, origin: [event.clientX, event.clientY],
+        startBox: activeBox, transform: matrix.inverse(), moved: false,
+      };
+      event.currentTarget.setPointerCapture(event.pointerId);
+      return;
+    }
+
+    if (drawing || gridGesture.current || vertexGesture.current || event.button !== 0) return;
+    const target = event.target as Element;
+    if (target.closest('.tiles.active-zone path')) {
+      const matrix = event.currentTarget.getScreenCTM();
+      if (!matrix) return;
+      gridGesture.current = { id: event.pointerId, origin: [event.clientX, event.clientY], transform: matrix.inverse(), moved: false };
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }
+  }
+
+  function handlePointerMove(event: PointerEvent<SVGSVGElement>) {
+    const door = doorGesture.current;
+    if (door && door.id === event.pointerId) {
+      const point = clientToWorld(event.clientX, event.clientY);
+      if (!point) return;
+      const along = (point[0] - door.start[0]) * door.direction[0] + (point[1] - door.start[1]) * door.direction[1];
+      if (!door.moved && Math.abs(along) < 2) return;
+      door.moved = true;
+      onOpeningDrag?.(door.openingId, along, 'move');
+      return;
+    }
+    const pan = panGesture.current;
+    if (pan && pan.id === event.pointerId) {
+      const dxPx = event.clientX - pan.origin[0];
+      const dyPx = event.clientY - pan.origin[1];
+      if (!pan.moved && Math.hypot(dxPx, dyPx) < 2) return;
+      pan.moved = true;
+      const delta = new DOMPoint(dxPx, dyPx, 0, 0).matrixTransform(pan.transform);
+      const [bx, by, bw, bh] = pan.startBox;
+      setCustomBox([bx - delta.x, by - delta.y, bw, bh]);
+      return;
+    }
+
+    const vDrag = vertexGesture.current;
+    if (vDrag && vDrag.id === event.pointerId && onVertexDrag) {
+      const world = clientToWorld(event.clientX, event.clientY);
+      if (!world) return;
+      vDrag.moved = true;
+      const snapped = snapWorld(world);
+      setHoverSnap(snapped);
+      onVertexDrag(vDrag.index, snapped.point, 'move');
+      return;
+    }
+
+    const drag = gridGesture.current;
+    if (drag && drag.id === event.pointerId) {
+      const x = event.clientX - drag.origin[0];
+      const y = event.clientY - drag.origin[1];
+      if (!drag.moved && Math.hypot(x, y) < 3) return;
+      drag.moved = true;
+      const delta = new DOMPoint(x, y, 0, 0).matrixTransform(drag.transform);
+      onGridDrag([delta.x, -delta.y], 'move');
+      return;
+    }
+
+    if (isDrawingTool || toolMode === 'opening' || toolMode === 'calibrate') {
+      const world = clientToWorld(event.clientX, event.clientY);
+      if (!world) return;
+      const snapped = snapWorld(world);
+      setHoverSnap(snapped);
+      onHoverPoint?.(snapped.point);
+      if (toolMode === 'opening') {
+        const hit = findWallHit(world, plan, Math.max(activeBox[2], activeBox[3]) * 0.015);
+        setWallHoverId(hit?.wallId ?? null);
+      } else {
+        setWallHoverId(null);
+      }
+    } else if (hoverSnap) {
+      setHoverSnap(null);
+      setWallHoverId(null);
+      onHoverPoint?.(undefined);
+    }
+  }
+
+  function finishPointer(event: PointerEvent<SVGSVGElement>, phase: 'end' | 'cancel') {
+    const door = doorGesture.current;
+    if (door && door.id === event.pointerId) {
+      doorGesture.current = undefined;
+      if (door.moved) {
         ignoreClick.current = true;
         setTimeout(() => { ignoreClick.current = false; }, 0);
+        const point = clientToWorld(event.clientX, event.clientY) ?? door.start;
+        const along = (point[0] - door.start[0]) * door.direction[0] + (point[1] - door.start[1]) * door.direction[1];
+        onOpeningDrag?.(door.openingId, along, phase);
+      } else onOpeningDrag?.(door.openingId, 0, 'cancel');
+      return;
+    }
+    const pan = panGesture.current;
+    if (pan && pan.id === event.pointerId) {
+      panGesture.current = undefined;
+      if (pan.moved) { ignoreClick.current = true; setTimeout(() => { ignoreClick.current = false; }, 0); }
+      return;
+    }
+
+    const vDrag = vertexGesture.current;
+    if (vDrag && vDrag.id === event.pointerId) {
+      vertexGesture.current = undefined;
+      if (vDrag.moved) {
+        ignoreClick.current = true;
+        setTimeout(() => { ignoreClick.current = false; }, 0);
+        const world = clientToWorld(event.clientX, event.clientY);
+        const snapped = world ? snapWorld(world).point : [0, 0] as const;
+        onVertexDrag?.(vDrag.index, snapped, phase);
       }
+      return;
+    }
+
+    const drag = gridGesture.current;
+    if (!drag || drag.id !== event.pointerId) return;
+    gridGesture.current = undefined;
+    if (drag.moved) {
+      ignoreClick.current = true;
+      setTimeout(() => { ignoreClick.current = false; }, 0);
     }
     const x = event.clientX - drag.origin[0];
     const y = event.clientY - drag.origin[1];
-    if (!drag.moved && Math.hypot(x, y) < 3) return;
-    drag.moved = true;
+    if (!drag.moved) return;
     const delta = new DOMPoint(x, y, 0, 0).matrixTransform(drag.transform);
     onGridDrag([delta.x, -delta.y], phase);
   }
-  const shapes = [
-    ...plan.rooms.map(room => ({ id: room.id, shape: room.boundary, kind: 'room' as const })),
-    ...plan.elements.filter(element => element.id !== 'studio-focus').map(element => ({ id: element.id, shape: element.footprint, kind: 'element' as const })),
-  ];
-  const selectedShape = shapes.find(shape => shape.id === selected?.id && shape.kind === selected.kind)?.shape;
-  const wallShapes = plan.walls.flatMap(wall => wallPieces(wall, plan).map((shape, index) => ({
-    id: wall.id + ':' + index, shape,
-    room: plan.rooms.find(room => room.wallBoundary?.wallIds.some(id => id === wall.id)),
-  })));
-  const viewBox = previewBox([...shapes.map(item => item.shape), ...plan.connections.map(edge => edge.threshold), ...wallShapes.map(wall => wall.shape)]);
-  const markRadius = Number(viewBox.split(' ')[2]) * 0.008;
 
   function handleClick(event: MouseEvent<SVGSVGElement>) {
-    if (ignoreClick.current) return;
-    if (!drawing) {
-      onSelect(null);
+    if (ignoreClick.current || toolMode === 'pan') return;
+    const world = clientToWorld(event.clientX, event.clientY);
+    if (!world) return;
+
+    if (toolMode === 'opening' && onPlaceOpening) {
+      const hit = findWallHit(world, plan, Math.max(activeBox[2], activeBox[3]) * 0.02);
+      if (hit) onPlaceOpening(hit.wallId, hit.alongMm);
       return;
     }
-    const matrix = event.currentTarget.getScreenCTM();
-    if (!matrix) return;
-    const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
-    onAdd([Math.round(point.x), Math.round(-point.y)]);
+
+    if (drawing) {
+      const snapped = snapWorld(world);
+      onAdd(snapped.point);
+      return;
+    }
+
+    onSelect(null);
   }
 
+  const lastDraft = drawing?.at(-1);
+  const hoverPt = hoverSnap?.point;
+  const draftDist = lastDraft && hoverPt ? Math.round(Math.hypot(hoverPt[0] - lastDraft[0], hoverPt[1] - lastDraft[1])) : null;
+  const draftAngle = lastDraft && hoverPt
+    ? Math.round((Math.atan2(hoverPt[1] - lastDraft[1], hoverPt[0] - lastDraft[0]) * 180) / Math.PI)
+    : null;
+  const isRectPreview = (toolMode === 'net-rect' || toolMode === 'zone-rect') && drawing?.length === 1 && hoverPt;
+
+  const zoneColors = ['#3a5c4d', '#2b5b84', '#866e43', '#7a4b68', '#4f6d3a'];
+
   return (
-    <svg className={drawing ? 'plan drawing' : 'plan'} role="group" aria-label={name + '二维画布'} viewBox={viewBox} onClick={handleClick}
-      onPointerDown={startGrid} onPointerMove={event => updateGrid(event, 'move')}
-      onPointerUp={event => updateGrid(event, 'end')} onPointerCancel={event => updateGrid(event, 'cancel')}
-      onLostPointerCapture={event => updateGrid(event, 'cancel')}>
-      {plan.connections.map(edge => <path key={edge.openingId} className="threshold" d={polygonPath(edge.threshold)} fillRule="evenodd" />)}
-      {shapes.map(({ id, shape, kind }) =>
-        <path key={kind + ':' + id} className={kind + (id === selected?.id && kind === selected.kind ? ' selected' : '')}
-          d={polygonPath(shape)} fillRule="evenodd" vectorEffect="non-scaling-stroke" onClick={event => {
-            if (ignoreClick.current) return;
-            if (!drawing) { event.stopPropagation(); onSelect({ kind, id }); }
-          }} />,
+    <svg
+      ref={svgRef}
+      className={[
+        'plan',
+        isDrawingTool || toolMode === 'opening' || toolMode === 'calibrate' ? 'drawing' : '',
+        toolMode === 'pan' ? 'panning' : '',
+      ].filter(Boolean).join(' ')}
+      role="group"
+      aria-label={name + '二维画布'}
+      viewBox={viewBox}
+      onWheel={handleWheel}
+      onClick={handleClick}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={event => finishPointer(event, 'end')}
+      onPointerCancel={event => finishPointer(event, 'cancel')}
+      onLostPointerCapture={event => finishPointer(event, 'cancel')}
+    >
+      {underlay?.visible && (
+        <image
+          href={underlay.url}
+          x={underlay.origin[0]}
+          y={-(underlay.origin[1] + underlay.heightMm)}
+          width={underlay.widthMm}
+          height={underlay.heightMm}
+          opacity={underlay.opacity}
+          preserveAspectRatio="none"
+          pointerEvents="none"
+        />
       )}
-      {wallShapes.map(wall => <path key={wall.id} className="wall" d={polygonPath(wall.shape)} onClick={event => {
-        if (!drawing && wall.room) { event.stopPropagation(); onSelect({ kind: 'room', id: wall.room.id }); }
-      }} />)}
-      <g className="tiles" aria-hidden="true" onClick={event => {
-        event.stopPropagation();
-        if (!ignoreClick.current && !drawing && roomId) onSelect({ kind: 'room', id: roomId });
-      }}>
-        {tiles.flatMap(tile => tile.components.map(component =>
-          <path key={tile.id + ':' + component.id} d={polygonPath(component.shape)} fillRule="evenodd" vectorEffect="non-scaling-stroke" />,
-        ))}
+
+      {plan.connections.map(edge => (
+        <path
+          onPointerDown={event => {
+            if (toolMode !== 'select' || event.button !== 0 || !onOpeningDrag) return;
+            const opening = plan.openings.find(item => item.id === edge.openingId);
+            const wall = plan.walls.find(item => item.id === opening?.wallId);
+            const start = clientToWorld(event.clientX, event.clientY);
+            if (!wall || !start) return;
+            const dx = wall.axis[1][0] - wall.axis[0][0], dy = wall.axis[1][1] - wall.axis[0][1];
+            const length = Math.hypot(dx, dy);
+            if (!length) return;
+            event.stopPropagation();
+            onSelect({ kind: 'opening', id: edge.openingId });
+            doorGesture.current = { id: event.pointerId, openingId: edge.openingId, start, direction: [dx / length, dy / length], moved: false };
+            svgRef.current?.setPointerCapture(event.pointerId);
+          }}
+          key={edge.openingId}
+          className={'threshold' + (selected?.kind === 'opening' && selected.id === edge.openingId ? ' selected' : '')}
+          d={polygonPath(edge.threshold)}
+          fillRule="evenodd"
+          onClick={event => {
+            if (ignoreClick.current || isDrawingTool || toolMode === 'pan' || toolMode === 'opening') return;
+            event.stopPropagation();
+            onSelect({ kind: 'opening', id: edge.openingId });
+          }}
+        />
+      ))}
+
+      {shapes.map(({ id, shape, kind, isWall }) => (
+        <path
+          key={kind + ':' + id}
+          className={[
+            kind,
+            isWall ? 'wall-derived' : 'net-source',
+            id === selected?.id && kind === selected.kind ? 'selected' : '',
+          ].join(' ')}
+          d={polygonPath(shape)}
+          fillRule="evenodd"
+          vectorEffect="non-scaling-stroke"
+          onClick={event => {
+            if (ignoreClick.current || isDrawingTool || toolMode === 'pan' || toolMode === 'opening') return;
+            event.stopPropagation();
+            onSelect({ kind, id });
+          }}
+        />
+      ))}
+
+      {wallShapes.map(wall => (
+        <path
+          key={wall.key}
+          className={[
+            'wall',
+            selected?.kind === 'wall' && selected.id === wall.wallId ? 'selected' : '',
+            wallHoverId === wall.wallId ? 'hovered' : '',
+          ].filter(Boolean).join(' ')}
+          d={polygonPath(wall.shape)}
+          onClick={event => {
+            if (ignoreClick.current || isDrawingTool || toolMode === 'pan') return;
+            if (toolMode === 'opening' && onPlaceOpening) {
+              event.stopPropagation();
+              const world = clientToWorld(event.clientX, event.clientY);
+              const hit = world && findWallHit(world, plan, Math.max(activeBox[2], activeBox[3]) * 0.04);
+              if (hit) onPlaceOpening(wall.wallId, hit.alongMm);
+              return;
+            }
+            event.stopPropagation();
+            onSelect({ kind: 'wall', id: wall.wallId });
+          }}
+        />
+      ))}
+
+      {zoneTiles.map((layer, index) => {
+        const isActive = layer.zoneId === activeZoneId;
+        const color = zoneColors[index % zoneColors.length];
+        const narrow = summarizeTiles(layer.tiles, narrowThresholdMm).narrow;
+        return (
+          <g
+            key={layer.zoneId}
+            className={'tiles' + (isActive ? ' active-zone' : ' inactive-zone')}
+            style={{ ['--zone-color' as string]: color }}
+            aria-hidden="true"
+            onClick={event => {
+              if (ignoreClick.current || isDrawingTool || toolMode === 'pan' || toolMode === 'opening') return;
+              event.stopPropagation();
+              onSelect({ kind: 'zone', id: layer.zoneId });
+            }}
+          >
+            {layer.tiles.flatMap(tile => tile.components.map(component => (
+              <path
+                className={narrow.some(piece => piece.tileId === tile.id && piece.componentId === component.id) ? 'narrow-piece' : undefined}
+                key={layer.zoneId + ':' + tile.id + ':' + component.id}
+                d={polygonPath(component.shape)}
+                fillRule="evenodd"
+                vectorEffect="non-scaling-stroke"
+              />
+            )))}
+          </g>
+        );
+      })}
+
+      {zoneTiles.flatMap(layer => summarizeTiles(layer.tiles, narrowThresholdMm).narrow.map(piece => {
+        const tile = layer.tiles.find(tile => tile.id === piece.tileId);
+        const shape = tile?.components.find(component => component.id === piece.componentId)?.shape;
+        if (!shape) return null;
+        const x = shape.outer.reduce((sum, point) => sum + point[0], 0) / shape.outer.length;
+        const y = shape.outer.reduce((sum, point) => sum + point[1], 0) / shape.outer.length;
+        return <circle className="narrow-marker" key={layer.zoneId + piece.tileId + piece.componentId}
+          cx={x} cy={-y} r={markRadius * .6} vectorEffect="non-scaling-stroke">
+          <title>细窄切片：包络宽 {piece.widthMm.toFixed(1)} 毫米</title>
+        </circle>;
+      }))}
+
+      {zones.map((zone, index) => zone.boundary && (
+        <path
+          key={'zone-boundary:' + zone.id}
+          className={'zone-boundary' + (zone.id === activeZoneId ? ' active' : '')}
+          style={{ stroke: zoneColors[index % zoneColors.length] }}
+          d={polygonPath(zone.boundary)}
+          fillRule="evenodd"
+          vectorEffect="non-scaling-stroke"
+          onClick={event => {
+            if (ignoreClick.current || isDrawingTool || toolMode === 'pan' || toolMode === 'opening') return;
+            event.stopPropagation();
+            onSelect({ kind: 'zone', id: zone.id });
+          }}
+        />
+      ))}
+
+      {plan.elements.filter(element => element.id === 'studio-focus').map(element => (
+        <path key={element.id} className="focus-region" d={polygonPath(element.footprint)} vectorEffect="non-scaling-stroke" />
+      ))}
+
+      {!isDrawingTool && selectedShape?.outer.map(([x, y], index) => (
+        <circle
+          key={index}
+          className="vertex"
+          cx={x}
+          cy={-y}
+          r={markRadius}
+          vectorEffect="non-scaling-stroke"
+          onPointerDown={event => {
+            if (event.button !== 0 || !onVertexDrag) return;
+            const allowDrag = selected?.kind === 'element' || selected?.kind === 'zone'
+              || (selected?.kind === 'room' && !plan.rooms.find(r => r.id === selected.id)?.wallBoundary);
+            if (!allowDrag) return;
+            event.stopPropagation();
+            onVertex(index);
+            vertexGesture.current = { id: event.pointerId, index, moved: false };
+            svgRef.current?.setPointerCapture(event.pointerId);
+          }}
+          onClick={event => {
+            event.stopPropagation();
+            onVertex(index);
+          }}
+        />
+      ))}
+
+      {isDrawingTool && (
+        <g className="draft-geometry" pointerEvents="none">
+          {drawing && drawing.length > 0 && (
+            <polyline
+              points={[...drawing, ...(hoverPt ? [hoverPt] : [])].map(point => toSvgPoint(point).join(',')).join(' ')}
+              vectorEffect="non-scaling-stroke"
+            />
+          )}
+          {isRectPreview && drawing && (
+            <polygon
+              className="draft-rect"
+              points={([
+                drawing[0], [hoverPt[0], drawing[0][1]], hoverPt, [drawing[0][0], hoverPt[1]],
+              ] as readonly Point[]).map(point => toSvgPoint(point).join(',')).join(' ')}
+              vectorEffect="non-scaling-stroke"
+            />
+          )}
+          {drawing?.map(([x, y], index) => (
+            <circle key={index} cx={x} cy={-y} r={markRadius} vectorEffect="non-scaling-stroke" />
+          ))}
+        </g>
+      )}
+
+      <g className="tile-wall-alignment" pointerEvents="none">
+        {alignedWalls.map(({wall: [a, b]}, index) => <g key={index}>
+          <line className="aligned-wall" x1={a[0]} y1={-a[1]} x2={b[0]} y2={-b[1]} vectorEffect="non-scaling-stroke" />
+          <text className="alignment-hint" x={(a[0]+b[0])/2} y={-(a[1]+b[1])/2-markRadius*2} fontSize={markRadius*2} textAnchor="middle">砖边已对齐墙内线</text>
+        </g>)}
       </g>
-      {plan.elements.filter(element => element.id === 'studio-focus').map(element =>
-        <path key={element.id} className="focus-region" d={polygonPath(element.footprint)} vectorEffect="non-scaling-stroke" />,
+      {hoverSnap && (isDrawingTool || toolMode === 'calibrate' || vertexGesture.current) && (
+        <g className="snap-overlay" pointerEvents="none">
+          {hoverSnap.guides.map((guide, i) => guide.segment && (
+            <line
+              key={i}
+              className="snap-guide"
+              x1={guide.segment[0][0]}
+              y1={-guide.segment[0][1]}
+              x2={guide.segment[1][0]}
+              y2={-guide.segment[1][1]}
+              vectorEffect="non-scaling-stroke"
+            />
+          ))}
+          {hoverSnap.guides.some(guide => (guide.label?.includes('对齐') || guide.label?.includes('垂直') || guide.label === '平行' || guide.label?.startsWith('墙'))) && <text
+            className="alignment-hint" x={hoverSnap.point[0] + markRadius * 1.8}
+            y={-hoverSnap.point[1] - markRadius * 2} fontSize={markRadius * 2}>
+            {hoverSnap.guides.filter(guide => (guide.label?.includes('对齐') || guide.label?.includes('垂直') || guide.label === '平行' || guide.label?.startsWith('墙'))).map(guide => guide.label).join(' · ')}
+          </text>}
+          <circle
+            className="snap-marker"
+            cx={hoverSnap.point[0]}
+            cy={-hoverSnap.point[1]}
+            r={markRadius * 1.15}
+            vectorEffect="non-scaling-stroke"
+          />
+          {draftDist !== null && draftDist > 0 && lastDraft && (
+            <text
+              className="draft-hud"
+              x={(lastDraft[0] + hoverSnap.point[0]) / 2}
+              y={-(lastDraft[1] + hoverSnap.point[1]) / 2 - markRadius * 1.6}
+              fontSize={markRadius * 2.4}
+            >
+              {`${draftDist} mm · ${draftAngle}°`}
+            </text>
+          )}
+        </g>
       )}
-      {!drawing && selectedShape?.outer.map(([x, y], index) => <circle key={index} className="vertex"
-        cx={x} cy={-y} r={markRadius} vectorEffect="non-scaling-stroke" onClick={event => {
-          event.stopPropagation(); onVertex(index);
-        }} />)}
-      {drawing && <g className="draft-geometry" pointerEvents="none">
-        <polyline points={drawing.map(point => toSvgPoint(point).join(',')).join(' ')} vectorEffect="non-scaling-stroke" />
-        {drawing.map(([x, y], index) => <circle key={index} cx={x} cy={-y} r={markRadius} />)}
-      </g>}
     </svg>
   );
 }

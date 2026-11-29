@@ -31,7 +31,11 @@ export async function runStudio(
   plan: FloorPlan, roomId: string, tile: TileSpec, layout: LayoutParameters, optimize: boolean, focus?: Polygon,
 ): Promise<{ current: StudioResult; candidates: readonly StudioResult[] }> {
   if (layout.angleDegrees % 360 !== 0) throw new Error('当前真实裁切仅支持 0° 正铺。');
-  const adapter = await (adapterPromise ??= createStudioAdapter().catch(error => {
+  const adapter = await (adapterPromise ??= createStudioAdapter(async url => {
+    const response = await fetch(url, { signal: AbortSignal.timeout(10000) });
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    return response.arrayBuffer();
+  }).catch(error => {
     adapterPromise = undefined;
     throw error;
   }));

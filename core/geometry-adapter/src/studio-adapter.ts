@@ -84,8 +84,11 @@ function failure(error: unknown): EngineResult<never> {
   }] };
 }
 
-export async function createSpikeAdapter(wasmUrl?: string): Promise<GeometryAdapter> {
-  const clipper = await createClipper(wasmUrl ? { locateFile: () => wasmUrl } : undefined);
+export async function createSpikeAdapter(wasmUrl?: string, wasmBinary?: ArrayBuffer): Promise<GeometryAdapter> {
+  const clipper = await createClipper({
+    ...(wasmUrl ? { locateFile: () => wasmUrl } : {}),
+    ...(wasmBinary ? { wasmBinary } : {}),
+  });
   const operations = {
     intersection: clipper.ClipType.Intersection,
     union: clipper.ClipType.Union,

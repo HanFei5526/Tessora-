@@ -14,6 +14,12 @@ import './styles.css';
 
 type Drawing = { mode: 'rectangle' | 'polygon' | 'exclusion'; points: readonly Point[] };
 const projectKey = 'tessora-alpha-studio-project-v1';
+function newLocalId() {
+  if (typeof globalThis.crypto?.randomUUID === 'function') return globalThis.crypto.randomUUID();
+  const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
 const areaFormatter = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 });
 
 function MetricList({ evaluations }: { evaluations: readonly EvaluationResult[] }) {
@@ -40,7 +46,7 @@ function Workbench() {
   const [roomIndex, setRoomIndex] = useState(0);
   const [selection, setSelection] = useState<ShapeSelection | null>(null);
   const [vertex, setVertex] = useState(0);
-  const [drawing, setDrawing] = useState<Drawing>();
+  const [drawing, setDrawing] = useState<Drawing | undefined>({ mode: 'rectangle', points: [] });
   const [result, setResult] = useState<StudioResult>();
   const appliedResult = useRef<StudioResult>(undefined);
   const [candidates, setCandidates] = useState<readonly StudioResult[]>([]);
@@ -77,13 +83,18 @@ function Workbench() {
 
   function loadFixture(id: string) {
     const fixture = fixtures.find(item => item.id === id);
-    if (fixture) edit(openFixture(fixture).draft);
-    else edit({ ...draft, plan: { ...draft.plan, id: 'custom-plan', revision: crypto.randomUUID(),
+    if (fixture) {
+      const next = openFixture(fixture).draft;
+      edit(next);
+      const firstRoom = next.plan.rooms[0];
+      if (firstRoom) void compute(next, firstRoom.id, false);
+    }
+    else edit({ ...draft, plan: { ...draft.plan, id: 'custom-plan', revision: newLocalId(),
       rooms: [], walls: [], openings: [], elements: [], connections: [] } });
     setFixtureId(id);
     setRoomIndex(0);
     setSelection(null);
-    setDrawing(undefined);
+    setDrawing(fixture ? undefined : { mode: 'rectangle', points: [] });
   }
 
   function finishShape(tool: Drawing) {
@@ -97,13 +108,15 @@ function Workbench() {
       if (mode === 'rectangle') setDrawing({ mode, points: [] });
       return;
     }
-    const next = { ...draft.plan, revision: crypto.randomUUID() };
+    const next = { ...draft.plan, revision: newLocalId() };
     if (mode === 'exclusion') {
-      const element = { id: crypto.randomUUID(), footprint: checked.value, role: 'confirmed-exclusion' as const };
-      edit({ ...draft, plan: { ...next, elements: [...next.elements, element] } });
+      const element = { id: newLocalId(), footprint: checked.value, role: 'confirmed-exclusion' as const };
+      const updated = { ...draft, plan: { ...next, elements: [...next.elements, element] } };
+      edit(updated);
+      if (room) void compute(updated, room.id, false, focus);
       setSelection({ kind: 'element', id: element.id });
     } else {
-      const id = room?.id ?? crypto.randomUUID();
+      const id = room?.id ?? newLocalId();
       const rooms = room
         ? next.rooms.map(item => item.id === id ? { ...item, boundary: checked.value } : item)
         : [{ id, boundary: checked.value }];
@@ -130,11 +143,13 @@ function Workbench() {
     const point: Point = [Number(data.get('x')), Number(data.get('y'))];
     const checked = validatePolygon({ ...target, outer: target.outer.map((item, i) => i === vertex ? point : item) });
     if (!checked.ok) { setStatus('该坐标无效或与其他顶点重合。'); return; }
-    const plan = { ...draft.plan, revision: crypto.randomUUID() };
+    const plan = { ...draft.plan, revision: newLocalId() };
     const spatialUpdate = selection.kind === 'room'
       ? { rooms: plan.rooms.map(item => item.id === selection.id ? { ...item, boundary: checked.value } : item) }
       : { elements: plan.elements.map(item => item.id === selection.id ? { ...item, footprint: checked.value } : item) };
-    edit({ ...draft, plan: { ...plan, ...spatialUpdate } });
+    const updated = { ...draft, plan: { ...plan, ...spatialUpdate } };
+    edit(updated);
+    if (room) void compute(updated, room.id, false, updated.plan.elements.find(item => item.id === 'studio-focus')?.footprint);
   }
 
   async function calculate(event: FormEvent<HTMLFormElement>) {
@@ -162,7 +177,7 @@ function Workbench() {
     const elements = focusShape
       ? [...otherElements, { id: 'studio-focus', footprint: focusShape, role: 'reference' as const }]
       : otherElements;
-    const plan = unchangedFocus ? draft.plan : { ...draft.plan, revision: crypto.randomUUID(), elements };
+    const plan = unchangedFocus ? draft.plan : { ...draft.plan, revision: newLocalId(), elements };
     const next = { ...draft, plan, tile: tile.value, layout: layout.value };
     const optimize = (event.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'optimize';
     edit(next);
@@ -179,9 +194,11 @@ function Workbench() {
       appliedResult.current = computed.current;
       setResult(computed.current);
       setCandidates(computed.candidates);
-      setStatus(optimize && !computed.candidates.length ? '没有可比较的候选方案。' : '');
+      setStatus(optimize && !computed.candidates.length
+        ? '已生成铺贴。当前目标没有可比较的候选方案。'
+        : '已计算真实铺贴。可拖动砖面调整起铺位置。');
     } catch (error) {
-      if (id === serial.current) setStatus(error instanceof Error ? error.message : '计算未完成。');
+      if (id === serial.current) setStatus('计算未完成。' + (error instanceof Error ? ' ' + error.message : ' 请重试。'));
     } finally {
       if (id === serial.current) setBusy(false);
     }
@@ -255,6 +272,7 @@ function Workbench() {
     if (next?.kind === 'room' && next.id !== room?.id) {
       setRoomIndex(draft.plan.rooms.findIndex(item => item.id === next.id));
       clearResults();
+      void compute(draft, next.id, false, focus);
     }
   }
 
@@ -309,7 +327,7 @@ function Workbench() {
           <PlanPreview plan={draft.plan} name={fixtureName} selected={selection} roomId={room?.id}
             tiles={result?.tiles ?? []} drawing={drawing?.points} onAdd={appendPoint} onSelect={selectShape} onVertex={setVertex} onGridDrag={moveGrid} />
           <div className="canvas-label">
-            <span>{drawing ? drawing.mode === 'rectangle' ? '点击两个对角点，替换当前轮廓' : '逐点点击画布，然后完成绘制' : !room ? '选择矩形或多边形，在空白画布绘制房间' : result && !viewingCandidate ? '拖动砖面，实时调整铺贴位置' : fixtureName}</span>
+            <span>{drawing ? drawing.mode === 'rectangle' ? room ? '点击两个对角点，替换当前轮廓' : '点击两个对角点，绘制房间并计算铺贴' : '逐点点击画布，然后完成绘制' : !room ? '选择矩形或多边形，在空白画布绘制房间' : result && !viewingCandidate ? '拖动砖面，实时调整铺贴位置' : fixtureName}</span>
             <span>mm</span>
           </div>
         </section>
@@ -333,6 +351,7 @@ function Workbench() {
               <label>宽（mm）<input name="focus-width" type="number" step="any" defaultValue={focusStart && focusEnd ? focusEnd[0] - focusStart[0] : undefined} /></label>
               <label>高（mm）<input name="focus-height" type="number" step="any" defaultValue={focusStart && focusEnd ? focusEnd[1] - focusStart[1] : undefined} /></label>
             </div></details>
+            {!room && <p className="muted">先在画布画出房间，或从顶部选择标准测试空间。轮廓就绪后会自动计算。</p>}
             <div className="run-actions">
               <button className="primary" disabled={busy || !room} type="submit" value="calculate">计算铺贴</button>
               <button disabled={busy || !room} type="submit" value="optimize">优化方案</button>

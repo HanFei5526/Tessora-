@@ -1,3 +1,5 @@
+import { loadProject, saveProject, parseProjectFile } from './project-file';
+import type { ProjectFile } from './project-file';
 import { gridWallAlignment } from './grid-alignment';
 import { useEffect, useReducer, useRef, useState } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
@@ -14,7 +16,7 @@ import { defaultColumnSizeMm, PlanPreview } from './plan-preview';
 import type { CanvasToolMode, DoorDragTarget, ShapeSelection, UnderlayConfig } from './plan-preview';
 import { pointAtLength } from './snap';
 import type { SnapOptions } from './snap';
-import { runZoneStudio, findTilingRoomIds } from './studio-engine';
+import { runZoneStudio, findTilingRoomIds } from './studio-client';
 import type { StudioResult } from './studio-engine';
 import { openFixture, workspaceReducer } from './workspace';
 import type { Draft, ZoneDesign } from './workspace';
@@ -27,7 +29,6 @@ type StudioMode = 'spatial' | 'tiling';
 type DrawKind = 'wall' | 'net-rect' | 'net-poly' | 'exclusion' | 'column' | 'zone-rect' | 'zone-poly' | 'calibrate';
 type DrawingState = { kind: DrawKind; points: readonly Point[] };
 
-const projectKey = 'tessora-alpha-studio-project-v2';
 const areaFormatter = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 });
 
 function newLocalId() {
@@ -121,6 +122,65 @@ function Workbench() {
   const [previewResult, setPreviewResult] = useState<StudioResult | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
+
+  const [storageReady, setStorageReady] = useState(false);
+  const [saveNotice, setSaveNotice] = useState('正在读取本地项目…');
+  const savedContent = useRef('');
+  const storageQueue = useRef(Promise.resolve());
+  const currentDraft = useRef(workspace.draft);
+  currentDraft.current = workspace.draft;
+  function projectFile(): ProjectFile { return {version:3,fixtureId,draft,underlay,calibrateDistanceMm}; }
+  function applyProject(value: ProjectFile) {
+    setZoneResults({});
+    commitDraft(value.draft);
+    setFixtureId(value.fixtureId);
+    setUnderlay(value.underlay);
+    setCalibrateDistanceMm(value.calibrateDistanceMm);
+    setSelection(null);
+    switchCanvasTool('select');
+    setFitTrigger(value => value+1);
+  }
+  useEffect(() => {
+    let alive = true;
+    const initial = currentDraft.current;
+    void loadProject().then(value => {
+      if (!alive) return;
+      if (value && currentDraft.current === initial) {
+        applyProject(value);
+        savedContent.current = JSON.stringify(value);
+        setSaveNotice('已恢复上次项目，铺贴结果可重新计算。');
+      } else setSaveNotice('编辑后自动保存到此浏览器');
+    }).catch(() => { if (alive) setSaveNotice('本地项目读取失败，原记录未覆盖。可导出当前项目备份。'); })
+      .finally(() => { if (alive) setStorageReady(true); });
+    return () => { alive = false; };
+  }, []);
+  useEffect(() => {
+    if (!storageReady) return;
+    const value = projectFile();
+    const content = JSON.stringify(value);
+    if (content === savedContent.current || (workspace.revision === 0 && !underlay)) return;
+    setSaveNotice('有更改，等待自动保存…');
+    const timer = setTimeout(() => {
+      setSaveNotice('正在自动保存…');
+      storageQueue.current = storageQueue.current.catch(() => {}).then(() => saveProject(value)).then(() => {
+        savedContent.current = content;
+        setSaveNotice('已自动保存');
+      }).catch(() => setSaveNotice('自动保存失败，旧记录保留；请导出项目备份。'));
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [storageReady, workspace.draft, underlay, fixtureId, calibrateDistanceMm]);
+
+  useEffect(() => {
+    const content = JSON.stringify(projectFile());
+    const warnUnsaved = (event: BeforeUnloadEvent) => {
+      if (storageReady && (workspace.revision > 0 || underlay) && content !== savedContent.current) {
+        event.preventDefault();
+        event.returnValue = '';
+      }
+    };
+    window.addEventListener('beforeunload',warnUnsaved);
+    return () => window.removeEventListener('beforeunload',warnUnsaved);
+  }, [storageReady,workspace.draft,fixtureId,underlay,calibrateDistanceMm]);
 
   const serial = useRef(0);
   const gridDrag = useRef<{ frame?: number; offset: Point; original?: StudioResult }>(undefined);
@@ -752,30 +812,27 @@ function Workbench() {
     setStatus('候选方案已应用。');
   }
 
-  function projectAction(action: 'save' | 'restore') {
+  async function projectAction(action: 'save' | 'restore') {
     try {
       if (action === 'save') {
-        localStorage.setItem(projectKey, JSON.stringify({ version: 2, fixtureId, draft }));
-        setStatus('已将空间、铺设区域与参数保存到此浏览器。');
-        return;
+        const value = projectFile();
+        storageQueue.current = storageQueue.current.catch(() => {}).then(() => saveProject(value));
+        await storageQueue.current;
+        savedContent.current = JSON.stringify(value);
+        setSaveNotice('已保存');
+        setStatus('已保存户型、全部铺贴区域、底图及校准。');
+      } else {
+        await storageQueue.current.catch(() => {});
+        const value = await loadProject();
+        if (!value) throw Error('未找到项目');
+        applyProject(value);
+        setStatus('已恢复完整项目，点击开始铺设重新计算。');
       }
-      const value = JSON.parse(localStorage.getItem(projectKey) ?? 'null') as null | { version: number; fixtureId: string; draft: Draft };
-      if (!value || value.version !== 2 || !Array.isArray(value.draft.plan.rooms)) throw new Error();
-      setZoneResults({});
-      commitDraft(value.draft);
-      setFixtureId(value.fixtureId);
-      setSelection(null);
-      switchCanvasTool('select');
-      const restoredZone = value.draft.zones?.find(z => z.id === value.draft.activeZoneId) ?? value.draft.zones?.[0];
-      if (restoredZone) {
-        const design = value.draft.zoneDesigns?.[restoredZone.id] ?? { tile: value.draft.tile, layout: value.draft.layout };
-        void computeZone(value.draft, restoredZone, design, false);
-      } else setStatus('已恢复项目。');
-    } catch { setStatus(action === 'save' ? '浏览器无法保存项目。' : '未找到可恢复的项目。'); }
+    } catch { setStatus(action === 'save' ? '保存失败，旧记录保留；请导出项目备份。' : '项目无法恢复，当前设计未更改。'); }
   }
 
   function exportProjectJson() {
-    const payload = JSON.stringify({ version: 2, exportedAt: new Date().toISOString(), fixtureId, draft }, null, 2);
+    const payload = JSON.stringify({ ...projectFile(), exportedAt: new Date().toISOString() }, null, 2);
     const blob = new Blob([payload], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -791,17 +848,9 @@ function Workbench() {
     event.target.value = '';
     if (!file) return;
     try {
-      const parsed = JSON.parse(await file.text()) as { version?: number; fixtureId?: string; draft?: Draft };
-      if (!parsed.draft || !Array.isArray(parsed.draft.plan?.rooms)) throw new Error('无效的项目文件结构。');
-      const synced = ensureZonesForPlan(
-        parsed.draft.plan, parsed.draft.zones ?? [], parsed.draft.zoneDesigns ?? {},
-        parsed.draft.tile ?? draft.tile, parsed.draft.layout ?? draft.layout, parsed.draft.activeZoneId,
-      );
-      const nextDraft: Draft = { ...parsed.draft, ...synced };
-      setZoneResults({});
-      commitDraft(nextDraft);
-      setFixtureId(parsed.fixtureId ?? '');
-      setFitTrigger(v => v + 1);
+      if (file.size > 30 * 1024 * 1024) throw Error('项目文件超过当前30 MB导入上限。');
+      const parsed = parseProjectFile(JSON.parse(await file.text()));
+      applyProject(parsed);
       setStatus(`已导入项目文件「${file.name}」。`);
     } catch (error) {
       setStatus('导入失败：' + (error instanceof Error ? error.message : '文件格式无效。'));
@@ -812,6 +861,7 @@ function Workbench() {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
+    if (file.size > 20 * 1024 * 1024) { setStatus('底图超过当前20 MB上限，请先压缩。'); return; }
     const reader = new FileReader();
     reader.onload = () => {
       const url = String(reader.result ?? '');
@@ -843,11 +893,20 @@ function Workbench() {
     dispatch({ type });
     setSelection(null);
     setStatus('');
-    const restoredZone = restored.zones?.find(z => z.id === restored.activeZoneId) ?? restored.zones?.[0];
-    if (restoredZone) {
-      const design = restored.zoneDesigns?.[restoredZone.id] ?? { tile: restored.tile, layout: restored.layout };
-      void computeZone(restored, restoredZone, design, false);
-    }
+    const id = ++serial.current;
+    setBusy(true);
+    void (async () => {
+      try {
+        for (const zone of restored.zones ?? []) {
+          const design = restored.zoneDesigns?.[zone.id] ?? {tile:restored.tile,layout:restored.layout};
+          const {current} = await runZoneStudio(restored.plan,zone,design.tile,design.layout,false,design.focus);
+          if (id !== serial.current) return;
+          setZoneResults(previous => ({...previous,[zone.id]:current}));
+        }
+      } catch (error) {
+        if (id === serial.current) setStatus('部分区域需重新计算：' + (error instanceof Error ? error.message : '请检查范围。'));
+      } finally { if (id === serial.current) setBusy(false); }
+    })();
   }
 
   const fixtureName = fixtures.find(item => item.id === fixtureId)?.name ?? '本地项目';
@@ -907,6 +966,7 @@ function Workbench() {
         </div>
 
             </details>
+            <p className="muted" role="status" aria-live="polite">{saveNotice}</p>
             <nav className="space-list" aria-label="项目空间">
               {draft.plan.rooms.length === 0 && <p className="muted">画出你的第一个房间</p>}
               {studioMode === 'tiling' && zones.map(zone => <button key={zone.id} aria-pressed={activeZoneId === zone.id} onClick={() => selectZone(zone.id)}>{zone.name || '铺贴房间'}</button>)}
@@ -1105,7 +1165,7 @@ function Workbench() {
                 <p className="muted">导入户型图作为描摹底图，与真实空间模型严格分离。</p>
                 <div className="run-actions">
                   <button type="button" onClick={() => underlayInputRef.current?.click()}>选择图片底图</button>
-                  <input ref={underlayInputRef} type="file" accept="image/*" hidden onChange={handleUnderlayFile} />
+                  <input ref={underlayInputRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp" hidden onChange={handleUnderlayFile} />
                   {underlay && (
                     <button type="button" onClick={() => setUnderlay({ ...underlay, visible: !underlay.visible })}>
                       {underlay.visible ? '隐藏底图' : '显示底图'}

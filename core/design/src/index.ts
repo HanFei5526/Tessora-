@@ -12,3 +12,5 @@ export { evaluateLayout, metricIds, surfaceArea } from './metrics';
 export type { EvaluationContext } from './metrics';
 export { searchZone } from './search';
 export type { CalculateLayout } from './search';
+
+export { evaluateGridContinuity } from './continuity';

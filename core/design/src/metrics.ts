@@ -8,6 +8,7 @@ export const metricIds = {
   alignment: 'reference-joint-distance',
   focus: 'focus-full-tile-coverage',
   edge: 'min-rectangular-cut-width',
+  envelope: 'min-cut-envelope-width',
 } as const;
 
 type Axis = 'x' | 'y';
@@ -15,6 +16,8 @@ type Measure = Pick<EvaluationResult, 'value' | 'evidence'>;
 type IntersectionArea = (left: MultiPolygon, right: MultiPolygon) => number;
 export interface EvaluationContext {
   readonly scope: DesignScope;
+  /** Outer convex envelope width; does not measure local necks or hole clearances. */
+  readonly edgeMode?: 'rectangular' | 'envelope';
   readonly areaToleranceMm2: number;
   readonly symmetry?: { readonly normal: Axis; readonly coordinateMm: number; readonly spanMm: readonly [number, number] };
   readonly alignment?: { readonly normal: Axis; readonly coordinateMm: number; readonly spanMm: readonly [number, number] };
@@ -156,6 +159,43 @@ function edgeMeasure(layout: LayoutResult): Measure {
     : measured(minimum, evidence);
 }
 
+function envelopeMeasure(layout: LayoutResult, tolerance: number): Measure {
+  if (!Number.isFinite(tolerance) || tolerance < 0) return state({state:'invalid',reason:'A finite nonnegative area tolerance is required.'});
+  let minimum = Infinity;
+  let evidence: EvidenceRef[] = [];
+  for (const tile of layout.tiles) {
+    const nominal = surfaceArea([tile.nominal]);
+    const actual = surfaceArea(tile.components.map(component=>component.shape));
+    if (!Number.isFinite(actual) || !Number.isFinite(nominal) || nominal <= 0 || actual > nominal+tolerance)
+      return state({state:'invalid',reason:'Installed and nominal areas disagree.'});
+    if (tile.components.length === 1 && Math.abs(nominal-actual) <= tolerance) continue;
+    for (const component of tile.components) {
+      const points = [...component.shape.outer].sort((a,b)=>a[0]-b[0] || a[1]-b[1]);
+      const cross = (a: Point,b: Point,c: Point)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+      const half = (values: readonly Point[])=>{
+        const hull: Point[]=[];
+        for (const point of values) {
+          if (!point.every(Number.isFinite)) return [];
+          while(hull.length>1 && cross(hull[hull.length-2],hull[hull.length-1],point)<=0) hull.pop();
+          hull.push(point);
+        }
+        return hull.slice(0,-1);
+      };
+      const hull=[...half(points),...half([...points].reverse())];
+      if(hull.length<3) return state({state:'invalid',reason:'Cut component has no valid convex envelope.'});
+      const width=Math.min(...hull.map((a,i)=>{
+        const b=hull[(i+1)%hull.length],length=Math.hypot(b[0]-a[0],b[1]-a[1]);
+        const projections=hull.map(p=>((p[0]-a[0])*(b[1]-a[1])-(p[1]-a[1])*(b[0]-a[0]))/length);
+        return Math.max(...projections)-Math.min(...projections);
+      }));
+      const reference: EvidenceRef={layoutId:layout.id,kind:'component',objectId:component.id};
+      if(width<minimum){minimum=width;evidence=[reference];}
+      else if(width===minimum)evidence.push(reference);
+    }
+  }
+  return minimum===Infinity ? state({state:'not-applicable',reason:'No cut component to measure.'}) : measured(minimum,evidence);
+}
+
 export function evaluateLayout(snapshot: DesignSnapshot, layout: LayoutResult, context: EvaluationContext): readonly EvaluationResult[] {
   const domain = layout.input.domain;
   const sameRevision = snapshot.planId === domain.planId && snapshot.spaceRevision === domain.spaceRevision
@@ -171,6 +211,8 @@ export function evaluateLayout(snapshot: DesignSnapshot, layout: LayoutResult, c
     metric(metricIds.symmetry, 'mm', () => jointMeasure(layout, context.symmetry, 'mirror')),
     metric(metricIds.alignment, 'mm', () => jointMeasure(layout, context.alignment, 'alignment')),
     metric(metricIds.focus, 'ratio', () => focusMeasure(layout, context.focus, context.areaToleranceMm2)),
-    metric(metricIds.edge, 'mm', () => edgeMeasure(layout)),
+    context.edgeMode === 'envelope'
+      ? metric(metricIds.envelope, 'mm', () => envelopeMeasure(layout, context.areaToleranceMm2))
+      : metric(metricIds.edge, 'mm', () => edgeMeasure(layout)),
   ];
 }

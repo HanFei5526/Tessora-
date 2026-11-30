@@ -48,14 +48,21 @@ export function createStraightCoverageEngine(adapter: GeometryAdapter, maxGridSl
       if (!validation.ok) return { ok: false, kind: 'invalid', issues: validation.issues };
 
       const { domain, tile, layout } = validation.value;
-      if (layout.angleDegrees % 360 !== 0) {
-        return problem('unsupported', 'coverage-angle', 'layout.angleDegrees', 'This coverage engine supports 0 degree straight layout.');
+      if (layout.angleDegrees % 90 !== 0) {
+        return problem('unsupported', 'coverage-angle', 'layout.angleDegrees', 'This coverage engine supports right-angle straight layout.');
       }
 
-      const [offsetX, offsetY] = layout.offsetMm;
+
       const pitchX = tile.widthMm + layout.jointMm;
       const pitchY = tile.heightMm + layout.jointMm;
-      const boxes = rectangles(domain.surface);
+      const turn = ((layout.angleDegrees % 360) + 360) % 360;
+      const rotate = ([x,y]: Point, inverse = false): Point => {
+        const angle = inverse ? (360-turn)%360 : turn;
+        return angle === 90 ? [-y,x] : angle === 180 ? [-x,-y] : angle === 270 ? [y,-x] : [x,y];
+      };
+      const [offsetX, offsetY] = rotate(layout.offsetMm, true);
+      const localSurface = domain.surface.map(shape => ({outer:shape.outer.map(p=>rotate(p,true)),holes:shape.holes.map(ring=>ring.map(p=>rotate(p,true)))}));
+      const boxes = rectangles(localSurface);
       const ranges = boxes.map(([left, bottom, right, top]) => ({
         x: gridRange(left, right, offsetX, tile.widthMm, pitchX),
         y: gridRange(bottom, top, offsetY, tile.heightMm, pitchY),
@@ -83,7 +90,7 @@ export function createStraightCoverageEngine(adapter: GeometryAdapter, maxGridSl
               return problem('unsupported', 'coverage-coordinate', 'layout', 'A grid cell exceeds coordinate precision.');
             }
             const outer: readonly Point[] = [[left, bottom], [right, bottom], [right, top], [left, top]];
-            const nominal = { outer, holes: [] };
+            const nominal = { outer: outer.map(p=>rotate(p)), holes: [] };
             const clipped = adapter.boolean({
               policyId: domain.policyId, operation: 'intersection', subject: [nominal], clip: domain.surface,
             });
@@ -98,7 +105,7 @@ export function createStraightCoverageEngine(adapter: GeometryAdapter, maxGridSl
               }
               installedAreaMm2 += area;
             }
-            tiles.push({ id, grid: [column, row], tileId: tile.id, localOrigin, angleDegrees: 0, nominal, components });
+            tiles.push({ id, grid: [column, row], tileId: tile.id, localOrigin: rotate(localOrigin), angleDegrees: turn, nominal, components });
           }
         }
       }
@@ -106,9 +113,9 @@ export function createStraightCoverageEngine(adapter: GeometryAdapter, maxGridSl
       tiles.sort((a, b) => a.grid[1] - b.grid[1] || a.grid[0] - b.grid[0]);
       return { ok: true, value: {
         id: JSON.stringify([domain.planId, domain.spaceRevision, domain.designRevision, domain.zoneId, domain.policyId,
-          tile.id, tile.widthMm, tile.heightMm, offsetX, offsetY, layout.jointMm]),
+          tile.id, tile.widthMm, tile.heightMm, turn, offsetX, offsetY, layout.jointMm]),
         input: validation.value,
-        engineVersion: 'geo-002-coverage.1',
+        engineVersion: 'geo-004-coverage.1',
         tiles,
         installedAreaMm2,
       } };

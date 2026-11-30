@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DesignSnapshot, GeometryInput, LayoutResult, MultiPolygon, Polygon } from '@tessora/contracts';
-import { evaluateLayout, metricIds, searchZone } from '@tessora/design';
+import { evaluateLayout, evaluateGridContinuity, metricIds, searchZone } from '@tessora/design';
 import type { CalculateLayout, EvaluationContext } from '@tessora/design';
 
 const rect = (x: number, y: number, w: number, h: number): Polygon => ({
@@ -123,7 +123,7 @@ describe('DES-002 candidate search', () => {
 
   it('keeps ties and avoids repeating equal grid phases', async () => {
     const result = await searchZone({
-      ...search, geometry: { ...base, layout: { ...base.layout, offsetMm: [-50, 100] } }, maxCandidates: 10,
+      ...search, geometry: { ...base, layout: { ...base.layout, offsetMm: [-50, 100] } }, maxCandidates: 10, samplesPerAxis: 2,
     }, async input => ({ ok: true, value: makeLayout(input) }));
     if (!result.ok) throw new Error('Expected a completed search');
     expect(result.value.evaluated).toHaveLength(4);
@@ -136,5 +136,41 @@ describe('DES-002 candidate search', () => {
     expect(await searchZone(search, async () => ({
       ok: true, value: makeLayout({ ...base, layout: { ...base.layout, angleDegrees: 90 } }),
     }))).toMatchObject({ ok: false, kind: 'invalid', issues: [{ path: 'geometry.result' }] });
+  });
+});
+
+
+describe('DES-003 bounded visual analysis', () => {
+  it('expands sampling beyond five phases while obeying the caller budget and keeping stable output', async () => {
+    const request = {snapshot,geometry:base,evaluation:context,maxCandidates:12,samplesPerAxis:4,
+      objectives:[{metricId:metricIds.alignment,direction:'min' as const}],objectiveSetId:'alignment-only'};
+    const calls: string[]=[];
+    const calculate: CalculateLayout=async input=>{calls.push(JSON.stringify(input.layout.offsetMm));return {ok:true,value:makeLayout(input)};};
+    const first=await searchZone(request,calculate);
+    expect(first.ok).toBe(true);
+    if(!first.ok)return;
+    expect(first.value.evaluated).toHaveLength(12);
+    expect(new Set(calls).size).toBe(12);
+    const second=await searchZone(request,calculate);
+    expect(second).toEqual(first);
+    expect((await searchZone({...request,samplesPerAxis:1000},calculate)).ok).toBe(false);
+  });
+  it('measures triangular cuts by convex support width with component evidence, without claiming local neck width', () => {
+    const layout=makeLayout();
+    const triangle: Polygon={outer:[[0,0],[30,0],[0,40]],holes:[]};
+    const irregular={...layout,tiles:[{...layout.tiles[0],components:[{id:'triangle-cut',shape:triangle}]}]};
+    const metrics=evaluateLayout(snapshot,irregular,{...context,edgeMode:'envelope'});
+    expect(metrics.at(-1)).toMatchObject({metricId:metricIds.envelope,unit:'mm',value:{state:'measured',value:24},evidence:[{objectId:'triangle-cut'}]});
+    expect(evaluateLayout(snapshot,{...irregular,joints:[]},context)[0].value.state).toBe('not-applicable');
+  });
+  it('compares lattice phases periodically, rejecting version mismatch and unsupported material geometry', () => {
+    const left=makeLayout();
+    const right=makeLayout({...base,layout:{...base.layout,offsetMm:[-100,50]}});
+    expect(evaluateGridContinuity(left,right)).toMatchObject({value:{state:'measured',value:0}});
+    const shifted=makeLayout({...base,layout:{...base.layout,offsetMm:[10,0]}});
+    expect(evaluateGridContinuity(left,shifted)).toMatchObject({value:{state:'measured',value:10}});
+    expect(evaluateGridContinuity(left,{...right,input:{...right.input,domain:{...right.input.domain,spaceRevision:'other'}}}).value.state).toBe('invalid');
+    expect(evaluateGridContinuity(left,{...right,tiles:[]}).value.state).toBe('not-applicable');
+    expect(evaluateGridContinuity(left,{...right,input:{...right.input,tile:{...right.input.tile,widthMm:60}}}).value.state).toBe('not-applicable');
   });
 });

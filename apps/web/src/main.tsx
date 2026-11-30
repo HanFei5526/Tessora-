@@ -1076,7 +1076,7 @@ function Workbench() {
             onOpeningDrag={studioMode === 'spatial' ? moveOpening : undefined}
             onSelect={next => {
               setSelection(next);
-              setPropertiesOpen(Boolean(next));
+              setPropertiesOpen(studioMode === 'tiling' || Boolean(next));
               setVertex(0);
               if (next?.kind === 'zone') selectZone(next.id);
               else if (next?.kind === 'room' && studioMode === 'tiling') {

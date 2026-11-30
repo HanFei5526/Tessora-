@@ -598,8 +598,7 @@ function Workbench() {
     applyPlanChange(res.value);
     setSelection({ kind: 'opening', id: openingId });
     setPropertiesOpen(true);
-    switchCanvasTool('select');
-    setStatus('已放置门洞。可拖动位置，或在属性中修改宽度。');
+    setStatus('已放置门洞。继续点击墙体可添加下一个；切换选取工具可移动门洞。');
   }
 
   function applyShapeVertex(baseDraft: Draft, index: number, point: Point, revision: string): Draft | null {

@@ -1,0 +1,15 @@
+<!doctype html><meta charset="utf-8"><title>GEO005 isolated material probe</title><pre id="result">running</pre><script type="module">
+import {createStudioAdapter,studioPolicy} from '../../core/geometry-adapter/src/browser-studio';
+import {realRemainder,polygon,planRectangles} from './prototype';
+try {
+ const adapter=await createStudioAdapter(async url=>(await fetch(url)).arrayBuffer());
+ const material={spec:'600',thickness:10,batch:'a',surface:'plain'};
+ const stock={id:'s',rootId:'s',shape:{x:0,y:0,width:600,height:600},material,factory:['left','bottom','right','top']};
+ const demands=['a','b'].map(id=>({id,spaceId:'r',width:300,height:600,material,rotations:[0],factory:[]}));
+ const plan=planRectangles([stock],demands,{kerf:0,minWidth:1,minHeight:1,allowCrossSpace:true});
+ const remainder=realRemainder(adapter,studioPolicy,polygon(stock.shape),[polygon(plan.operations[0].piece)]);
+ if(plan.originalCount!==1||plan.operations.length!==2||remainder.length!==1)throw Error('Bad browser material plan');
+ window.materialProbe={ok:true,originalCount:plan.originalCount,pieces:plan.operations.length,remainder};
+} catch(error){window.materialProbe={ok:false,error:String(error)};}
+document.querySelector('#result').textContent=JSON.stringify(window.materialProbe,null,2);
+</script>

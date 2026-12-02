@@ -99,6 +99,20 @@ function Workbench() {
     };
   });
 
+  const [interaction, setInteraction] = useState<{message: string; initial?: string; resolve: (value: string | undefined) => void}>();
+  const interactionRef = useRef<HTMLDialogElement>(null);
+  const interactionInput = useRef<HTMLInputElement>(null);
+  function requestInteraction(message: string, initial?: string): Promise<string | undefined> {
+    return new Promise(resolve => setInteraction({message, initial, resolve}));
+  }
+  function finishInteraction(value?: string) {
+    interaction?.resolve(value);
+    interactionRef.current?.close();
+    setInteraction(undefined);
+  }
+  useEffect(() => {
+    if (interaction && !interactionRef.current?.open) interactionRef.current?.showModal();
+  }, [interaction]);
   const [studioMode, setStudioMode] = useState<StudioMode>('spatial');
   const [propertiesOpen, setPropertiesOpen] = useState(false);
   const [narrowThreshold, setNarrowThreshold] = useState(50);
@@ -184,7 +198,7 @@ function Workbench() {
   async function manageProject(action: 'open' | 'rename' | 'copy' | 'delete' | 'restore' | 'purge', record: ProjectRecord) {
     try {
       if (action === 'purge') {
-        if (!confirm('永久删除此项目及其内嵌资源？此操作无法撤销。')) return;
+        if (await requestInteraction('永久删除此项目及其内嵌资源？此操作无法撤销。') === undefined) return;
         await projectRepository.purge(record.id);
       } else if (action === 'open') {
         await storageQueue.current;
@@ -194,7 +208,7 @@ function Workbench() {
         savedContent.current = JSON.stringify(record.file);
         setProjectManagerOpen(false);
       } else {
-        const name = action === 'rename' ? prompt('项目名称', record.name)?.trim() : record.name;
+        const name = action === 'rename' ? (await requestInteraction('项目名称', record.name))?.trim() : record.name;
         if (!name) return;
         const next = {...record, name};
         if (action === 'copy') { next.id = newLocalId(); next.revision = 0; next.name += ' 副本'; next.createdAt = new Date().toISOString(); }
@@ -605,10 +619,10 @@ function Workbench() {
     }
   }
 
-  function deleteSelectedObjects() {
+  async function deleteSelectedObjects() {
     const selected = multiSelection.length ? multiSelection : selection ? [selection] : [];
     if (!selected.length) return;
-    if (selected.some(item => item.kind === 'wall') && !confirm('删除墙体将同时移除其门窗并重新判断房间闭合状态，是否继续？')) return;
+    if (selected.some(item => item.kind === 'wall') && (await requestInteraction('删除墙体将同时移除其门窗并重新判断房间闭合状态，是否继续？')) === undefined) return;
     let plan = draft.plan;
     const revision = newLocalId();
     for (const item of selected) {
@@ -654,7 +668,7 @@ function Workbench() {
         setLengthInput('');
         return;
       }
-      if (!activeProject.current) return;
+      if (!activeProject.current || interactionRef.current?.open) return;
       const target = event.target as HTMLElement | null;
       shiftSelection.current = event.shiftKey;
       if (target?.closest('input, textarea, select, [contenteditable], [role="dialog"]')) return;
@@ -1078,6 +1092,18 @@ function Workbench() {
 
   return (
     <div className={'floating-app ' + studioMode + (!activeProject.current ? ' no-project' : '')}>
+      <dialog ref={interactionRef} className="interaction-dialog" aria-labelledby="interaction-title"
+        onCancel={event => { event.preventDefault(); finishInteraction(); }}>
+        {interaction && <form onSubmit={event => { event.preventDefault(); finishInteraction(interaction.initial === undefined ? 'confirmed' : interactionInput.current?.value.trim()); }}>
+          <h2 id="interaction-title">{interaction.initial === undefined ? '确认操作' : '重命名项目'}</h2>
+          {interaction.initial === undefined ? <p>{interaction.message}</p> :
+            <label>{interaction.message}<input ref={interactionInput} autoFocus defaultValue={interaction.initial} required maxLength={120} /></label>}
+          <div className="interaction-dialog-actions">
+            <button type="button" autoFocus={interaction.initial === undefined} onClick={() => finishInteraction()}>取消</button>
+            <button type="submit" className="primary">确认</button>
+          </div>
+        </form>}
+      </dialog>
       <header className="project-bar">
         <div className="identity"><span className="mark" aria-hidden="true" /><div><strong>Tessora</strong><span>序格 · 混合建模与铺贴设计</span></div></div>
         <div className="mode-switch" role="tablist" aria-label="工作模式">

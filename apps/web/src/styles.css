@@ -358,3 +358,11 @@ input[type="number"], .space-facts dd, .metrics dd, .tile-overview dd,
 .no-project .canvas-tools, .no-project .assist-container, .no-project .canvas-label { visibility: hidden; }
 .project-overflow > summary { list-style: none; text-align: right; cursor: pointer; font-size: 20px; line-height: 1; }
 .project-overflow > summary::-webkit-details-marker { display: none; }
+
+.interaction-dialog { position: fixed; inset: 0; margin: auto; width: min(420px, calc(100vw - 40px)); border: 1px solid #e2e5eb; border-radius: 16px; padding: 28px; color: #17191d; background: #fff; box-shadow: 0 20px 70px #00000024; }
+.interaction-dialog::backdrop { background: #15182045; }
+.interaction-dialog h2 { margin: 0 0 16px; font-size: 18px; }
+.interaction-dialog p { line-height: 1.7; margin: 0 0 24px; color: #525761; }
+.interaction-dialog label { display: grid; gap: 8px; }
+.interaction-dialog-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 24px; }
+.interaction-dialog-actions button { padding: 9px 20px; border-radius: 8px; }

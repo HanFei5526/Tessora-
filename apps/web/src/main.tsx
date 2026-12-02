@@ -23,6 +23,7 @@ import type { Draft, ZoneDesign } from './workspace';
 import { ZonePanel } from './zone-panel';
 import { StudioIcon } from './studio-icon';
 import { summarizeTiles } from './tile-summary';
+import { MaterialEstimatePanel } from './material-estimate-panel';
 import './styles.css';
 
 type StudioMode = 'spatial' | 'tiling';
@@ -1233,21 +1234,22 @@ function Workbench() {
                   {!viewingCandidate && <p className="muted">按住画布中的砖面拖动，即可试铺。</p>}
                   {viewingCandidate && <button onClick={() => setPreviewResult(undefined)}>返回已应用方案</button>}
                   <p>铺贴面积 {areaFormatter.format(activeResult.areaMm2 / 1e6)} m²</p>
-                  {tileSummary && <div className="tile-overview">
+                  <MaterialEstimatePanel result={activeResult} />
+                  {tileSummary && <details className="tile-overview"><summary>铺贴形状与细窄切片</summary>
                     <dl>
                       <div><dt>整砖</dt><dd>{tileSummary.fullCount} 块</dd></div>
                       <div><dt>切砖</dt><dd>{tileSummary.cutCount} 个砖位</dd></div>
                       <div><dt>整砖面积</dt><dd>{areaFormatter.format(tileSummary.fullAreaMm2 / 1e6)} m²</dd></div>
                       <div><dt>切砖面积</dt><dd>{areaFormatter.format(tileSummary.cutAreaMm2 / 1e6)} m²</dd></div>
                     </dl>
-                    <p className="muted">切砖按原砖位计数，共 {tileSummary.pieceCount} 个安装片。未计余料复用及采购备料。</p>
+                    <p className="muted">以上为铺贴形状统计，共 {tileSummary.pieceCount} 个安装片；所需原砖与余料复用见材料核算预估。</p>
                     <label>细窄切片提醒：小于（毫米）
                       <input aria-label="细窄切片提醒阈值" type="number" min="1" step="1" value={narrowThreshold}
                         onChange={event => { const value = Number(event.target.value); if (Number.isFinite(value) && value > 0) setNarrowThreshold(value); }} />
                     </label>
                     <p className="narrow-legend"><span aria-hidden="true" />画布橙色标记 {tileSummary.narrow.length} 个细窄切片</p>
                     <p className="muted">提醒值可自行调整，作为图面检查参考。复杂切片按外轮廓最小包络宽度测量，局部凹口另需核查。</p>
-                  </div>}
+                  </details>}
                   <details><summary>查看设计评价</summary><MetricList evaluations={activeResult.evaluations.filter(metric => metric.value.state === 'measured')} /></details>
                   {candidates.length > 0 && (
                     <details>

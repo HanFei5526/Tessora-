@@ -9,6 +9,7 @@ import type {
 } from '@tessora/contracts';
 
 export interface StudioResult {
+  readonly tile: TileSpec;
   readonly id: string;
   readonly zoneId: string;
   readonly layout: LayoutParameters;
@@ -31,6 +32,7 @@ function present(
   id = result.id,
 ): StudioResult {
   return {
+    tile: result.input.tile,
     id,
     zoneId: result.input.domain.zoneId,
     layout: result.input.layout,

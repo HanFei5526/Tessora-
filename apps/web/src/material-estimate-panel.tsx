@@ -1,0 +1,85 @@
+import { useEffect, useMemo, useState } from 'react';
+import { materialInputKey } from '@tessora/geometry';
+import type { MaterialEstimate, MaterialInput } from '@tessora/geometry';
+import type { StudioResult } from './studio-engine';
+
+type Calculation = { key: string; state: 'running' } | { key: string; state: 'failed'; message: string }
+  | { key: string; state: 'ready'; result: MaterialEstimate };
+
+export function MaterialEstimatePanel({ result }: { result: StudioResult }) {
+  const [kerfMm, setKerfMm] = useState(0);
+  const [allowRotation, setAllowRotation] = useState(true);
+  const [retry, setRetry] = useState(0);
+  const [calculation, setCalculation] = useState<Calculation>();
+  const input: MaterialInput = useMemo(() => ({ tile: result.tile, tiles: result.tiles, kerfMm, allowRotation }),
+    [result.tile, result.tiles, kerfMm, allowRotation]);
+  const key = useMemo(() => materialInputKey(input), [input]);
+  useEffect(() => {
+    let worker: Worker | undefined;
+    let stopped = false;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    setCalculation({ key, state: 'running' });
+    const timer = setTimeout(() => {
+      try {
+        worker = new Worker(new URL('./material-worker.ts', import.meta.url), { type: 'module' });
+        timeout = setTimeout(() => {
+          worker?.terminate();
+          if (!stopped) setCalculation({ key, state: 'failed', message: '本次核算超时，请重试或缩小铺贴区域。' });
+        }, 20000);
+        worker.onmessage = (event: MessageEvent<{ ok: true; result: MaterialEstimate } | { ok: false; message: string }>) => {
+          clearTimeout(timeout); worker?.terminate();
+          if (stopped) return;
+          const response = event.data;
+          if (response.ok) {
+            if (response.result.inputKey !== key) {
+              setCalculation({ key, state: 'failed', message: '材料核算版本不一致，请重新核算。' });
+              return;
+            }
+            setCalculation({ key, state: 'ready', result: response.result });
+          } else setCalculation({ key, state: 'failed', message: response.message });
+        };
+        worker.onerror = () => {
+          clearTimeout(timeout); worker?.terminate();
+          if (!stopped) setCalculation({ key, state: 'failed', message: '材料计算线程异常，请重试。' });
+        };
+        worker.postMessage(JSON.parse(key) as MaterialInput);
+      } catch {
+        clearTimeout(timeout); worker?.terminate();
+        if (!stopped) setCalculation({ key, state: 'failed', message: '材料计算暂不可用，请重试。' });
+      }
+    }, 180);
+    return () => { stopped = true; clearTimeout(timer); clearTimeout(timeout); worker?.terminate(); };
+  }, [key, retry]);
+  const current = calculation?.key === key ? calculation : undefined;
+  const estimate = current?.state === 'ready' ? current.result : undefined;
+  const area = (value: number) => (value / 1e6).toLocaleString('zh-CN', { maximumFractionDigits: 4 });
+  return <section className="material-estimate" aria-labelledby="material-estimate-heading">
+    <h3 id="material-estimate-heading">材料核算预估</h3>
+    <p className="muted">当前铺贴区域 · 含区域内余料复用</p>
+    <div role="status" aria-live="polite">
+      {(!current || current.state === 'running') && <p>正在核算用砖量…</p>}
+      {current?.state === 'failed' && <p className="material-error">{current.message} <button onClick={() => setRetry(n => n+1)}>重新核算</button></p>}
+      {estimate && <span className="sr-only">核算完成：用砖 {estimate.stockCount} 块，整砖 {estimate.fullTileCount} 块，需切割原砖 {estimate.cutStockCount} 块。</span>}
+    </div>
+    <dl className="material-totals" aria-label="材料核算数量">
+      <div><dt>用砖量</dt><dd>{estimate ? estimate.stockCount : '—'} <small>块原砖</small></dd></div>
+      <div><dt>整砖量</dt><dd>{estimate ? estimate.fullTileCount : '—'} <small>块</small></dd></div>
+      <div><dt>切割量</dt><dd>{estimate ? estimate.cutStockCount : '—'} <small>块原砖</small></dd></div>
+    </dl>
+    {estimate && <>
+      <p className="muted">裁切后共 {estimate.cutPieceCount} 个安装片，其中余料满足 {estimate.reusedPieceCount} 个。</p>
+      <details><summary>统计口径与计算明细</summary>
+        <p>用砖量＝整砖直接铺贴＋需裁切原砖。切割量按需要裁切的原砖计，不是切割刀数；同一原砖可提供多个安装片。</p>
+        <p>最终余料 {area(estimate.remainingAreaMm2)} m² · 切缝损耗 {area(estimate.kerfAreaMm2)} m²</p>
+        <p>{estimate.optimalCountProved ? '当前几何方案已达到面积下界。' : '当前为已验证的可行预估，未证明最少用砖量。'}</p>
+        <p>仅统计当前方案，未含采购备料。余料以真实形状匹配；结果为理论几何利用，不代表施工工艺已确认。</p>
+      </details>
+    </>}
+    <details><summary>材料核算设置</summary><div className="fields">
+      <label>材料切缝（mm）<input aria-label="材料切缝" type="number" min="0" step="0.1" value={kerfMm}
+        onChange={event => { const value = Number(event.target.value); if (Number.isFinite(value) && value >= 0) setKerfMm(value); }} /></label>
+      <label className="material-rotation"><input type="checkbox" checked={allowRotation} onChange={event => setAllowRotation(event.target.checked)} />允许余料旋转（90°倍数）</label>
+      </div><p className="muted">材料切缝与铺贴砖缝分别计算；修改这里不会改变铺贴设计。</p>
+    </details>
+  </section>;
+}

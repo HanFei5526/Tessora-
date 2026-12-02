@@ -6,3 +6,5 @@ export interface TileGeometryEngine {
 
 export { createStraightCoverageEngine } from './coverage';
 export type { StraightCoverage, StraightCoverageEngine } from './coverage';
+export { createMaterialCalculator, materialInputKey, materialArea } from './materials';
+export type { MaterialInput, MaterialEstimate, MaterialAllocation, MaterialEntity } from './materials';

@@ -345,3 +345,16 @@ input[type="number"], .space-facts dd, .metrics dd, .tile-overview dd,
 .canvas-tools > button:not(.primary) { color: var(--text-primary); }
 .canvas-tools > button[aria-pressed="true"]:not(.primary) { color: var(--accent-ink); }
 .conflict-box { box-shadow: inset 0 0 0 1px var(--warning-border); }
+.material-estimate { border-top: 1px solid var(--border, #d5dce1); border-bottom: 1px solid var(--border, #d5dce1); padding: 14px 0; margin: 14px 0; }
+.material-estimate h3 { font-size: 16px; margin: 0 0 6px; }
+.material-totals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 12px 0; }
+.material-totals > div { min-width: 0; padding: 10px 6px; background: var(--surface-subtle, #f2f5f5); border-radius: 6px; }
+.material-totals dt { font-size: 12px; color: var(--text-muted, #52636b); }
+.material-totals dd { margin: 6px 0 0; font-size: 22px; font-weight: 650; overflow-wrap: anywhere; }
+.material-totals small { display: block; font-size: 12px; font-weight: 400; }
+.material-estimate details { margin-top: 10px; }
+.material-estimate summary { cursor: pointer; min-height: 44px; }
+.material-estimate button, .material-estimate .material-rotation { min-height: 44px; }
+.material-estimate .material-rotation { display: flex; align-items: center; gap: 8px; grid-column: 1 / -1; }
+.material-estimate .material-rotation input { width: 18px; min-height: 18px; }
+.material-error { color: #a33221; }

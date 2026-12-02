@@ -245,3 +245,12 @@ it('edits one wall thickness without changing other walls, axes, or doorway span
   expect(updateWallProperties(first, southId, {thickness: 0}, 'bad').ok).toBe(false);
   expect(first.walls.every(wall => wall.thickness === 200)).toBe(true);
 });
+
+it('recognizes a saved enclosure even when its room list is missing and doors remain present', async () => {
+  const { recognizeWallRooms } = await import('@tessora/spatial');
+  const plan = requireValue(updateRectangularRoom({...empty, walls: [], openings: [], connections: []}, input, 'r1'));
+  const restored = recognizeWallRooms({...plan, rooms: []}, 'r2', makeSeqId('restore'));
+  expect(restored.rooms).toHaveLength(1);
+  expect(restored.openings).toHaveLength(1);
+  expect(restored.connections).toHaveLength(1);
+});

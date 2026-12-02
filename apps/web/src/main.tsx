@@ -10,7 +10,7 @@ import { validateLayoutParameters, validatePolygon, validateTileSpec } from '@te
 import type { EvaluationResult, FloorPlan, Point, TileSpec, TilingZone } from '@tessora/contracts';
 import { fixtures } from '@tessora/fixtures';
 import {
-  removeWall, removeOpening, addWallSegment, updateRectangularRoom, detectPlanConflicts, placeOpening, rectangle,
+  recognizeWallRooms, removeWall, removeOpening, addWallSegment, updateRectangularRoom, detectPlanConflicts, placeOpening, rectangle,
 } from '@tessora/spatial';
 import { parseQuickDesign } from './quick-design';
 import { HybridRoomForm } from './hybrid-room-form';
@@ -241,7 +241,12 @@ function Workbench() {
     cancelPending();
     setMultiSelection([]);
     setZoneResults({});
-    dispatch({type: 'open-project', draft: value.draft});
+    const plan = recognizeWallRooms(value.draft.plan, newLocalId(), newLocalId);
+    const validRooms = new Set(plan.rooms.map(room => room.id));
+    const restoredZones = (value.draft.zones ?? []).map(zone => ({...zone, roomIds: zone.roomIds.filter(id => validRooms.has(id))})).filter(zone => zone.roomIds.length);
+    const restoredDesigns = Object.fromEntries(Object.entries(value.draft.zoneDesigns ?? {}).filter(([id]) => restoredZones.some(zone => zone.id === id)));
+    dispatch({type: 'open-project', draft: {...value.draft, plan, zones: restoredZones, zoneDesigns: restoredDesigns,
+      activeZoneId: restoredZones.some(zone => zone.id === value.draft.activeZoneId) ? value.draft.activeZoneId : restoredZones[0]?.id ?? ''}});
     setFixtureId(value.fixtureId);
     setUnderlay(value.underlay);
     setCalibrateDistanceMm(value.calibrateDistanceMm);

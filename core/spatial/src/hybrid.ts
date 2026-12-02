@@ -321,6 +321,12 @@ function rebuildWallRooms(
   return { ...nextPlan, connections: recomputeConnections(nextPlan) };
 }
 
+/** Rebuild closed rooms from wall axes; hosted openings do not break enclosure. */
+export function recognizeWallRooms(plan: FloorPlan, revision: string, makeId: () => string): FloorPlan {
+  const planar = planarizeWalls(plan.walls, plan.openings, makeId);
+  return rebuildWallRooms(plan, planar.walls, planar.openings, revision, makeId);
+}
+
 export function addWallSegment(
   plan: FloorPlan,
   segment: { readonly start: Point; readonly end: Point; readonly thickness: number },

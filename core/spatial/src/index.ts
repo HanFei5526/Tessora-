@@ -168,7 +168,7 @@ export function createSpatialEngine(adapter: GeometryAdapter): SpatialEngine {
 }
 
 export {
-  addWallSegment, convertRoomMode, createWallLoopRoom, deriveRoomBoundary, detectPlanConflicts,
+  recognizeWallRooms, addWallSegment, convertRoomMode, createWallLoopRoom, deriveRoomBoundary, detectPlanConflicts,
   openingFootprint, placeOpening, recomputeConnections, rectangle, removeOpening, removeWall, updateRectangularRoom, updateWallProperties,
 } from './hybrid';
 export type { PlanIssue, RectangularRoomInput } from './hybrid';

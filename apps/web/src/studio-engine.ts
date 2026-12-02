@@ -9,6 +9,7 @@ import type {
 } from '@tessora/contracts';
 
 export interface StudioResult {
+  readonly tile: TileSpec;
   readonly id: string;
   readonly zoneId: string;
   readonly layout: LayoutParameters;
@@ -31,6 +32,7 @@ function present(
   id = result.id,
 ): StudioResult {
   return {
+    tile: result.input.tile,
     id,
     zoneId: result.input.domain.zoneId,
     layout: result.input.layout,
@@ -67,7 +69,9 @@ export async function runZoneStudio(
   optimize: boolean,
   focus?: Polygon,
 ): Promise<{ current: StudioResult; candidates: readonly StudioResult[] }> {
-  if (layout.angleDegrees % 360 !== 0) throw new Error('当前真实裁切仅支持 0° 正铺。');
+  if (!Number.isFinite(layout.angleDegrees) || layout.angleDegrees % 90 !== 0)
+    throw new Error('当前支持 0°、90°、180°、270° 正铺，暂不支持任意角度或错缝。');
+  layout = { ...layout, angleDegrees: ((layout.angleDegrees % 360) + 360) % 360 };
   const adapter = await studioAdapter();
   const geometry = createStraightCoverageEngine(adapter, 4000);
   const snapshot: DesignSnapshot = {
@@ -87,30 +91,41 @@ export async function runZoneStudio(
   const evaluation: EvaluationContext = {
     scope: { kind: 'zone', id: zone.id },
     areaToleranceMm2: 0.1,
-    ...((focus || optimize) ? {
-      focus: {
-        surface: focus ? [focus] : domain.surface,
-        intersectionArea: (subject, clip) => surfaceArea(requireResult(adapter.boolean({
-          operation: 'intersection', policyId: studioPolicy, subject, clip,
-        }))),
-      },
-    } : {}),
+    edgeMode: 'envelope',
+    focus: {
+      surface: focus ? [focus] : domain.surface,
+      intersectionArea: (subject, clip) => surfaceArea(requireResult(adapter.boolean({
+        operation: 'intersection', policyId: studioPolicy, subject, clip,
+      }))),
+    },
   };
   if (!optimize) {
     const result = requireResult(await calculate(input));
     return { current: present(result, evaluateLayout(snapshot, result, evaluation)), candidates: [] };
   }
   const search = requireResult(await searchZone({
-    snapshot, geometry: input, evaluation, maxCandidates: 5,
-    objectives: [{ metricId: metricIds.focus, direction: 'max' }],
-    objectiveSetId: focus ? 'studio-focus-alpha' : 'studio-full-tile-alpha',
+    snapshot, geometry: input, evaluation, maxCandidates: 16, samplesPerAxis: 4,
+    objectives: [
+      { metricId: metricIds.focus, direction: 'max' },
+      { metricId: metricIds.envelope, direction: 'max' },
+    ],
+    objectiveSetId: focus ? 'studio-focus-edge-pareto-v1' : 'studio-integrity-edge-pareto-v1',
   }, calculate));
   const [initial] = search.evaluated;
   if (!initial) throw new Error('当前参数下没有可评估的布局。');
-  const recommended = search.frontier[0] ?? initial;
+  // A layout with no cutting has no cut-width metric. Preserve that state rather than
+  // inventing an infinite/zero width or discarding the fully intact layout.
+  const noCutCandidates = search.evaluated.filter(candidate => {
+    const integrity = candidate.evaluations.find(metric => metric.metricId === metricIds.focus)?.value;
+    const edge = candidate.evaluations.find(metric => metric.metricId === metricIds.envelope)?.value;
+    return integrity?.state === 'measured' && integrity.value === 1
+      && edge?.state === 'not-applicable' && edge.reason === 'No cut component to measure.';
+  });
+  const recommended = noCutCandidates[0] ?? search.frontier[0] ?? initial;
+  const visible = [...noCutCandidates, ...search.frontier];
   return {
     current: present(recommended.layouts[0], recommended.evaluations, recommended.id),
-    candidates: search.frontier.map(candidate => present(candidate.layouts[0], candidate.evaluations, candidate.id)),
+    candidates: visible.map(candidate => present(candidate.layouts[0], candidate.evaluations, candidate.id)),
   };
 }
 

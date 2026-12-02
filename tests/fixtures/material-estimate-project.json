@@ -1,0 +1,120 @@
+{
+  "version": 3,
+  "fixtureId": "F04-generated-material-check",
+  "calibrateDistanceMm": 4000,
+  "draft": {
+    "plan": {
+      "id": "F04-plan",
+      "revision": "fixture-1",
+      "frame": {
+        "unit": "mm",
+        "origin": [
+          0,
+          0
+        ],
+        "axes": "x-right-y-up",
+        "angle": "degrees-counterclockwise"
+      },
+      "walls": [],
+      "openings": [],
+      "elements": [
+        {
+          "id": "column",
+          "kind": "column",
+          "footprint": {
+            "outer": [
+              [
+                1700,
+                1200
+              ],
+              [
+                2300,
+                1200
+              ],
+              [
+                2300,
+                1800
+              ],
+              [
+                1700,
+                1800
+              ]
+            ],
+            "holes": []
+          },
+          "role": "confirmed-exclusion"
+        }
+      ],
+      "connections": [],
+      "rooms": [
+        {
+          "id": "west",
+          "boundary": {
+            "outer": [
+              [
+                0,
+                0
+              ],
+              [
+                4000,
+                0
+              ],
+              [
+                4000,
+                3000
+              ],
+              [
+                0,
+                3000
+              ]
+            ],
+            "holes": []
+          }
+        }
+      ]
+    },
+    "tile": {
+      "id": "material-tile",
+      "widthMm": 600,
+      "heightMm": 600
+    },
+    "layout": {
+      "pattern": "straight",
+      "angleDegrees": 0,
+      "offsetMm": [
+        0,
+        0
+      ],
+      "jointMm": 3
+    },
+    "zones": [
+      {
+        "id": "P04-column:zone-0",
+        "roomIds": [
+          "west"
+        ],
+        "tileId": "material-tile",
+        "mode": "independent"
+      }
+    ],
+    "activeZoneId": "P04-column:zone-0",
+    "zoneDesigns": {
+      "P04-column:zone-0": {
+        "tile": {
+          "id": "material-tile",
+          "widthMm": 600,
+          "heightMm": 600
+        },
+        "layout": {
+          "pattern": "straight",
+          "angleDegrees": 0,
+          "offsetMm": [
+            0,
+            0
+          ],
+          "jointMm": 3
+        }
+      }
+    }
+  }
+}

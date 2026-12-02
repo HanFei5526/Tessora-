@@ -1,0 +1,28 @@
+{
+  "url": "http://127.0.0.1:4173/",
+  "counts": [
+    34,
+    20,
+    14
+  ],
+  "pageErrors": [],
+  "fractionalLCounts": [
+    102,
+    68,
+    34
+  ],
+  "checks": [
+    "product import",
+    "real Worker calculation",
+    "blank canvas restores panel after close and tile click",
+    "existing direction selector and shape statistics retained",
+    "kerf recalculation",
+    "layout unchanged",
+    "latest input wins",
+    "worker failure hides obsolete count",
+    "retry",
+    "candidate preview and restore",
+    "mobile layout",
+    "fractional L-shaped material totals"
+  ]
+}

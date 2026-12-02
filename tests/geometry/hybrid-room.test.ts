@@ -266,3 +266,28 @@ it('splits a stepped enclosure into separate rooms using a diagonal partition', 
   expect(divided.rooms).toHaveLength(2);
   expect(divided.rooms.every(room => polygonArea(room.boundary) > 0)).toBe(true);
 });
+
+it('recognizes all five faces around diagonal walls and a stepped junction', async () => {
+  const { recognizeWallRooms } = await import('@tessora/spatial');
+  const segments = [
+    [[0,6000],[10000,6000]],[[10000,6000],[10000,3700]],[[10000,3700],[5700,3700]],
+    [[5700,3700],[5700,2500]],[[5700,2500],[11300,2500]],[[11300,2500],[11300,0]],
+    [[11300,0],[0,0]],[[0,0],[0,6000]],[[0,6000],[5700,3700]],
+    [[0,2900],[5700,2900]],[[0,0],[5700,2500]],[[5700,2500],[5700,0]],
+  ] as const;
+  const walls = segments.map((axis,index) => ({id:'wall-'+index,axis,thickness:120}));
+  const result = recognizeWallRooms({...empty,rooms:[],walls,openings:[],connections:[]},'split',makeSeqId('face'));
+  expect(result.rooms).toHaveLength(5);
+});
+
+it('keeps enclosed rooms across collinear walls with different thicknesses', async () => {
+  const { recognizeWallRooms } = await import('@tessora/spatial');
+  const walls = [
+    {id:'bottom-a',axis:[[0,0],[3000,0]] as const,thickness:120},
+    {id:'bottom-b',axis:[[3000,0],[6000,0]] as const,thickness:200},
+    {id:'right',axis:[[6000,0],[6000,4000]] as const,thickness:120},
+    {id:'top',axis:[[6000,4000],[0,4000]] as const,thickness:120},
+    {id:'left',axis:[[0,4000],[0,0]] as const,thickness:120},
+  ];
+  expect(recognizeWallRooms({...empty,rooms:[],walls,openings:[],connections:[]},'r',makeSeqId()).rooms).toHaveLength(1);
+});

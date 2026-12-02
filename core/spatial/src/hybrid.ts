@@ -54,6 +54,14 @@ function offsetAxisLoop(points: readonly Point[], offsets: readonly number[], si
   const result: Point[] = [];
   for (let i = 0; i < count; i++) {
     const prev = (i - 1 + count) % count;
+    const cross = dirs[prev][0] * dirs[i][1] - dirs[prev][1] * dirs[i][0];
+    const dot = dirs[prev][0] * dirs[i][0] + dirs[prev][1] * dirs[i][1];
+    if (Math.abs(cross) <= 1e-8 && dot > 0 && Math.abs(offsets[prev] - offsets[i]) > 1e-4) {
+      // A thickness transition along a straight wall has two face corners.
+      result.push(roundPoint([points[i][0] + normals[prev][0] * offsets[prev], points[i][1] + normals[prev][1] * offsets[prev]]));
+      result.push(roundPoint([points[i][0] + normals[i][0] * offsets[i], points[i][1] + normals[i][1] * offsets[i]]));
+      continue;
+    }
     const corner = intersectOffsetLines(
       points[prev], dirs[prev], normals[prev], offsets[prev],
       points[i], dirs[i], normals[i], offsets[i],

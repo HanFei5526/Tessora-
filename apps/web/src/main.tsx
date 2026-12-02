@@ -114,6 +114,7 @@ function Workbench() {
   const [hoverPoint, setHoverPoint] = useState<Point | undefined>(undefined);
   const [lengthInput, setLengthInput] = useState('');
   const [selection, setSelection] = useState<ShapeSelection | null>(null);
+  const [marqueeMode, setMarqueeMode] = useState(false);
   const shiftSelection = useRef(false);
   const [multiSelection, setMultiSelection] = useState<ShapeSelection[]>([]);
   const [vertex, setVertex] = useState(0);
@@ -231,7 +232,7 @@ function Workbench() {
     return () => { alive = false; };
   }, []);
   useEffect(() => {
-    if (!storageReady) return;
+    if (!storageReady || !activeProject.current) return;
     const value = projectFile();
     const content = JSON.stringify(value);
     if (content === savedContent.current || (workspace.revision === 0 && !underlay)) return;
@@ -388,6 +389,7 @@ function Workbench() {
   }
 
   function switchCanvasTool(mode: CanvasToolMode) {
+    setMarqueeMode(false);
     setToolMode(mode);
     setLengthInput('');
     if (mode === 'wall' || mode === 'net-rect' || mode === 'net-poly' || mode === 'exclusion' || mode === 'column' || mode === 'zone-rect' || mode === 'zone-poly' || mode === 'calibrate') {
@@ -638,6 +640,7 @@ function Workbench() {
         setLengthInput('');
         return;
       }
+      if (!activeProject.current) return;
       const target = event.target as HTMLElement | null;
       shiftSelection.current = event.shiftKey;
       if (target?.closest('input, textarea, select, [contenteditable], [role="dialog"]')) return;
@@ -1059,6 +1062,18 @@ function Workbench() {
       perimeter: total.perimeter + perimeter(room.boundary.outer) + room.boundary.holes.reduce((sum, hole) => sum + perimeter(hole), 0) };
   }, { area: 0, perimeter: 0 });
 
+  if (!activeProject.current) return (
+    <main className="floating-app">
+      <section className="section" style={{margin: '15vh auto', maxWidth: 460, padding: 32}}>
+        <h1>Tessora · 我的项目</h1>
+        <p>先创建并命名项目，再在项目内绘制户型和房间。</p>
+        <button disabled={!storageReady} onClick={() => void createProject()}>{storageReady ? '创建项目' : '正在读取本地项目…'}</button>
+        {projects.filter(project => !project.deletedAt).map(project =>
+          <button key={project.id} onClick={() => { activeProject.current = project; applyProject(project.file); savedContent.current = JSON.stringify(project.file); }}>{project.name}</button>)}
+        <p role="status">{status}</p>
+      </section>
+    </main>
+  );
   return (
     <div className={'floating-app ' + studioMode}>
       <header className="project-bar">
@@ -1150,6 +1165,8 @@ function Workbench() {
                 <button aria-pressed={toolMode === 'zone-poly'} onClick={() => { setRedrawZoneId(null); switchCanvasTool('zone-poly'); }} aria-label="画铺贴多边形" title="画铺贴多边形"><StudioIcon name="polygon" /></button>
               </>
             )}
+            <button aria-pressed={marqueeMode} onClick={() => { switchCanvasTool('select'); setMarqueeMode(true); }}>框选</button>
+            <button disabled={!selection && !multiSelection.length} onClick={deleteSelectedObjects}>删除所选</button>
             <button onClick={() => setFitTrigger(v => v + 1)} aria-label="适配视图" title="适配视图"><StudioIcon name="fit" /></button>
             {drawing && drawing.kind === 'wall' && drawing.points.length >= 2 && (
               <button className="primary" onClick={() => finishDrawing(drawing)}>结束当前墙链</button>
@@ -1200,6 +1217,7 @@ function Workbench() {
             name={fixtureName}
             selected={selection}
             selections={multiSelection}
+            marqueeMode={marqueeMode}
             onBoxSelect={(items, additive) => {
               const allowed = items.filter(item => studioMode === 'spatial' ? item.kind !== 'zone' : item.kind === 'zone');
               setMultiSelection(previous => additive ? [...previous, ...allowed.filter(item => !previous.some(existing => existing.kind === item.kind && existing.id === item.id))] : allowed);

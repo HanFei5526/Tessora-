@@ -107,6 +107,7 @@ interface PreviewProps {
   readonly plan: FloorPlan;
   readonly name: string;
   readonly selected: ShapeSelection | null;
+  readonly marqueeMode?: boolean;
   readonly selections?: readonly ShapeSelection[];
   readonly onBoxSelect?: (items: ShapeSelection[], additive: boolean) => void;
   readonly activeZoneId?: string;
@@ -129,7 +130,7 @@ interface PreviewProps {
 }
 
 export function PlanPreview({
-  plan, name, selected, selections = [], onBoxSelect, activeZoneId, zones = [], zoneTiles, toolMode, drawing,
+  plan, name, selected, marqueeMode = false, selections = [], onBoxSelect, activeZoneId, zones = [], zoneTiles, toolMode, drawing,
   snapOptions, underlay, fitTrigger = 0, narrowThresholdMm = 50,
   onHoverPoint, onAdd, onPlaceOpening, onOpeningDrag, onSelect, onVertex, onVertexDrag, onGridDrag,
 }: PreviewProps) {
@@ -227,7 +228,7 @@ export function PlanPreview({
   }
 
   function handlePointerDown(event: PointerEvent<SVGSVGElement>) {
-    if (toolMode === 'select' && event.button === 0 && event.target === event.currentTarget) {
+    if (toolMode === 'select' && event.button === 0 && (marqueeMode || event.target === event.currentTarget)) {
       boxGesture.current = {id: event.pointerId, x: event.clientX, y: event.clientY, additive: event.shiftKey};
       event.currentTarget.setPointerCapture(event.pointerId);
       return;
@@ -438,7 +439,14 @@ export function PlanPreview({
       aria-label={name + '二维画布'}
       viewBox={viewBox}
       onWheel={handleWheel}
+      onClickCapture={event => { if (marqueeMode) { event.stopPropagation(); if (!ignoreClick.current) onSelect(null); } }}
       onClick={handleClick}
+      onPointerDownCapture={event => {
+        if (marqueeMode && event.button === 0) {
+          event.stopPropagation();
+          handlePointerDown(event);
+        }
+      }}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={event => finishPointer(event, 'end')}

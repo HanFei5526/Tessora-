@@ -148,6 +148,16 @@ function Workbench() {
   const [projectName, setProjectName] = useState('');
   const [creatingProject, setCreatingProject] = useState(false);
   const [projectFormError, setProjectFormError] = useState('');
+  const [projectMenuOpen, setProjectMenuOpen] = useState(false);
+  const projectMenuRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!projectMenuOpen) return;
+    const dismiss = (event: globalThis.PointerEvent) => { if (!projectMenuRef.current?.contains(event.target as Node)) setProjectMenuOpen(false); };
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') setProjectMenuOpen(false); };
+    document.addEventListener('pointerdown', dismiss);
+    document.addEventListener('keydown', escape);
+    return () => { document.removeEventListener('pointerdown', dismiss); document.removeEventListener('keydown', escape); };
+  }, [projectMenuOpen]);
   const [projectManagerOpen, setProjectManagerOpen] = useState(false);
   async function persistProject(file: ProjectFile) {
     const now = new Date().toISOString();
@@ -1120,24 +1130,22 @@ function Workbench() {
                 : <>{(['open', 'rename', 'copy', 'delete'] as const).map((action, index) => <button key={action} onClick={() => void manageProject(action, project)}>{['打开', '重命名', '复制', '删除'][index]}</button>)}</>}
               </article>)}
             </section>}
-            <details className="project-menu project-overflow"><summary aria-label="项目操作" title="项目操作">···</summary>
-            <button onClick={() => { void projectRepository.list().then(setProjects); setProjectManagerOpen(true); }}>项目库</button>
-            <button onClick={() => { if (activeProject.current) void manageProject('delete', activeProject.current); }}>删除项目</button>
-            <button disabled={!multiSelection.some(item => item.kind === 'room')} onClick={() => void deleteSelectedObjects()}>删除所选房间</button>
-
-        <div className="project-actions">
-          <button onClick={showProjectForm}>新建</button>
-          <button title="撤销" disabled={!workspace.past.length} onClick={() => history('undo')}>撤销</button>
-          <button title="重做" disabled={!workspace.future.length} onClick={() => history('redo')}>重做</button>
-          <button onClick={() => projectAction('restore')}>恢复</button>
-          <button title="保存" className="save" onClick={() => projectAction('save')}>保存</button>
-          <button onClick={exportProjectJson}>导出</button>
-          <button onClick={() => importInputRef.current?.click()}>导入</button>
-          <input ref={importInputRef} type="file" accept=".json,.tessora.json" hidden onChange={importProjectJson} />
-        </div>
-
-            </details>
+            <input ref={importInputRef} type="file" accept=".json,.tessora.json" hidden onChange={importProjectJson} />
             {/失败|未保存/.test(saveNotice) && <p className="muted" role="status">{saveNotice}</p>}
+            <div className="project-tree-container">
+            <div className="project-row-menu" ref={projectMenuRef}>
+              <button className="project-menu-trigger" aria-label="项目操作" aria-expanded={projectMenuOpen} aria-haspopup="menu" onClick={() => setProjectMenuOpen(value => !value)}>···</button>
+              {projectMenuOpen && <div className="project-context-menu" role="menu" aria-label="当前项目操作"
+                onClick={event => { if ((event.target as HTMLElement).closest('button')) setProjectMenuOpen(false); }}>
+                <button role="menuitem" onClick={() => { void projectRepository.list().then(setProjects); setProjectManagerOpen(true); }}>项目库</button>
+                <button role="menuitem" onClick={() => { if (activeProject.current) void manageProject('rename', activeProject.current); }}>重命名</button>
+                <button role="menuitem" onClick={() => { if (activeProject.current) void manageProject('copy', activeProject.current); }}>复制</button>
+                <button role="menuitem" onClick={() => void projectAction('save')}>保存</button>
+                <button role="menuitem" onClick={exportProjectJson}>导出</button>
+                <button role="menuitem" onClick={() => importInputRef.current?.click()}>导入</button>
+                <button role="menuitem" className="project-delete-action" onClick={() => { if (activeProject.current) void manageProject('delete', activeProject.current); }}>删除项目</button>
+              </div>}
+            </div>
             <details className="project-tree" open>
               <summary>{activeProject.current?.name}</summary>
 
@@ -1158,6 +1166,7 @@ function Workbench() {
               </div>)}
             </nav>
             </details>
+            </div>
           </section>
           {studioMode === 'spatial' && draft.plan.rooms.length > 0 && <button
             className="start-tiling primary" disabled={busy} onClick={() => { switchStudioMode('tiling'); setPropertiesOpen(true); }}>

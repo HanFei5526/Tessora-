@@ -254,3 +254,15 @@ it('recognizes a saved enclosure even when its room list is missing and doors re
   expect(restored.openings).toHaveLength(1);
   expect(restored.connections).toHaveLength(1);
 });
+
+it('splits a stepped enclosure into separate rooms using a diagonal partition', async () => {
+  const { recognizeWallRooms } = await import('@tessora/spatial');
+  const points = [[0,6000],[12000,6000],[12000,0],[6000,0],[6000,2500],[2000,2500],[2000,4500],[0,4500]] as const;
+  const walls = points.map((point, index) => ({id:'edge-'+index, axis:[point,points[(index+1)%points.length]] as const, thickness:100}));
+  const base = {...empty, rooms:[], walls, openings:[], connections:[]};
+  const whole = recognizeWallRooms(base, 'r1', makeSeqId('before'));
+  expect(whole.rooms).toHaveLength(1);
+  const divided = requireValue(addWallSegment(whole, {start:[2000,2500],end:[12000,6000],thickness:100},'r2',makeSeqId('after')));
+  expect(divided.rooms).toHaveLength(2);
+  expect(divided.rooms.every(room => polygonArea(room.boundary) > 0)).toBe(true);
+});

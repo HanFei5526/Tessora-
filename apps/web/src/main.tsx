@@ -447,8 +447,18 @@ function Workbench() {
     setStudioMode(mode);
     if (mode === 'tiling') setPropertiesOpen(true);
     if (mode === 'tiling') {
-      switchCanvasTool(zones.length ? 'select' : 'zone-poly');
-      setStatus('先圈定或选择要铺贴的房间，再设置瓷砖并点击「开始铺设」。');
+      const plan = recognizeWallRooms(draft.plan, newLocalId(), newLocalId);
+      if (plan.rooms.length) {
+        const zone: TilingZone = {id: newLocalId(), name: '全部房间', roomIds: plan.rooms.map(room => room.id), tileId: activeDesign.tile.id, mode: 'independent'};
+        commitDraft({...draft, plan, zones: [...zones, zone], activeZoneId: zone.id, zoneDesigns: {...zoneDesigns, [zone.id]: activeDesign}});
+        setMultiSelection(plan.rooms.map(room => ({kind: 'room', id: room.id})));
+        setSelection(null);
+        switchCanvasTool('select');
+        setStatus('已识别并选中全部围合房间，可单选房间进行设计。');
+      } else {
+        switchCanvasTool('select');
+        setStatus('尚未识别到围合房间，请检查墙体连接。');
+      }
     } else {
       switchCanvasTool(draft.plan.rooms.length === 0 ? 'wall' : 'select');
     }

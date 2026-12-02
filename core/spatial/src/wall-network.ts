@@ -223,18 +223,21 @@ export function extractWallLoops(walls: readonly Wall[]): readonly ExtractedWall
     }
 
     if (!valid || current !== startId || cycle.length < 3) continue;
-    // Reject dangling spur traversals where the same wall is traversed in both directions.
-    const uniqueWalls = new Set(cycle.map(edge => edge.wallId));
-    if (uniqueWalls.size !== cycle.length) continue;
-
-    const axisPolygon = cycle.map(edge => edge.from);
+    // A bridge is visited in both directions within the same face. It does not
+    // bound that face, so retain the room cycle without its unfinished branches.
+    const traversals = new Map<Id, number>();
+    for (const edge of cycle) traversals.set(edge.wallId, (traversals.get(edge.wallId) ?? 0) + 1);
+    const boundary = cycle.filter(edge => traversals.get(edge.wallId) === 1);
+    if (boundary.length < 3) continue;
+    const uniqueWalls = new Set(boundary.map(edge => edge.wallId));
+    const axisPolygon = boundary.map(edge => edge.from);
     const area = ringSignedArea(axisPolygon);
     if (area <= 1) continue; // Filter outer unbounded face (area < 0) and degenerate faces.
 
     const canonical = [...uniqueWalls].sort().join('|');
     if (seenKeys.has(canonical)) continue;
     seenKeys.add(canonical);
-    loops.push({ wallIds: cycle.map(edge => edge.wallId), axisPolygon });
+    loops.push({ wallIds: boundary.map(edge => edge.wallId), axisPolygon });
   }
 
   return loops;

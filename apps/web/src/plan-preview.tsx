@@ -107,6 +107,8 @@ interface PreviewProps {
   readonly plan: FloorPlan;
   readonly name: string;
   readonly selected: ShapeSelection | null;
+  readonly selections?: readonly ShapeSelection[];
+  readonly onBoxSelect?: (items: ShapeSelection[], additive: boolean) => void;
   readonly activeZoneId?: string;
   readonly zones?: readonly TilingZone[];
   readonly zoneTiles: readonly ZoneTileLayer[];
@@ -127,10 +129,15 @@ interface PreviewProps {
 }
 
 export function PlanPreview({
-  plan, name, selected, activeZoneId, zones = [], zoneTiles, toolMode, drawing,
+  plan, name, selected, selections = [], onBoxSelect, activeZoneId, zones = [], zoneTiles, toolMode, drawing,
   snapOptions, underlay, fitTrigger = 0, narrowThresholdMm = 50,
   onHoverPoint, onAdd, onPlaceOpening, onOpeningDrag, onSelect, onVertex, onVertexDrag, onGridDrag,
 }: PreviewProps) {
+  const boxGesture = useRef<{id: number; x: number; y: number; additive: boolean} | undefined>(undefined);
+  const [selectionBox, setSelectionBox] = useState<{x: number; y: number; width: number; height: number} | undefined>();
+  const isSelected = (kind: ShapeSelection['kind'], id: string) => selections.length
+    ? selections.some(item => item.kind === kind && item.id === id)
+    : selected?.kind === kind && selected.id === id;
   const svgRef = useRef<SVGSVGElement>(null);
   const doorGesture = useRef<{
     id: number; openingId: string; wallId: string; origin: Point; width: number; grabMm: number; moved: boolean;
@@ -220,6 +227,11 @@ export function PlanPreview({
   }
 
   function handlePointerDown(event: PointerEvent<SVGSVGElement>) {
+    if (toolMode === 'select' && event.button === 0 && event.target === event.currentTarget) {
+      boxGesture.current = {id: event.pointerId, x: event.clientX, y: event.clientY, additive: event.shiftKey};
+      event.currentTarget.setPointerCapture(event.pointerId);
+      return;
+    }
     if (event.button === 1 || (toolMode === 'pan' && event.button === 0)) {
       const matrix = event.currentTarget.getScreenCTM();
       if (!matrix) return;
@@ -243,6 +255,14 @@ export function PlanPreview({
   }
 
   function handlePointerMove(event: PointerEvent<SVGSVGElement>) {
+    const box = boxGesture.current;
+    if (box && box.id === event.pointerId) {
+      const a = clientToWorld(box.x, box.y);
+      const b = clientToWorld(event.clientX, event.clientY);
+      if (a && b) setSelectionBox({x: Math.min(a[0], b[0]), y: -Math.max(a[1], b[1]),
+        width: Math.abs(a[0]-b[0]), height: Math.abs(a[1]-b[1])});
+      return;
+    }
     const door = doorGesture.current;
     if (door && door.id === event.pointerId) {
       if (!door.moved && Math.hypot(event.clientX - door.origin[0], event.clientY - door.origin[1]) < 3) return;
@@ -312,6 +332,27 @@ export function PlanPreview({
   }
 
   function finishPointer(event: PointerEvent<SVGSVGElement>, phase: 'end' | 'cancel') {
+    const box = boxGesture.current;
+    if (box && box.id === event.pointerId) {
+      boxGesture.current = undefined;
+      setSelectionBox(undefined);
+      if (phase === 'end' && Math.hypot(event.clientX-box.x, event.clientY-box.y) >= 3) {
+        const left = Math.min(box.x, event.clientX), right = Math.max(box.x, event.clientX);
+        const top = Math.min(box.y, event.clientY), bottom = Math.max(box.y, event.clientY);
+        const items: ShapeSelection[] = [];
+        event.currentTarget.querySelectorAll<SVGGraphicsElement>('[data-selection-kind]').forEach(node => {
+          const bounds = node.getBoundingClientRect();
+          const kind = node.dataset.selectionKind as ShapeSelection['kind'];
+          const id = node.dataset.selectionId!;
+          if (bounds.left >= left && bounds.right <= right && bounds.top >= top && bounds.bottom <= bottom
+            && !items.some(item => item.kind === kind && item.id === id)) items.push({kind, id});
+        });
+        onBoxSelect?.(items, box.additive);
+        ignoreClick.current = true;
+        setTimeout(() => { ignoreClick.current = false; }, 0);
+      }
+      return;
+    }
     const door = doorGesture.current;
     if (door && door.id === event.pointerId) {
       doorGesture.current = undefined;
@@ -420,11 +461,12 @@ export function PlanPreview({
       {shapes.map(({ id, shape, kind, isWall, isColumn }) => (
         <path
           key={kind + ':' + id}
+          data-selection-kind={kind} data-selection-id={id}
           className={[
             kind,
             isWall ? 'wall-derived' : 'net-source',
             isColumn ? 'column' : '',
-            id === selected?.id && kind === selected.kind ? 'selected' : '',
+            isSelected(kind, id) ? 'selected' : '',
           ].join(' ')}
           d={polygonPath(shape)}
           fillRule="evenodd"
@@ -448,10 +490,10 @@ export function PlanPreview({
 
       {wallShapes.map(wall => (
         <path
-          key={wall.key}
+          key={wall.key} data-selection-kind="wall" data-selection-id={wall.wallId}
           className={[
             'wall',
-            selected?.kind === 'wall' && selected.id === wall.wallId ? 'selected' : '',
+            isSelected('wall', wall.wallId) ? 'selected' : '',
             wallHoverId === wall.wallId ? 'hovered' : '',
           ].filter(Boolean).join(' ')}
           d={polygonPath(wall.shape)}
@@ -480,8 +522,8 @@ export function PlanPreview({
         const select = () => onSelect({ kind: 'opening', id });
         const label = `门洞 ${index + 1} · ${Number(width.toFixed(2))} mm`;
         return <path
-          key={id}
-          className={'threshold' + (editable ? ' editable' : '') + (selected?.kind === 'opening' && selected.id === id ? ' selected' : '')}
+          key={id} data-selection-kind="opening" data-selection-id={id}
+          className={'threshold' + (editable ? ' editable' : '') + (isSelected('opening', id) ? ' selected' : '')}
           d={polygonPath(footprint)}
           fillRule="evenodd"
           vectorEffect="non-scaling-stroke"
@@ -560,7 +602,7 @@ export function PlanPreview({
 
       {zones.map((zone, index) => zone.boundary && (
         <path
-          key={'zone-boundary:' + zone.id}
+          key={'zone-boundary:' + zone.id} data-selection-kind="zone" data-selection-id={zone.id}
           className={'zone-boundary' + (zone.id === activeZoneId ? ' active' : '')}
           style={{ stroke: zoneColors[index % zoneColors.length] }}
           d={polygonPath(zone.boundary)}
@@ -672,6 +714,7 @@ export function PlanPreview({
           )}
         </g>
       )}
+      {selectionBox && <rect {...selectionBox} fill="rgba(70,110,240,.12)" stroke="#466ef0" strokeWidth={1} vectorEffect="non-scaling-stroke" pointerEvents="none" />}
     </svg>
   );
 }

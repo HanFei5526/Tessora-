@@ -1199,6 +1199,12 @@ function Workbench() {
             plan={displayDraft.plan}
             name={fixtureName}
             selected={selection}
+            selections={multiSelection}
+            onBoxSelect={(items, additive) => {
+              const allowed = items.filter(item => studioMode === 'spatial' ? item.kind !== 'zone' : item.kind === 'zone');
+              setMultiSelection(previous => additive ? [...previous, ...allowed.filter(item => !previous.some(existing => existing.kind === item.kind && existing.id === item.id))] : allowed);
+              setSelection(allowed[0] ?? null);
+            }}
             activeZoneId={activeZoneId}
             zones={zones}
             zoneTiles={zoneTiles}

@@ -8,7 +8,7 @@ export interface MaterialInput {
   readonly kerfMm: number;
   readonly allowRotation: boolean;
 }
-interface Demand { id: string; shape: Polygon; area: number; full: boolean }
+interface Demand { id: string; shape: Polygon; area: number; full: boolean; roundingBound: number }
 export interface MaterialEntity { id: string; rootId: string; shape: Polygon }
 export interface MaterialAllocation {
   demandId: string; sourceId: string; rootId: string; source: Polygon; piece: Polygon;
@@ -18,11 +18,13 @@ export interface MaterialEstimate {
   inputKey: string; status: 'geometric-feasible'; stockCount: number; fullTileCount: number;
   cutPieceCount: number; cutStockCount: number; reusedPieceCount: number; areaLowerBound: number;
   installedAreaMm2: number; remainingAreaMm2: number; kerfAreaMm2: number;
+  numericalAreaErrorMm2: number; numericalAreaToleranceMm2: number;
   allocations: readonly MaterialAllocation[]; remaining: readonly MaterialEntity[];
   elapsedMs: number; optimalCountProved: boolean; searchLimited: boolean;
 }
 interface State { available: MaterialEntity[]; allocations: MaterialAllocation[]; count: number }
 const areaTolerance = 0.1; // Same mm² precision policy as the installed-geometry studio.
+const coordinateQuantumMm = 1e-4;
 const round = (value: number) => Math.round(value * 1e4) / 1e4;
 function ringArea(ring: readonly Point[]) {
   const [ox, oy] = ring[0];
@@ -33,6 +35,17 @@ function ringArea(ring: readonly Point[]) {
 }
 export function materialArea(p: Polygon) { return ringArea(p.outer) - p.holes.reduce((sum, h) => sum + ringArea(h), 0); }
 const totalArea = (polygons: MultiPolygon) => polygons.reduce((sum, p) => sum + materialArea(p), 0);
+/** Shoelace perturbation bound for rounding each coordinate by at most half a grid unit.
+ * |area error| <= e * Manhattan perimeter + vertexCount * e², with e = grid / 2.
+ * Translation independent; a per-polygon bound, never a percentage of purchased stock.
+ */
+function roundingAreaBound(p: Polygon) {
+  const e = coordinateQuantumMm / 2;
+  return [p.outer,...p.holes].reduce((sum,ring) => sum + ring.reduce((bound,[x,y],i) => {
+    const [a,b] = ring[(i+1)%ring.length];
+    return bound + e*(Math.abs(a-x)+Math.abs(b-y)) + e*e;
+  },0),0);
+}
 function bounds(p: Polygon) {
   return [Math.min(...p.outer.map(p => p[0])), Math.min(...p.outer.map(p => p[1])),
     Math.max(...p.outer.map(p => p[0])), Math.max(...p.outer.map(p => p[1]))] as const;
@@ -49,7 +62,8 @@ function demandsFor(input: MaterialInput): Demand[] {
     const [x, y] = bounds(component.shape);
     return { id: JSON.stringify([tile.id, component.id]), shape: transform(component.shape, 0, -x, -y),
       area: materialArea(component.shape), full: tile.components.length === 1 &&
-        Math.abs(materialArea(component.shape) - input.tile.widthMm * input.tile.heightMm) <= areaTolerance };
+        Math.abs(materialArea(component.shape) - input.tile.widthMm * input.tile.heightMm) <= areaTolerance,
+      roundingBound: roundingAreaBound(component.shape) };
   }));
 }
 export function materialInputKey(input: MaterialInput) { return JSON.stringify(input); }
@@ -117,6 +131,9 @@ export function createMaterialCalculator(adapter: GeometryAdapter, policyId: str
     const seen = new Set<string>();
     const used = new Set<string>();
     const identities = new Set<string>();
+    let representedInstalled = 0;
+    let normalizationBound = 0;
+    let partitionBound = 0;
     for (const allocation of allocations) {
       const demand = demands.get(allocation.demandId);
       if (!demand || seen.has(demand.id)) throw Error('构件遗漏或重复分配。');
@@ -133,6 +150,12 @@ export function createMaterialCalculator(adapter: GeometryAdapter, policyId: str
       if (totalArea(boolean('difference', [source.shape], [allocation.source])) +
           totalArea(boolean('difference', [allocation.source], [source.shape])) > areaTolerance) throw Error('来源几何追溯不一致。');
       const piece = transform(demand.shape, allocation.rotation, ...allocation.translation);
+      const normalization = Math.abs(demand.area-materialArea(piece));
+      // Local translation and quarter-turns preserve exact area. Only grid rounding may differ.
+      const demandPrecisionBound = demand.roundingBound + 1e-6;
+      if (normalization > demandPrecisionBound) throw Error('材料构件与原铺贴几何不一致，请重新计算。');
+      representedInstalled += materialArea(piece);
+      normalizationBound += demandPrecisionBound;
       const outside = boolean('difference', [piece], [source.shape]);
       const discrepancy = totalArea(boolean('difference', [piece], [allocation.piece])) +
         totalArea(boolean('difference', [allocation.piece], [piece]));
@@ -140,7 +163,10 @@ export function createMaterialCalculator(adapter: GeometryAdapter, policyId: str
       const loss = input.kerfMm ? boolean('difference',
         boolean('intersection', [source.shape], offset(piece, input.kerfMm)), [piece]) : [];
       const remainder = boolean('difference', boolean('difference', [source.shape], [piece]), loss);
-      if (Math.abs(materialArea(source.shape) - materialArea(piece) - totalArea(loss) - totalArea(remainder)) > areaTolerance) throw Error('材料面积不守恒。');
+      const localPrecisionBound = Math.max(areaTolerance,
+        [source.shape,piece,...loss,...remainder].reduce((sum,p)=>sum+roundingAreaBound(p),0));
+      partitionBound += localPrecisionBound;
+      if (Math.abs(materialArea(source.shape) - materialArea(piece) - totalArea(loss) - totalArea(remainder)) > localPrecisionBound) throw Error('材料分配校验未通过，请重新计算。');
       if (Math.abs(totalArea(loss) - totalArea(allocation.loss)) > areaTolerance ||
           totalArea(boolean('difference', loss, allocation.loss)) > areaTolerance ||
           totalArea(boolean('difference', allocation.loss, loss)) > areaTolerance) throw Error('切缝记录不一致。');
@@ -163,9 +189,13 @@ export function createMaterialCalculator(adapter: GeometryAdapter, policyId: str
     const installed = [...demands.values()].reduce((sum, d) => sum + d.area, 0);
     const remaining = [...live.values()];
     const lossArea = allocations.reduce((sum, a) => sum + totalArea(a.loss), 0);
-    if (Math.abs(used.size * input.tile.widthMm * input.tile.heightMm - installed -
-        remaining.reduce((sum, n) => sum + materialArea(n.shape), 0) - lossArea) > areaTolerance) throw Error('全局材料面积不守恒。');
-    return { used, remaining, installed, lossArea };
+    const remainingArea = remaining.reduce((sum,n)=>sum+materialArea(n.shape),0);
+    const sourceArea = used.size * input.tile.widthMm * input.tile.heightMm;
+    const precisionBound = Math.max(areaTolerance,normalizationBound+partitionBound);
+    const areaError = sourceArea-installed-remainingArea-lossArea;
+    if (Math.abs(sourceArea-representedInstalled-remainingArea-lossArea) > Math.max(areaTolerance,partitionBound) ||
+        Math.abs(areaError) > precisionBound) throw Error('材料核算校验未通过，请重新计算。');
+    return { used, remaining, installed, lossArea, areaError, precisionBound };
   }
 
   function calculate(input: MaterialInput, budgetMs = 1200): MaterialEstimate {
@@ -195,7 +225,8 @@ export function createMaterialCalculator(adapter: GeometryAdapter, policyId: str
       return state;
     };
     // Complete baseline first; never return a half-assigned count when optional search expires.
-    let best = strategy(cut, false, Infinity)!;
+    const baseline = strategy(cut, false, Infinity)!;
+    let best = baseline;
     const deadline = started + Math.max(0, budgetMs);
     const orders = [[...cut].sort((a,b) => b.area-a.area || a.id.localeCompare(b.id)), [...cut], [...cut].sort((a,b) => a.area-b.area || a.id.localeCompare(b.id))];
     for (const order of orders) {
@@ -226,14 +257,22 @@ export function createMaterialCalculator(adapter: GeometryAdapter, policyId: str
       }
       for (const trial of beam) if (trial.allocations.length === demands.length && trial.count < best.count) best = trial;
     }
-    const receipt = verify(input, best.allocations);
+    let receipt: ReturnType<typeof verify>;
+    try { receipt = verify(input,best.allocations); }
+    catch (error) {
+      if (best === baseline) throw error;
+      // A failed optional optimization cannot suppress a complete verified baseline.
+      best = baseline;
+      receipt = verify(input,baseline.allocations);
+    }
     const fullTileCount = full.length;
-    const lower = Math.ceil(Math.max(0, receipt.installed-areaTolerance) / (input.tile.widthMm * input.tile.heightMm));
+    const lower = Math.ceil(Math.max(0, receipt.installed-receipt.precisionBound) / (input.tile.widthMm * input.tile.heightMm));
     return { inputKey: materialInputKey(input), status: 'geometric-feasible', stockCount: receipt.used.size,
       fullTileCount, cutPieceCount: cut.length, cutStockCount: receipt.used.size-fullTileCount,
       reusedPieceCount: best.allocations.filter(a => a.sourceId !== a.rootId).length,
       areaLowerBound: lower, installedAreaMm2: receipt.installed,
       remainingAreaMm2: receipt.remaining.reduce((sum,n) => sum+materialArea(n.shape),0), kerfAreaMm2: receipt.lossArea,
+      numericalAreaErrorMm2: receipt.areaError, numericalAreaToleranceMm2: receipt.precisionBound,
       allocations: best.allocations, remaining: receipt.remaining,
       elapsedMs: Date.now()-started, optimalCountProved: lower === receipt.used.size,
       searchLimited: Date.now() > deadline };

@@ -88,7 +88,7 @@ export function ZonePanel({
 
           <fieldset className="room-checklist">
             <legend>要铺贴哪些房间？</legend>
-            {plan.rooms.length > 1 && <button type="button" onClick={() => onUpdateZone({ ...activeZone, roomIds: plan.rooms.map(room => room.id) })}>选择全部房间</button>}
+            {plan.rooms.length > 1 && <button type="button" onClick={() => onUpdateZone({ ...activeZone, roomIds: plan.rooms.map(room => room.id), boundary: undefined, connectionIds: undefined, mode: activeZone.mode === 'continuous' ? 'continuous' : 'coordinated' })}>选择全部房间</button>}
             {plan.rooms.length === 0 && <p className="muted">请先在户型建模中绘制房间。</p>}
             {plan.rooms.map((room, index) => {
               const checked = activeZone.roomIds.includes(room.id);

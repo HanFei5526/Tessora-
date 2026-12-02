@@ -1,3 +1,4 @@
+import { MaterialPanel } from './material-panel';
 import { loadProject, saveProject, parseProjectFile } from './project-file';
 import type { ProjectFile } from './project-file';
 import { gridWallAlignment } from './grid-alignment';
@@ -69,8 +70,9 @@ function ensureZonesForPlan(
 function MetricList({ evaluations }: { evaluations: readonly EvaluationResult[] }) {
   if (!evaluations.length) return <p className="muted">当前计算未返回可展示的指标。</p>;
   const names: Readonly<Record<string, string>> = {
-    'joint-mirror-deviation': '砖缝镜像', 'focus-full-tile-coverage': '重点区整砖覆盖',
-    'reference-joint-distance': '砖缝对齐', 'min-rectangular-cut-width': '最小边砖宽',
+    'joint-mirror-deviation': '对称偏差', 'focus-full-tile-coverage': '重点范围整砖完整率',
+    'reference-joint-distance': '参考对齐偏差', 'min-rectangular-cut-width': '最小边砖宽',
+    'min-cut-envelope-width': '切片包络最小宽度',
   };
   return <dl className="metrics">{evaluations.map((item, index) => <div key={item.metricId + index}>
     <dt>{names[item.metricId] ?? item.metricId}</dt>
@@ -597,8 +599,7 @@ function Workbench() {
     applyPlanChange(res.value);
     setSelection({ kind: 'opening', id: openingId });
     setPropertiesOpen(true);
-    switchCanvasTool('select');
-    setStatus('已放置门洞。可拖动位置，或在属性中修改宽度。');
+    setStatus('已放置门洞。继续点击墙体可添加下一个；切换选取工具可移动门洞。');
   }
 
   function applyShapeVertex(baseDraft: Draft, index: number, point: Point, revision: string): Draft | null {
@@ -695,7 +696,7 @@ function Workbench() {
     const read = (key: string) => Number(data.get(key));
     const tile = validateTileSpec({ ...activeDesign.tile, widthMm: read('width'), heightMm: read('height') });
     const layout = validateLayoutParameters({
-      ...activeDesign.layout, jointMm: read('joint'), angleDegrees: 0,
+      ...activeDesign.layout, jointMm: read('joint'), angleDegrees: read('direction'),
     });
     if (!tile.ok || !layout.ok) { setStatus('请检查瓷砖长宽和砖缝。'); return; }
 
@@ -1075,7 +1076,7 @@ function Workbench() {
             onOpeningDrag={studioMode === 'spatial' ? moveOpening : undefined}
             onSelect={next => {
               setSelection(next);
-              setPropertiesOpen(Boolean(next));
+              setPropertiesOpen(studioMode === 'tiling' || Boolean(next));
               setVertex(0);
               if (next?.kind === 'zone') selectZone(next.id);
               else if (next?.kind === 'room' && studioMode === 'tiling') {
@@ -1218,11 +1219,14 @@ function Workbench() {
               </section>
               <form id="tiling-settings" onSubmit={calculateForm} className="section settings-card" key={activeZoneId + ':' + JSON.stringify([activeDesign.tile, activeDesign.layout, focus])}>
                 <h2>设置瓷砖</h2>
-                <p className="muted">可设置砖宽、砖长、砖缝。当前为正铺，起铺位置自动计算，也可拖动砖面试铺。</p>
+                <p className="muted">可设置砖宽、砖长、砖缝。支持正铺及直角转向，起铺位置自动计算，也可拖动砖面试铺。</p>
                 <div className="fields">
                   <label>砖宽（mm）<input name="width" type="number" min="0.01" step="any" required defaultValue={activeDesign.tile.widthMm} /></label>
                   <label>砖长（mm）<input name="height" type="number" min="0.01" step="any" required defaultValue={activeDesign.tile.heightMm} /></label>
                   <label>砖缝（mm）<input name="joint" type="number" min="0" step="any" required defaultValue={activeDesign.layout.jointMm} /></label>
+                  <label>铺贴方向<select name="direction" defaultValue={((activeDesign.layout.angleDegrees % 360) + 360) % 360}>
+                    <option value="0">0°</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option>
+                  </select></label>
 
                 </div>
 
@@ -1235,7 +1239,7 @@ function Workbench() {
                   {viewingCandidate && <button onClick={() => setPreviewResult(undefined)}>返回已应用方案</button>}
                   <p>铺贴面积 {areaFormatter.format(activeResult.areaMm2 / 1e6)} m²</p>
                   <MaterialEstimatePanel result={activeResult} />
-                  {tileSummary && <details className="tile-overview"><summary>铺贴形状与细窄切片</summary>
+                  {tileSummary && <div className="tile-overview">
                     <dl>
                       <div><dt>整砖</dt><dd>{tileSummary.fullCount} 块</dd></div>
                       <div><dt>切砖</dt><dd>{tileSummary.cutCount} 个砖位</dd></div>
@@ -1249,8 +1253,11 @@ function Workbench() {
                     </label>
                     <p className="narrow-legend"><span aria-hidden="true" />画布橙色标记 {tileSummary.narrow.length} 个细窄切片</p>
                     <p className="muted">提醒值可自行调整，作为图面检查参考。复杂切片按外轮廓最小包络宽度测量，局部凹口另需核查。</p>
-                  </details>}
-                  <details><summary>查看设计评价</summary><MetricList evaluations={activeResult.evaluations.filter(metric => metric.value.state === 'measured')} /></details>
+                  </div>}
+                  <MaterialPanel key={JSON.stringify([activeResult.id, activeResult.domain, activeDesign.tile])} result={activeResult} tile={activeDesign.tile} busy={busy} />
+                  <details><summary>查看设计评价</summary><MetricList evaluations={activeResult.evaluations} />
+                    <p className="muted">未指定重点范围时，完整率按整个铺贴范围计算。缺少参考或真实砖缝的指标显示待设参考或不适用。包络宽度不代表局部凹口宽度或施工标准。</p>
+                  </details>
                   {candidates.length > 0 && (
                     <details>
                       <summary>比较其他方案（{candidates.length}）</summary>
@@ -1258,7 +1265,7 @@ function Workbench() {
                         <div className="candidate" key={candidate.id}>
                           <strong>方案 {i + 1}</strong>
 
-                          <MetricList evaluations={candidate.evaluations.filter(metric => metric.value.state === 'measured')} />
+                          <MetricList evaluations={candidate.evaluations} />
                           <div className="candidate-actions">
                             <button aria-pressed={activeResult.id === candidate.id} onClick={() => setPreviewResult(candidate)}>预览</button>
                             <button onClick={() => applyCandidate(candidate)}>应用</button>

@@ -70,7 +70,9 @@ export function MaterialEstimatePanel({ result }: { result: StudioResult }) {
       <p className="muted">裁切后共 {estimate.cutPieceCount} 个安装片，其中余料满足 {estimate.reusedPieceCount} 个。</p>
       <details><summary>统计口径与计算明细</summary>
         <p>用砖量＝整砖直接铺贴＋需裁切原砖。切割量按需要裁切的原砖计，不是切割刀数；同一原砖可提供多个安装片。</p>
+        <p>原砖投入 {area(estimate.stockCount * result.tile.widthMm * result.tile.heightMm)} m² · 实际铺贴 {area(estimate.installedAreaMm2)} m²</p>
         <p>最终余料 {area(estimate.remainingAreaMm2)} m² · 切缝损耗 {area(estimate.kerfAreaMm2)} m²</p>
+        <p>总用料包含实际铺贴、余料和切缝损耗，不要求等于铺贴净面积；不同铺法可能需要更多原砖。</p>
         <p>{estimate.optimalCountProved ? '当前几何方案已达到面积下界。' : '当前为已验证的可行预估，未证明最少用砖量。'}</p>
         <p>仅统计当前方案，未含采购备料。余料以真实形状匹配；结果为理论几何利用，不代表施工工艺已确认。</p>
       </details>

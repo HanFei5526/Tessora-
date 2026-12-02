@@ -130,6 +130,10 @@ function Workbench() {
 
   const activeProject = useRef<ProjectRecord | undefined>(undefined);
   const [projects, setProjects] = useState<ProjectRecord[]>([]);
+  const [projectFormOpen, setProjectFormOpen] = useState(false);
+  const [projectName, setProjectName] = useState('');
+  const [creatingProject, setCreatingProject] = useState(false);
+  const [projectFormError, setProjectFormError] = useState('');
   const [projectManagerOpen, setProjectManagerOpen] = useState(false);
   async function persistProject(file: ProjectFile) {
     const now = new Date().toISOString();
@@ -139,9 +143,16 @@ function Workbench() {
     activeProject.current = saved;
     setProjects(await projectRepository.list());
   }
+  function showProjectForm() {
+    setProjectName('');
+    setProjectFormError('');
+    setProjectFormOpen(true);
+  }
   async function createProject() {
-    const name = prompt('新建项目名称', '我的住宅')?.trim();
-    if (!name) return;
+    const name = projectName.trim();
+    if (!name) { setProjectFormError('请输入项目名称'); return; }
+    if (creatingProject) return;
+    setCreatingProject(true);
     try {
       await storageQueue.current;
       if (activeProject.current || workspace.revision > 0 || underlay) await persistProject(projectFile());
@@ -164,9 +175,11 @@ function Workbench() {
       setProjects(await projectRepository.list());
       setStudioMode('spatial');
       switchCanvasTool('wall');
+      setProjectFormOpen(false);
       setSaveNotice('已保存');
       setStatus('项目已创建，请在此项目内绘制户型和房间。');
-    } catch { setStatus('新建项目失败，请检查本地存储并导出当前项目备份。'); }
+    } catch { setProjectFormError('创建失败，请检查本地存储后重试。'); }
+    finally { setCreatingProject(false); }
   }
   async function manageProject(action: 'open' | 'rename' | 'copy' | 'delete' | 'restore' | 'purge', record: ProjectRecord) {
     try {
@@ -305,6 +318,7 @@ function Workbench() {
   }
 
   function commitDraft(next: Draft, recomputeZoneId?: string) {
+    if (!activeProject.current) return;
     cancelPending();
     setZoneResults({});
     dispatch({ type: 'edit', draft: next });
@@ -1062,18 +1076,6 @@ function Workbench() {
       perimeter: total.perimeter + perimeter(room.boundary.outer) + room.boundary.holes.reduce((sum, hole) => sum + perimeter(hole), 0) };
   }, { area: 0, perimeter: 0 });
 
-  if (!activeProject.current) return (
-    <main className="floating-app">
-      <section className="section" style={{margin: '15vh auto', maxWidth: 460, padding: 32}}>
-        <h1>Tessora · 我的项目</h1>
-        <p>先创建并命名项目，再在项目内绘制户型和房间。</p>
-        <button disabled={!storageReady} onClick={() => void createProject()}>{storageReady ? '创建项目' : '正在读取本地项目…'}</button>
-        {projects.filter(project => !project.deletedAt).map(project =>
-          <button key={project.id} onClick={() => { activeProject.current = project; applyProject(project.file); savedContent.current = JSON.stringify(project.file); }}>{project.name}</button>)}
-        <p role="status">{status}</p>
-      </section>
-    </main>
-  );
   return (
     <div className={'floating-app ' + studioMode}>
       <header className="project-bar">
@@ -1093,7 +1095,14 @@ function Workbench() {
       <main className="studio">
         <div className="left-stack">
           <section className="floating-project">
-            <div className="panel-head"><h2>{activeProject.current?.name ?? '我的项目'}</h2><button title="新建项目" aria-label="新建项目" onClick={() => void createProject()}><StudioIcon name="plus" /></button></div>
+            <div className="panel-head"><h2>{activeProject.current?.name ?? '我的项目'}</h2><button title="新建项目" aria-label="新建项目" onClick={showProjectForm}><StudioIcon name="plus" /></button></div>
+            {(projectFormOpen || !activeProject.current) && <form className="section" onSubmit={event => { event.preventDefault(); void createProject(); }}>
+              <label>项目名称<input autoFocus value={projectName} maxLength={120} placeholder="例如：我的住宅" onChange={event => setProjectName(event.target.value)} disabled={creatingProject} /></label>
+              <p className="muted">创建项目后，在此工作台中绘制户型和房间。</p>
+              <button type="submit" disabled={!storageReady || creatingProject}>{creatingProject ? '正在创建…' : '创建项目'}</button>
+              {activeProject.current && <button type="button" disabled={creatingProject} onClick={() => setProjectFormOpen(false)}>取消</button>}
+              {projectFormError && <p role="alert">{projectFormError}</p>}
+            </form>}
             <button onClick={() => { void projectRepository.list().then(setProjects); setProjectManagerOpen(true); }}>项目库</button>
             {projectManagerOpen && <section className="section" role="dialog" aria-label="项目库">
               <button onClick={() => setProjectManagerOpen(false)}>关闭项目库</button>
@@ -1110,7 +1119,7 @@ function Workbench() {
           {fixtures.map(item => <option key={item.id} value={item.id}>{item.id} · {item.name}</option>)}
         </select></label>
         <div className="project-actions">
-          <button onClick={() => void createProject()}>新建</button>
+          <button onClick={showProjectForm}>新建</button>
           <button title="撤销" disabled={!workspace.past.length} onClick={() => history('undo')}>撤销</button>
           <button title="重做" disabled={!workspace.future.length} onClick={() => history('redo')}>重做</button>
           <button onClick={() => projectAction('restore')}>恢复</button>
@@ -1146,7 +1155,10 @@ function Workbench() {
             <button className="text-action" onClick={() => setPropertiesOpen(value => !value)}>{propertiesOpen ? '收起属性' : studioMode === 'spatial' ? '输入尺寸 / 校准' : '瓷砖与方案'}</button>
           </section>
         </div>
-        <section className="canvas-area" aria-label="空间画布">
+        <section className="canvas-area" aria-label="空间画布"
+          onPointerDownCapture={event => { if (!activeProject.current) { event.preventDefault(); event.stopPropagation(); } }}
+          onClickCapture={event => { if (!activeProject.current) { event.preventDefault(); event.stopPropagation(); } }}>
+          {!activeProject.current && <div className="project-required-hint" role="status">请先在「我的项目」中命名并创建项目</div>}
           <div className="canvas-tools" aria-label="绘制工具">
             {studioMode === 'spatial' ? (
               <>

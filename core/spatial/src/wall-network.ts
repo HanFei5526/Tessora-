@@ -58,10 +58,21 @@ function connectSketchWalls(walls: readonly Wall[]): readonly Wall[] {
       const point = connected[i].axis[endpoint];
       let nearest = point;
       let nearestDistance = Infinity;
+      let cornerDistance = Infinity;
+      let corner: Point | undefined;
       for (let j = 0; j < connected.length; j++) {
         if (i === j) continue;
         const target = connected[j];
         const [a, b] = target.axis;
+        const cornerTolerance = Math.min(100, target.thickness / 2 + 2);
+        for (const endpointPoint of [a, b]) {
+          const distance = Math.hypot(point[0]-endpointPoint[0], point[1]-endpointPoint[1]);
+          if (Math.abs(point[0]-endpointPoint[0]) <= cornerTolerance
+            && Math.abs(point[1]-endpointPoint[1]) <= cornerTolerance && distance < cornerDistance) {
+            corner = endpointPoint;
+            cornerDistance = distance;
+          }
+        }
         const dx = b[0] - a[0], dy = b[1] - a[1];
         const lengthSquared = dx * dx + dy * dy;
         if (lengthSquared <= SNAP_EPS * SNAP_EPS) continue;
@@ -75,7 +86,7 @@ function connectSketchWalls(walls: readonly Wall[]): readonly Wall[] {
         }
       }
       const axis: [Point, Point] = [...connected[i].axis];
-      axis[endpoint] = nearest;
+      axis[endpoint] = corner ?? nearest;
       if (Math.hypot(axis[0][0]-axis[1][0], axis[0][1]-axis[1][1]) > SNAP_EPS) {
         connected[i] = {...connected[i], axis};
       }

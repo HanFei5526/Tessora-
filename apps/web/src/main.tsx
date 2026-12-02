@@ -575,8 +575,7 @@ function Workbench() {
       };
       applyPlanChange({ ...draft.plan, revision: newLocalId(), elements: [...draft.plan.elements, element] });
       setSelection({ kind: 'element', id: element.id });
-      setPropertiesOpen(true);
-      switchCanvasTool('select');
+      setStatus('已放置柱子，可继续点击放置；Esc 退出。');
       return;
     }
     if (drawing.kind === 'wall') {
@@ -663,6 +662,13 @@ function Workbench() {
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
+      if (!interactionRef.current?.open && event.key === 'Escape' && (toolMode === 'opening' || toolMode === 'column')) {
+        event.preventDefault();
+        switchCanvasTool('select');
+        setSelection(null);
+        setMultiSelection([]);
+        return;
+      }
       if (event.key === 'Escape' && drawing) {
         setDrawing({ kind: drawing.kind, points: [] });
         setLengthInput('');
@@ -755,9 +761,7 @@ function Workbench() {
     }
     applyPlanChange(res.value);
     setSelection({ kind: 'opening', id: openingId });
-    setPropertiesOpen(true);
-    switchCanvasTool('select');
-    setStatus('已放置门洞。可拖动位置，或在属性中修改宽度。');
+    setStatus('已放置门洞，可继续点击墙体放置；Esc 退出。');
   }
 
   function applyShapeVertex(baseDraft: Draft, index: number, point: Point, revision: string): Draft | null {
@@ -1305,8 +1309,8 @@ function Workbench() {
           <div className="canvas-label">
             <span>
               {toolMode === 'wall' && '画墙体：依次点击墙角（可直接键入数字 + 回车精确输入墙长），闭合环自动识别房间。'}
-              {toolMode === 'opening' && '放门洞：直接点击任意墙体位置放置门洞，自动连接两侧空间。'}
-              {toolMode === 'column' && '放柱子：点击画布确定柱子中心，再在属性中调整尺寸。'}
+              {toolMode === 'opening' && '放门洞：连续点击墙体放置，Esc 退出。'}
+              {toolMode === 'column' && '放柱子：连续点击画布放置，Esc 退出。'}
               {(toolMode === 'net-rect' || toolMode === 'zone-rect') && (toolMode === 'zone-rect' ? '选择局部铺贴范围：靠近可见墙边的角点或边线可吸附，不捕捉墙中线。' : '点两个对角画出大致轮廓，再核对尺寸。')}
               {(toolMode === 'net-poly' || toolMode === 'zone-poly' || toolMode === 'exclusion') && (toolMode === 'zone-poly' ? '沿可见墙边选择铺贴范围，门洞地面按所画范围纳入，实体墙体不铺；完成后点击「确认房间边界」。' : '逐点点击轮廓，完成后点击「完成绘制」。')}
               {toolMode === 'calibrate' && '点击底图上两个已知距离的点，按输入实际长度校准比例尺。'}

@@ -47,6 +47,43 @@ function projectParam(a: Point, b: Point, p: Point): number | null {
   return t >= -1e-5 && t <= 1 + 1e-5 ? Math.max(0, Math.min(1, t)) : null;
 }
 
+/**
+ * Join sketch endpoints that already touch another wall's visible footprint.
+ * Coordinates are normalized before exact intersection and face extraction.
+ */
+function connectSketchWalls(walls: readonly Wall[]): readonly Wall[] {
+  const connected: Wall[] = walls.map(wall => ({...wall, axis: [...wall.axis] as [Point, Point]}));
+  for (let i = 0; i < connected.length; i++) {
+    for (const endpoint of [0, 1] as const) {
+      const point = connected[i].axis[endpoint];
+      let nearest = point;
+      let nearestDistance = Infinity;
+      for (let j = 0; j < connected.length; j++) {
+        if (i === j) continue;
+        const target = connected[j];
+        const [a, b] = target.axis;
+        const dx = b[0] - a[0], dy = b[1] - a[1];
+        const lengthSquared = dx * dx + dy * dy;
+        if (lengthSquared <= SNAP_EPS * SNAP_EPS) continue;
+        const t = Math.max(0, Math.min(1, ((point[0]-a[0])*dx + (point[1]-a[1])*dy) / lengthSquared));
+        const projected: Point = roundPoint([a[0] + t*dx, a[1] + t*dy]);
+        const distance = Math.hypot(point[0]-projected[0], point[1]-projected[1]);
+        const tolerance = Math.min(100, target.thickness / 2 + 2);
+        if (distance <= tolerance && distance < nearestDistance) {
+          nearest = projected;
+          nearestDistance = distance;
+        }
+      }
+      const axis: [Point, Point] = [...connected[i].axis];
+      axis[endpoint] = nearest;
+      if (Math.hypot(axis[0][0]-axis[1][0], axis[0][1]-axis[1][1]) > SNAP_EPS) {
+        connected[i] = {...connected[i], axis};
+      }
+    }
+  }
+  return connected;
+}
+
 export interface PlanarizedResult {
   readonly walls: readonly Wall[];
   readonly openings: readonly Opening[];
@@ -58,7 +95,7 @@ export function planarizeWalls(
   inputOpenings: readonly Opening[],
   makeId: () => string,
 ): PlanarizedResult {
-  const validWalls = inputWalls.filter(wall =>
+  const validWalls = connectSketchWalls(inputWalls).filter(wall =>
     Math.hypot(wall.axis[1][0] - wall.axis[0][0], wall.axis[1][1] - wall.axis[0][1]) > SNAP_EPS);
 
   const splitParams = validWalls.map(() => [0, 1]);

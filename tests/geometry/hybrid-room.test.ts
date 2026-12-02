@@ -291,3 +291,23 @@ it('keeps enclosed rooms across collinear walls with different thicknesses', asy
   ];
   expect(recognizeWallRooms({...empty,rooms:[],walls,openings:[],connections:[]},'r',makeSeqId()).rooms).toHaveLength(1);
 });
+
+it('recognizes a rough partition ending at wall faces instead of axes', async () => {
+  const { recognizeWallRooms } = await import('@tessora/spatial');
+  const segments = [
+    [[0,0],[6000,0]],[[6000,0],[6000,4000]],[[6000,4000],[0,4000]],[[0,4000],[0,0]],
+    [[3000,90],[3000,3910]],
+  ] as const;
+  const walls = segments.map((axis,index) => ({id:'rough-'+index,axis,thickness:200}));
+  expect(recognizeWallRooms({...empty,rooms:[],walls,openings:[],connections:[]},'r',makeSeqId()).rooms).toHaveLength(2);
+});
+
+it('does not close a clearly open partition gap', async () => {
+  const { recognizeWallRooms } = await import('@tessora/spatial');
+  const segments = [
+    [[0,0],[6000,0]],[[6000,0],[6000,4000]],[[6000,4000],[0,4000]],[[0,4000],[0,0]],
+    [[3000,300],[3000,3700]],
+  ] as const;
+  const walls = segments.map((axis,index) => ({id:'open-'+index,axis,thickness:200}));
+  expect(recognizeWallRooms({...empty,rooms:[],walls,openings:[],connections:[]},'r',makeSeqId()).rooms).toHaveLength(1);
+});

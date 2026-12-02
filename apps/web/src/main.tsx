@@ -1,4 +1,6 @@
-import { loadProject, saveProject, parseProjectFile } from './project-file';
+import { projectRepository } from './project-repository';
+import type { ProjectRecord } from './project-repository';
+import { loadProject, parseProjectFile } from './project-file';
 import type { ProjectFile } from './project-file';
 import { gridWallAlignment } from './grid-alignment';
 import { useEffect, useReducer, useRef, useState } from 'react';
@@ -8,7 +10,7 @@ import { validateLayoutParameters, validatePolygon, validateTileSpec } from '@te
 import type { EvaluationResult, FloorPlan, Point, TileSpec, TilingZone } from '@tessora/contracts';
 import { fixtures } from '@tessora/fixtures';
 import {
-  addWallSegment, updateRectangularRoom, detectPlanConflicts, placeOpening, rectangle,
+  removeWall, removeOpening, addWallSegment, updateRectangularRoom, detectPlanConflicts, placeOpening, rectangle,
 } from '@tessora/spatial';
 import { parseQuickDesign } from './quick-design';
 import { HybridRoomForm } from './hybrid-room-form';
@@ -112,6 +114,8 @@ function Workbench() {
   const [hoverPoint, setHoverPoint] = useState<Point | undefined>(undefined);
   const [lengthInput, setLengthInput] = useState('');
   const [selection, setSelection] = useState<ShapeSelection | null>(null);
+  const shiftSelection = useRef(false);
+  const [multiSelection, setMultiSelection] = useState<ShapeSelection[]>([]);
   const [vertex, setVertex] = useState(0);
   const [fitTrigger, setFitTrigger] = useState(0);
   const [underlay, setUnderlay] = useState<UnderlayConfig | undefined>(undefined);
@@ -123,6 +127,51 @@ function Workbench() {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
 
+  const activeProject = useRef<ProjectRecord | undefined>(undefined);
+  const [projects, setProjects] = useState<ProjectRecord[]>([]);
+  const [projectManagerOpen, setProjectManagerOpen] = useState(false);
+  async function persistProject(file: ProjectFile) {
+    const now = new Date().toISOString();
+    const current = activeProject.current;
+    const record = current ?? {id: newLocalId(), name: '未命名项目', createdAt: now, updatedAt: now, revision: 0, file};
+    const saved = await projectRepository.write({...record, file}, current?.revision);
+    activeProject.current = saved;
+    setProjects(await projectRepository.list());
+  }
+  async function createProject() {
+    try {
+      await storageQueue.current;
+      await persistProject(projectFile());
+      activeProject.current = undefined;
+      savedContent.current = '';
+      loadFixture('');
+    } catch { setStatus('当前项目保存失败，新建已取消。请先导出备份。'); }
+  }
+  async function manageProject(action: 'open' | 'rename' | 'copy' | 'delete' | 'restore' | 'purge', record: ProjectRecord) {
+    try {
+      if (action === 'purge') {
+        if (!confirm('永久删除此项目及其内嵌资源？此操作无法撤销。')) return;
+        await projectRepository.purge(record.id);
+      } else if (action === 'open') {
+        await storageQueue.current;
+        await persistProject(projectFile());
+        activeProject.current = record;
+        applyProject(record.file);
+        savedContent.current = JSON.stringify(record.file);
+        setProjectManagerOpen(false);
+      } else {
+        const name = action === 'rename' ? prompt('项目名称', record.name)?.trim() : record.name;
+        if (!name) return;
+        const next = {...record, name};
+        if (action === 'copy') { next.id = newLocalId(); next.revision = 0; next.name += ' 副本'; next.createdAt = new Date().toISOString(); }
+        if (action === 'delete') next.deletedAt = new Date().toISOString();
+        if (action === 'restore') delete next.deletedAt;
+        const saved = await projectRepository.write(next, action === 'copy' ? undefined : record.revision);
+        if (activeProject.current?.id === record.id && action !== 'copy') activeProject.current = saved;
+      }
+      setProjects(await projectRepository.list());
+    } catch (error) { setStatus(error instanceof Error ? error.message : '项目操作失败'); }
+  }
   const [storageReady, setStorageReady] = useState(false);
   const [saveNotice, setSaveNotice] = useState('正在读取本地项目…');
   const savedContent = useRef('');
@@ -131,6 +180,8 @@ function Workbench() {
   currentDraft.current = workspace.draft;
   function projectFile(): ProjectFile { return {version:3,fixtureId,draft,underlay,calibrateDistanceMm}; }
   function applyProject(value: ProjectFile) {
+    cancelPending();
+    setMultiSelection([]);
     setZoneResults({});
     commitDraft(value.draft);
     setFixtureId(value.fixtureId);
@@ -143,7 +194,12 @@ function Workbench() {
   useEffect(() => {
     let alive = true;
     const initial = currentDraft.current;
-    void loadProject().then(value => {
+    void projectRepository.list().then(setProjects).catch(() => {});
+    void projectRepository.list().then(async records => {
+      const current = records.filter(record => !record.deletedAt).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+      if (current) { activeProject.current = current; return current.file; }
+      return loadProject();
+    }).then(value => {
       if (!alive) return;
       if (value && currentDraft.current === initial) {
         applyProject(value);
@@ -162,7 +218,7 @@ function Workbench() {
     setSaveNotice('有更改，等待自动保存…');
     const timer = setTimeout(() => {
       setSaveNotice('正在自动保存…');
-      storageQueue.current = storageQueue.current.catch(() => {}).then(() => saveProject(value)).then(() => {
+      storageQueue.current = storageQueue.current.catch(() => {}).then(() => persistProject(value)).then(() => {
         savedContent.current = content;
         setSaveNotice('已自动保存');
       }).catch(() => setSaveNotice('自动保存失败，旧记录保留；请导出项目备份。'));
@@ -229,6 +285,7 @@ function Workbench() {
 
   function commitDraft(next: Draft, recomputeZoneId?: string) {
     cancelPending();
+    setZoneResults({});
     dispatch({ type: 'edit', draft: next });
     setStatus('');
     if (recomputeZoneId) {
@@ -512,6 +569,37 @@ function Workbench() {
     }
   }
 
+  function deleteSelectedObjects() {
+    const selected = multiSelection.length ? multiSelection : selection ? [selection] : [];
+    if (!selected.length) return;
+    if (selected.some(item => item.kind === 'wall') && !confirm('删除墙体将同时移除其门窗并重新判断房间闭合状态，是否继续？')) return;
+    let plan = draft.plan;
+    const revision = newLocalId();
+    for (const item of selected) {
+      if (item.kind === 'wall' && plan.walls.some(wall => wall.id === item.id)) {
+        const result = removeWall(plan, item.id, revision, newLocalId);
+        if (!result.ok) { setStatus('删除失败，模型未更改。'); return; }
+        plan = result.value;
+      }
+      if (item.kind === 'opening') plan = removeOpening(plan, item.id, revision);
+    }
+    const removed = (kind: ShapeSelection['kind'], id: string) => selected.some(item => item.kind === kind && item.id === id);
+    plan = {...plan, revision, rooms: plan.rooms.filter(room => !removed('room', room.id)),
+      elements: plan.elements.filter(element => !removed('element', element.id))};
+    const roomIds = new Set(plan.rooms.map(room => room.id));
+    const openingIds = new Set(plan.openings.map(opening => opening.id));
+    plan = {...plan, connections: plan.connections.filter(connection => openingIds.has(connection.openingId))};
+    const zones = (draft.zones ?? []).filter(zone => !removed('zone', zone.id))
+      .map(zone => ({...zone, roomIds: zone.roomIds.filter(id => roomIds.has(id)),
+        connectionIds: zone.connectionIds?.filter(id => openingIds.has(id))}))
+      .filter(zone => zone.roomIds.length > 0);
+    const zoneDesigns = Object.fromEntries(Object.entries(draft.zoneDesigns ?? {}).filter(([id]) => zones.some(zone => zone.id === id)));
+    commitDraft({...draft, plan, zones, zoneDesigns, activeZoneId: zones.some(zone => zone.id === draft.activeZoneId) ? draft.activeZoneId : zones[0]?.id ?? ''});
+    setMultiSelection([]);
+    setSelection(null);
+    setStatus(plan.walls.length && !plan.rooms.length ? '建筑草图已保留，空间尚未闭合。铺贴结果需要重新计算。' : '已删除所选对象，铺贴与材料结果需要重新计算。');
+  }
+
   function submitNumericLength(event?: FormEvent) {
     event?.preventDefault();
     if (!drawing || drawing.points.length === 0) return;
@@ -530,7 +618,28 @@ function Workbench() {
         setLengthInput('');
         return;
       }
-      const tag = (event.target as HTMLElement | null)?.tagName;
+      const target = event.target as HTMLElement | null;
+      shiftSelection.current = event.shiftKey;
+      if (target?.closest('input, textarea, select, [contenteditable], [role="dialog"]')) return;
+      const modifier = event.ctrlKey || event.metaKey;
+      if (modifier && event.key.toLowerCase() === 's') { event.preventDefault(); void projectAction('save'); return; }
+      if (modifier && (event.key.toLowerCase() === 'z' || event.key.toLowerCase() === 'y')) {
+        event.preventDefault(); history(event.shiftKey || event.key.toLowerCase() === 'y' ? 'redo' : 'undo'); return;
+      }
+      if (event.key === 'Escape') { setMultiSelection([]); setSelection(null); }
+      if (toolMode === 'select' && modifier && event.key.toLowerCase() === 'a') {
+        event.preventDefault();
+        setMultiSelection(studioMode === 'tiling' ? (draft.zones ?? []).map(zone => ({kind: 'zone', id: zone.id})) : [
+          ...draft.plan.walls.map(wall => ({kind: 'wall' as const, id: wall.id})),
+          ...draft.plan.openings.map(opening => ({kind: 'opening' as const, id: opening.id})),
+          ...draft.plan.rooms.map(room => ({kind: 'room' as const, id: room.id})),
+          ...draft.plan.elements.map(element => ({kind: 'element' as const, id: element.id})),
+        ]); return;
+      }
+      if (toolMode === 'select' && (event.key === 'Delete' || event.key === 'Backspace')) {
+        event.preventDefault(); deleteSelectedObjects(); return;
+      }
+      const tag = target?.tagName;
       if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
       if (drawing && drawing.points.length > 0) {
         if (/^[0-9.]$/.test(event.key)) {
@@ -816,14 +925,14 @@ function Workbench() {
     try {
       if (action === 'save') {
         const value = projectFile();
-        storageQueue.current = storageQueue.current.catch(() => {}).then(() => saveProject(value));
+        storageQueue.current = storageQueue.current.catch(() => {}).then(() => persistProject(value));
         await storageQueue.current;
         savedContent.current = JSON.stringify(value);
         setSaveNotice('已保存');
         setStatus('已保存户型、全部铺贴区域、底图及校准。');
       } else {
         await storageQueue.current.catch(() => {});
-        const value = await loadProject();
+        const value = activeProject.current?.file ?? await loadProject();
         if (!value) throw Error('未找到项目');
         applyProject(value);
         setStatus('已恢复完整项目，点击开始铺设重新计算。');
@@ -891,6 +1000,7 @@ function Workbench() {
     cancelPending();
     setZoneResults({});
     dispatch({ type });
+    setMultiSelection([]);
     setSelection(null);
     setStatus('');
     const id = ++serial.current;
@@ -948,14 +1058,24 @@ function Workbench() {
       <main className="studio">
         <div className="left-stack">
           <section className="floating-project">
-            <div className="panel-head"><h2>我的项目</h2><button title="新建项目" aria-label="新建项目" onClick={() => loadFixture('')}><StudioIcon name="plus" /></button></div>
+            <div className="panel-head"><h2>我的项目</h2><button title="新建项目" aria-label="新建项目" onClick={() => void createProject()}><StudioIcon name="plus" /></button></div>
+            <button onClick={() => { void projectRepository.list().then(setProjects); setProjectManagerOpen(true); }}>项目库</button>
+            {projectManagerOpen && <section className="section" role="dialog" aria-label="项目库">
+              <button onClick={() => setProjectManagerOpen(false)}>关闭项目库</button>
+              <p className="muted">项目保存在当前浏览器和网站来源中。清除网站数据会丢失项目，请定期导出备份。</p>
+              {projects.map(project => <article key={project.id} className="section">
+                <strong>{project.name}</strong><p>{new Date(project.updatedAt).toLocaleString()} {project.deletedAt ? '回收站' : ''}</p>
+                {project.deletedAt ? <><button onClick={() => void manageProject('restore', project)}>恢复</button><button onClick={() => void manageProject('purge', project)}>永久删除</button></>
+                : <>{(['open', 'rename', 'copy', 'delete'] as const).map((action, index) => <button key={action} onClick={() => void manageProject(action, project)}>{['打开', '重命名', '复制', '删除'][index]}</button>)}</>}
+              </article>)}
+            </section>}
             <details className="project-menu"><summary>项目与测试空间</summary>
         <label className="project-select"><span className="sr-only">标准测试空间</span><select value={fixtureId} onChange={event => loadFixture(event.target.value)}>
           <option value="">自绘空间</option>
           {fixtures.map(item => <option key={item.id} value={item.id}>{item.id} · {item.name}</option>)}
         </select></label>
         <div className="project-actions">
-          <button onClick={() => loadFixture('')}>新建</button>
+          <button onClick={() => void createProject()}>新建</button>
           <button title="撤销" disabled={!workspace.past.length} onClick={() => history('undo')}>撤销</button>
           <button title="重做" disabled={!workspace.future.length} onClick={() => history('redo')}>重做</button>
           <button onClick={() => projectAction('restore')}>恢复</button>
@@ -966,7 +1086,7 @@ function Workbench() {
         </div>
 
             </details>
-            <p className="muted" role="status" aria-live="polite">{saveNotice}</p>
+            <p className="muted" role="status" aria-live="polite">{saveNotice}</p><p role="status">{multiSelection.length || (selection ? 1 : 0)} 个对象已选中</p>
             <nav className="space-list" aria-label="项目空间">
               {draft.plan.rooms.length === 0 && <p className="muted">画出你的第一个房间</p>}
               {studioMode === 'tiling' && zones.map(zone => <button key={zone.id} aria-pressed={activeZoneId === zone.id} onClick={() => selectZone(zone.id)}>{zone.name || '铺贴房间'}</button>)}
@@ -1073,6 +1193,13 @@ function Workbench() {
             onPlaceOpening={handlePlaceOpeningOnCanvas}
             onOpeningDrag={studioMode === 'spatial' ? moveOpening : undefined}
             onSelect={next => {
+              setMultiSelection(previous => {
+                if (!next) return [];
+                if (!shiftSelection.current) return [next];
+                const list = previous.length ? previous : selection ? [selection] : [];
+                return list.some(item => item.kind === next.kind && item.id === next.id)
+                  ? list.filter(item => item.kind !== next.kind || item.id !== next.id) : [...list, next];
+              });
               setSelection(next);
               setPropertiesOpen(Boolean(next));
               setVertex(0);

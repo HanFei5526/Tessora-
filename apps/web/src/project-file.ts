@@ -59,8 +59,8 @@ export function parseProjectFile(input: unknown): ProjectFile {
 const legacyKey = 'tessora-alpha-studio-project-v2';
 function database(): Promise<IDBDatabase> {
   return new Promise((resolve,reject) => {
-    const request = indexedDB.open('tessora-projects',1);
-    request.onupgradeneeded = () => request.result.createObjectStore('projects');
+    const request = indexedDB.open('tessora-projects',2);
+    request.onupgradeneeded = () => { const db = request.result; if (!db.objectStoreNames.contains('projects')) db.createObjectStore('projects'); if (!db.objectStoreNames.contains('library')) db.createObjectStore('library', { keyPath: 'id' }); };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
     request.onblocked = () => reject(Error('项目存储被其他窗口占用。'));

@@ -62,14 +62,14 @@ export function MaterialEstimatePanel({ result }: { result: StudioResult }) {
       {estimate && <span className="sr-only">核算完成：用砖 {estimate.stockCount} 块，整砖 {estimate.fullTileCount} 块，需切割原砖 {estimate.cutStockCount} 块。</span>}
     </div>
     <dl className="material-totals" aria-label="材料核算数量">
-      <div><dt>用砖量</dt><dd>{estimate ? estimate.stockCount : '—'} <small>块原砖</small></dd></div>
-      <div><dt>整砖量</dt><dd>{estimate ? estimate.fullTileCount : '—'} <small>块</small></dd></div>
-      <div><dt>切割量</dt><dd>{estimate ? estimate.cutStockCount : '—'} <small>块原砖</small></dd></div>
+      <div><dt>所需原砖</dt><dd>{estimate ? estimate.stockCount : '—'} <small>块原砖</small></dd></div>
+      <div><dt>整砖直接铺</dt><dd>{estimate ? estimate.fullTileCount : '—'} <small>块</small></dd></div>
+      <div><dt>需裁切原砖</dt><dd>{estimate ? estimate.cutStockCount : '—'} <small>块原砖</small></dd></div>
     </dl>
     {estimate && <>
-      <p className="muted">裁切后共 {estimate.cutPieceCount} 个安装片，其中余料满足 {estimate.reusedPieceCount} 个。</p>
+      <p className="muted">需要 {estimate.cutPieceCount} 片裁切砖，其中 {estimate.reusedPieceCount} 片由裁切余料提供。</p>
       <details><summary>统计口径与计算明细</summary>
-        <p>用砖量＝整砖直接铺贴＋需裁切原砖。切割量按需要裁切的原砖计，不是切割刀数；同一原砖可提供多个安装片。</p>
+        <p>所需原砖＝整砖直接铺＋需裁切原砖。每块原砖可裁出多片用于铺贴的砖片，剩余材料会继续用于其他位置。</p>
         <p>原砖投入 {area(estimate.stockCount * result.tile.widthMm * result.tile.heightMm)} m² · 实际铺贴 {area(estimate.installedAreaMm2)} m²</p>
         <p>最终余料 {area(estimate.remainingAreaMm2)} m² · 切缝损耗 {area(estimate.kerfAreaMm2)} m²</p>
         <p>总用料包含实际铺贴、余料和切缝损耗，不要求等于铺贴净面积；不同铺法可能需要更多原砖。</p>

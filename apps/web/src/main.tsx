@@ -1077,7 +1077,7 @@ function Workbench() {
   }, { area: 0, perimeter: 0 });
 
   return (
-    <div className={'floating-app ' + studioMode}>
+    <div className={'floating-app ' + studioMode + (!activeProject.current ? ' no-project' : '')}>
       <header className="project-bar">
         <div className="identity"><span className="mark" aria-hidden="true" /><div><strong>Tessora</strong><span>序格 · 混合建模与铺贴设计</span></div></div>
         <div className="mode-switch" role="tablist" aria-label="工作模式">
@@ -1096,7 +1096,6 @@ function Workbench() {
         {activeProject.current && <div className="left-stack">
           <section className="floating-project">
             <div className="panel-head"><h2>我的项目</h2><button title="新建项目" aria-label="新建项目" onClick={showProjectForm}><StudioIcon name="plus" /></button></div>
-            <button onClick={() => { void projectRepository.list().then(setProjects); setProjectManagerOpen(true); }}>项目库</button>
             {projectManagerOpen && <section className="section" role="dialog" aria-label="项目库">
               <button onClick={() => setProjectManagerOpen(false)}>关闭项目库</button>
               <p className="muted">项目保存在当前浏览器和网站来源中。清除网站数据会丢失项目，请定期导出备份。</p>
@@ -1106,7 +1105,9 @@ function Workbench() {
                 : <>{(['open', 'rename', 'copy', 'delete'] as const).map((action, index) => <button key={action} onClick={() => void manageProject(action, project)}>{['打开', '重命名', '复制', '删除'][index]}</button>)}</>}
               </article>)}
             </section>}
-            <details className="project-menu"><summary>项目操作与示例户型</summary>
+            <details className="project-menu project-overflow"><summary aria-label="项目操作" title="项目操作">···</summary>
+            <button onClick={() => { void projectRepository.list().then(setProjects); setProjectManagerOpen(true); }}>项目库</button>
+
         <label className="project-select"><span className="sr-only">标准测试空间</span><select value={fixtureId} onChange={event => loadFixture(event.target.value)}>
           <option value="">自绘空间</option>
           {fixtures.map(item => <option key={item.id} value={item.id}>{item.id} · {item.name}</option>)}
@@ -1123,7 +1124,7 @@ function Workbench() {
         </div>
 
             </details>
-            <p className="muted" role="status" aria-live="polite">{saveNotice}</p><p role="status">{multiSelection.length || (selection ? 1 : 0)} 个对象已选中</p>
+            {/失败|未保存/.test(saveNotice) && <p className="muted" role="status">{saveNotice}</p>}
             <details className="project-tree" open>
               <summary>{activeProject.current?.name}</summary>
             <nav className="space-list" aria-label="当前项目的房间">
@@ -1244,8 +1245,8 @@ function Workbench() {
             zones={zones}
             zoneTiles={zoneTiles}
             narrowThresholdMm={narrowThreshold}
-            toolMode={toolMode}
-            drawing={drawing?.points}
+            toolMode={activeProject.current ? toolMode : 'select'}
+            drawing={activeProject.current ? drawing?.points : undefined}
             snapOptions={snapOptions}
             underlay={underlay}
             fitTrigger={fitTrigger}

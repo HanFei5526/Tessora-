@@ -353,3 +353,8 @@ input[type="number"], .space-facts dd, .metrics dd, .tile-overview dd,
 .project-create-center > button { padding: 12px 28px; border-radius: 10px; }
 .project-tree > summary { cursor: pointer; padding: 10px 0; font-weight: 600; }
 .project-tree .space-list { margin-left: 14px; padding-left: 10px; border-left: 1px solid #e2e5eb; }
+
+.no-project .canvas-area, .no-project .plan, .no-project .plan * { cursor: default !important; }
+.no-project .canvas-tools, .no-project .assist-container, .no-project .canvas-label { visibility: hidden; }
+.project-overflow > summary { list-style: none; text-align: right; cursor: pointer; font-size: 20px; line-height: 1; }
+.project-overflow > summary::-webkit-details-marker { display: none; }

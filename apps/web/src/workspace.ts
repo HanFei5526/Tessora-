@@ -37,6 +37,7 @@ export interface Workspace {
 }
 
 export type WorkspaceAction =
+  | { readonly type: 'open-project'; readonly draft: Draft }
   | { readonly type: 'edit'; readonly draft: Draft }
   | { readonly type: 'apply-calculated-layout'; readonly zoneId: string; readonly layout: LayoutParameters }
   | { readonly type: 'undo' }
@@ -78,6 +79,8 @@ export function workspaceVersion(state: Workspace, requestId: string): RequestVe
 
 export function workspaceReducer(state: Workspace, action: WorkspaceAction): Workspace {
   switch (action.type) {
+    case 'open-project':
+      return {...state, snapshotId: action.draft.plan.id, revision: state.revision + 1, draft: action.draft, past: [], future: [], preview: {state: 'idle'}};
     case 'edit':
       return { ...state, revision: state.revision + 1, draft: action.draft,
         past: [...state.past, state.draft], future: [], preview: { state: 'idle' } };

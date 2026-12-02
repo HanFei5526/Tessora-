@@ -139,13 +139,33 @@ function Workbench() {
     setProjects(await projectRepository.list());
   }
   async function createProject() {
+    const name = prompt('新建项目名称', '我的住宅')?.trim();
+    if (!name) return;
     try {
       await storageQueue.current;
-      await persistProject(projectFile());
-      activeProject.current = undefined;
-      savedContent.current = '';
-      loadFixture('');
-    } catch { setStatus('当前项目保存失败，新建已取消。请先导出备份。'); }
+      if (activeProject.current || workspace.revision > 0 || underlay) await persistProject(projectFile());
+      const now = new Date().toISOString();
+      const empty: ProjectFile = {
+        version: 3, fixtureId: '', calibrateDistanceMm: 4000,
+        draft: {
+          ...openFixture(fixtures[0]).draft,
+          plan: {...draft.plan, id: newLocalId(), revision: newLocalId(),
+            rooms: [], walls: [], openings: [], elements: [], connections: []},
+          zones: [], activeZoneId: '', zoneDesigns: {},
+        },
+      };
+      const created = await projectRepository.write({
+        id: newLocalId(), name, createdAt: now, updatedAt: now, revision: 0, file: empty,
+      });
+      activeProject.current = created;
+      applyProject(empty);
+      savedContent.current = JSON.stringify(empty);
+      setProjects(await projectRepository.list());
+      setStudioMode('spatial');
+      switchCanvasTool('wall');
+      setSaveNotice('已保存');
+      setStatus('项目已创建，请在此项目内绘制户型和房间。');
+    } catch { setStatus('新建项目失败，请检查本地存储并导出当前项目备份。'); }
   }
   async function manageProject(action: 'open' | 'rename' | 'copy' | 'delete' | 'restore' | 'purge', record: ProjectRecord) {
     try {
@@ -183,7 +203,7 @@ function Workbench() {
     cancelPending();
     setMultiSelection([]);
     setZoneResults({});
-    commitDraft(value.draft);
+    dispatch({type: 'open-project', draft: value.draft});
     setFixtureId(value.fixtureId);
     setUnderlay(value.underlay);
     setCalibrateDistanceMm(value.calibrateDistanceMm);
@@ -1058,7 +1078,7 @@ function Workbench() {
       <main className="studio">
         <div className="left-stack">
           <section className="floating-project">
-            <div className="panel-head"><h2>我的项目</h2><button title="新建项目" aria-label="新建项目" onClick={() => void createProject()}><StudioIcon name="plus" /></button></div>
+            <div className="panel-head"><h2>{activeProject.current?.name ?? '我的项目'}</h2><button title="新建项目" aria-label="新建项目" onClick={() => void createProject()}><StudioIcon name="plus" /></button></div>
             <button onClick={() => { void projectRepository.list().then(setProjects); setProjectManagerOpen(true); }}>项目库</button>
             {projectManagerOpen && <section className="section" role="dialog" aria-label="项目库">
               <button onClick={() => setProjectManagerOpen(false)}>关闭项目库</button>
@@ -1069,7 +1089,7 @@ function Workbench() {
                 : <>{(['open', 'rename', 'copy', 'delete'] as const).map((action, index) => <button key={action} onClick={() => void manageProject(action, project)}>{['打开', '重命名', '复制', '删除'][index]}</button>)}</>}
               </article>)}
             </section>}
-            <details className="project-menu"><summary>项目与测试空间</summary>
+            <details className="project-menu"><summary>项目操作与示例户型</summary>
         <label className="project-select"><span className="sr-only">标准测试空间</span><select value={fixtureId} onChange={event => loadFixture(event.target.value)}>
           <option value="">自绘空间</option>
           {fixtures.map(item => <option key={item.id} value={item.id}>{item.id} · {item.name}</option>)}
@@ -1087,8 +1107,8 @@ function Workbench() {
 
             </details>
             <p className="muted" role="status" aria-live="polite">{saveNotice}</p><p role="status">{multiSelection.length || (selection ? 1 : 0)} 个对象已选中</p>
-            <nav className="space-list" aria-label="项目空间">
-              {draft.plan.rooms.length === 0 && <p className="muted">画出你的第一个房间</p>}
+            <nav className="space-list" aria-label="当前项目的房间">
+              {draft.plan.rooms.length === 0 && <p className="muted">在当前项目中绘制户型和房间</p>}
               {studioMode === 'tiling' && zones.map(zone => <button key={zone.id} aria-pressed={activeZoneId === zone.id} onClick={() => selectZone(zone.id)}>{zone.name || '铺贴房间'}</button>)}
               {studioMode === 'tiling' && <button onClick={createNewZone}>＋ 圈定新房间</button>}
               {studioMode === 'spatial' && draft.plan.rooms.map((room, index) => <button key={room.id}

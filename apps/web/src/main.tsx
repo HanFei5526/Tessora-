@@ -215,7 +215,7 @@ function Workbench() {
         if (action === 'delete') next.deletedAt = new Date().toISOString();
         if (action === 'restore') delete next.deletedAt;
         const saved = await projectRepository.write(next, action === 'copy' ? undefined : record.revision);
-        if (activeProject.current?.id === record.id && action !== 'copy') activeProject.current = saved;
+        if (activeProject.current?.id === record.id && action !== 'copy') { activeProject.current = action === 'delete' ? undefined : saved; }
       }
       setProjects(await projectRepository.list());
     } catch (error) { setStatus(error instanceof Error ? error.message : '项目操作失败'); }
@@ -259,7 +259,7 @@ function Workbench() {
     return () => { alive = false; };
   }, []);
   useEffect(() => {
-    if (!storageReady || !activeProject.current) return;
+    if (!storageReady || !activeProject.current || activeProject.current.deletedAt) return;
     const value = projectFile();
     const content = JSON.stringify(value);
     if (content === savedContent.current || (workspace.revision === 0 && !underlay)) return;
@@ -533,12 +533,12 @@ function Workbench() {
       const zoneMode: TilingZone['mode'] = existing?.mode
         ?? (matchedRooms.length > 1 ? 'coordinated' : 'independent');
       const nextZone: TilingZone = existing
-        ? { ...existing, roomIds: matchedRooms, boundary: checked.value }
+        ? { ...existing, roomIds: matchedRooms, boundary: kind === 'zone-rect' ? undefined : checked.value }
         : {
           id: targetZoneId,
           name: nextTilingRoomName(zones),
           roomIds: matchedRooms,
-          boundary: checked.value,
+          ...(kind === 'zone-poly' ? {boundary: checked.value} : {}),
           tileId: activeDesign.tile.id,
           mode: zoneMode,
         };
@@ -556,6 +556,7 @@ function Workbench() {
       setZoneResults(previous => { const next = { ...previous }; delete next[targetZoneId]; return next; });
       commitDraft(nextDraft);
       setStatus('铺贴范围已选好，请设置瓷砖后点击「开始铺设」。');
+      setMultiSelection(matchedRooms.map(id => ({kind: 'room', id})));
       setSelection({ kind: 'zone', id: targetZoneId });
       setPropertiesOpen(true);
     }
@@ -920,6 +921,19 @@ function Workbench() {
     }
   }
 
+  function selectRoomsForTiling(roomIds: string[]) {
+    if (!roomIds.length) return;
+    const zone: TilingZone = {
+      id: activeZone?.id ?? newLocalId(), name: roomIds.length > 1 ? '所选房间' : draft.plan.rooms.find(room => room.id === roomIds[0])?.name ?? '房间',
+      roomIds, tileId: activeDesign.tile.id, mode: 'independent',
+    };
+    const nextZones = zones.some(item => item.id === zone.id) ? zones.map(item => item.id === zone.id ? zone : item) : [...zones, zone];
+    commitDraft({...draft, zones: nextZones, activeZoneId: zone.id, zoneDesigns: {...zoneDesigns, [zone.id]: activeDesign}});
+    setMultiSelection(roomIds.map(id => ({kind: 'room', id})));
+    setSelection({kind: 'room', id: roomIds[0]});
+    setPropertiesOpen(true);
+  }
+
   function selectZone(zoneId: string) {
     const design = zoneDesigns[zoneId] ?? activeDesign;
     const nextDraft: Draft = { ...draft, activeZoneId: zoneId, tile: design.tile, layout: design.layout };
@@ -1157,14 +1171,18 @@ function Workbench() {
             {/失败|未保存/.test(saveNotice) && <p className="muted" role="status">{saveNotice}</p>}
             <details className="project-tree" open>
               <summary>{activeProject.current?.name}</summary>
+              <button onClick={() => { if (activeProject.current) void manageProject('delete', activeProject.current); }}>删除项目</button>
+              <button disabled={!multiSelection.some(item => item.kind === 'room')} onClick={() => void deleteSelectedObjects()}>删除所选房间</button>
+              {studioMode === 'tiling' && <button onClick={() => selectRoomsForTiling(draft.plan.rooms.map(room => room.id))}>选择全部房间</button>}
             <nav className="space-list" aria-label="当前项目的房间">
               {draft.plan.rooms.length === 0 && <p className="muted">在当前项目中绘制户型和房间</p>}
-              {studioMode === 'tiling' && zones.map(zone => <button key={zone.id} aria-pressed={activeZoneId === zone.id} onClick={() => selectZone(zone.id)}>{zone.name || '铺贴房间'}</button>)}
+              {false && zones.map(zone => <button key={zone.id} aria-pressed={activeZoneId === zone.id} onClick={() => selectZone(zone.id)}>{zone.name || '铺贴房间'}</button>)}
               {studioMode === 'tiling' && <button onClick={createNewZone}>＋ 圈定新房间</button>}
-              {studioMode === 'spatial' && draft.plan.rooms.map((room, index) => <button key={room.id}
-                aria-pressed={selection?.kind === 'room' && selection.id === room.id}
+              {draft.plan.rooms.map((room, index) => <button key={room.id}
+                aria-pressed={multiSelection.some(item => item.kind === 'room' && item.id === room.id)}
                 onClick={() => {
-                  setSelection({ kind: 'room', id: room.id }); setVertex(0);
+                  if (studioMode === 'tiling') selectRoomsForTiling([room.id]);
+                  else { setSelection({ kind: 'room', id: room.id }); setMultiSelection([{kind:'room', id:room.id}]); setVertex(0); }
                 }}>{room.name || '围合空间 ' + (index + 1)}</button>)}
             </nav>
             </details>
@@ -1299,6 +1317,7 @@ function Workbench() {
               else if (next?.kind === 'room' && studioMode === 'tiling') {
                 const matchingZone = zones.find(z => z.roomIds.includes(next.id));
                 if (matchingZone) selectZone(matchingZone.id);
+                selectRoomsForTiling([next.id]);
               }
             }}
             onVertex={setVertex}

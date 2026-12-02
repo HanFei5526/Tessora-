@@ -1093,16 +1093,9 @@ function Workbench() {
       </header>
 
       <main className="studio">
-        <div className="left-stack">
+        {activeProject.current && <div className="left-stack">
           <section className="floating-project">
-            <div className="panel-head"><h2>{activeProject.current?.name ?? '我的项目'}</h2><button title="新建项目" aria-label="新建项目" onClick={showProjectForm}><StudioIcon name="plus" /></button></div>
-            {(projectFormOpen || !activeProject.current) && <form className="section" onSubmit={event => { event.preventDefault(); void createProject(); }}>
-              <label>项目名称<input autoFocus value={projectName} maxLength={120} placeholder="例如：我的住宅" onChange={event => setProjectName(event.target.value)} disabled={creatingProject} /></label>
-              <p className="muted">创建项目后，在此工作台中绘制户型和房间。</p>
-              <button type="submit" disabled={!storageReady || creatingProject}>{creatingProject ? '正在创建…' : '创建项目'}</button>
-              {activeProject.current && <button type="button" disabled={creatingProject} onClick={() => setProjectFormOpen(false)}>取消</button>}
-              {projectFormError && <p role="alert">{projectFormError}</p>}
-            </form>}
+            <div className="panel-head"><h2>我的项目</h2><button title="新建项目" aria-label="新建项目" onClick={showProjectForm}><StudioIcon name="plus" /></button></div>
             <button onClick={() => { void projectRepository.list().then(setProjects); setProjectManagerOpen(true); }}>项目库</button>
             {projectManagerOpen && <section className="section" role="dialog" aria-label="项目库">
               <button onClick={() => setProjectManagerOpen(false)}>关闭项目库</button>
@@ -1131,6 +1124,8 @@ function Workbench() {
 
             </details>
             <p className="muted" role="status" aria-live="polite">{saveNotice}</p><p role="status">{multiSelection.length || (selection ? 1 : 0)} 个对象已选中</p>
+            <details className="project-tree" open>
+              <summary>{activeProject.current?.name}</summary>
             <nav className="space-list" aria-label="当前项目的房间">
               {draft.plan.rooms.length === 0 && <p className="muted">在当前项目中绘制户型和房间</p>}
               {studioMode === 'tiling' && zones.map(zone => <button key={zone.id} aria-pressed={activeZoneId === zone.id} onClick={() => selectZone(zone.id)}>{zone.name || '铺贴房间'}</button>)}
@@ -1141,6 +1136,7 @@ function Workbench() {
                   setSelection({ kind: 'room', id: room.id }); setVertex(0);
                 }}>{room.name || '围合空间 ' + (index + 1)}</button>)}
             </nav>
+            </details>
           </section>
           {studioMode === 'spatial' && draft.plan.rooms.length > 0 && <button
             className="start-tiling primary" disabled={busy} onClick={() => { switchStudioMode('tiling'); setPropertiesOpen(true); }}>
@@ -1154,11 +1150,20 @@ function Workbench() {
             </dl>
             <button className="text-action" onClick={() => setPropertiesOpen(value => !value)}>{propertiesOpen ? '收起属性' : studioMode === 'spatial' ? '输入尺寸 / 校准' : '瓷砖与方案'}</button>
           </section>
-        </div>
+        </div>}
         <section className="canvas-area" aria-label="空间画布"
-          onPointerDownCapture={event => { if (!activeProject.current) { event.preventDefault(); event.stopPropagation(); } }}
-          onClickCapture={event => { if (!activeProject.current) { event.preventDefault(); event.stopPropagation(); } }}>
-          {!activeProject.current && <div className="project-required-hint" role="status">请先在「我的项目」中命名并创建项目</div>}
+          onPointerDownCapture={event => { if (!activeProject.current && !(event.target as HTMLElement).closest('.project-create-center')) { event.preventDefault(); event.stopPropagation(); } }}
+          onClickCapture={event => { if (!activeProject.current && !(event.target as HTMLElement).closest('.project-create-center')) { event.preventDefault(); event.stopPropagation(); } }}>
+          {(!activeProject.current || projectFormOpen) && <div className="project-create-center">
+            {!projectFormOpen && <button className="primary" disabled={!storageReady} onClick={showProjectForm}>创建项目</button>}
+            {projectFormOpen && <form className="section" onSubmit={event => { event.preventDefault(); void createProject(); }}>
+              <label>项目名称<input autoFocus value={projectName} maxLength={120} placeholder="例如：我的住宅" onChange={event => setProjectName(event.target.value)} disabled={creatingProject} /></label>
+              <p className="muted">创建项目后，在此工作台中绘制户型和房间。</p>
+              <button type="submit" disabled={!storageReady || creatingProject}>{creatingProject ? '正在创建…' : '创建项目'}</button>
+              {activeProject.current && <button type="button" disabled={creatingProject} onClick={() => setProjectFormOpen(false)}>取消</button>}
+              {projectFormError && <p role="alert">{projectFormError}</p>}
+            </form>}
+          </div>}
           <div className="canvas-tools" aria-label="绘制工具">
             {studioMode === 'spatial' ? (
               <>

@@ -439,35 +439,6 @@ function Workbench() {
     }
   }
 
-  function loadFixture(id: string) {
-    const fixture = fixtures.find(item => item.id === id);
-    if (fixture) {
-      const opened = openFixture(fixture);
-      const next = opened.draft;
-      setZoneResults({});
-      commitDraft(next);
-      setFixtureId(id);
-      setSelection(null);
-      switchCanvasTool('select');
-      setFitTrigger(v => v + 1);
-      setStatus('空间已加载，请选择铺贴房间后开始铺设。');
-    } else {
-      setZoneResults({});
-      commitDraft({
-        ...draft,
-        plan: { ...draft.plan, id: 'custom-plan', revision: newLocalId(), rooms: [], walls: [], openings: [], elements: [], connections: [] },
-        zones: [],
-        activeZoneId: '',
-        zoneDesigns: {},
-      });
-      setFixtureId('');
-      setSelection(null);
-      setStudioMode('spatial');
-      switchCanvasTool('wall');
-      setFitTrigger(v => v + 1);
-    }
-  }
-
   async function finishDrawing(tool: DrawingState) {
     const { kind, points } = tool;
     if (kind === 'wall') {
@@ -619,8 +590,8 @@ function Workbench() {
     }
   }
 
-  async function deleteSelectedObjects() {
-    const selected = multiSelection.length ? multiSelection : selection ? [selection] : [];
+  async function deleteSelectedObjects(objects?: ShapeSelection[]) {
+    const selected = objects ?? (multiSelection.length ? multiSelection : selection ? [selection] : []);
     if (!selected.length) return;
     if (selected.some(item => item.kind === 'wall') && (await requestInteraction('删除墙体将同时移除其门窗并重新判断房间闭合状态，是否继续？')) === undefined) return;
     let plan = draft.plan;
@@ -1151,11 +1122,9 @@ function Workbench() {
             </section>}
             <details className="project-menu project-overflow"><summary aria-label="项目操作" title="项目操作">···</summary>
             <button onClick={() => { void projectRepository.list().then(setProjects); setProjectManagerOpen(true); }}>项目库</button>
+            <button onClick={() => { if (activeProject.current) void manageProject('delete', activeProject.current); }}>删除项目</button>
+            <button disabled={!multiSelection.some(item => item.kind === 'room')} onClick={() => void deleteSelectedObjects()}>删除所选房间</button>
 
-        <label className="project-select"><span className="sr-only">标准测试空间</span><select value={fixtureId} onChange={event => loadFixture(event.target.value)}>
-          <option value="">自绘空间</option>
-          {fixtures.map(item => <option key={item.id} value={item.id}>{item.id} · {item.name}</option>)}
-        </select></label>
         <div className="project-actions">
           <button onClick={showProjectForm}>新建</button>
           <button title="撤销" disabled={!workspace.past.length} onClick={() => history('undo')}>撤销</button>
@@ -1171,19 +1140,22 @@ function Workbench() {
             {/失败|未保存/.test(saveNotice) && <p className="muted" role="status">{saveNotice}</p>}
             <details className="project-tree" open>
               <summary>{activeProject.current?.name}</summary>
-              <button onClick={() => { if (activeProject.current) void manageProject('delete', activeProject.current); }}>删除项目</button>
-              <button disabled={!multiSelection.some(item => item.kind === 'room')} onClick={() => void deleteSelectedObjects()}>删除所选房间</button>
+
               {studioMode === 'tiling' && <button onClick={() => selectRoomsForTiling(draft.plan.rooms.map(room => room.id))}>选择全部房间</button>}
             <nav className="space-list" aria-label="当前项目的房间">
               {draft.plan.rooms.length === 0 && <p className="muted">在当前项目中绘制户型和房间</p>}
               {false && zones.map(zone => <button key={zone.id} aria-pressed={activeZoneId === zone.id} onClick={() => selectZone(zone.id)}>{zone.name || '铺贴房间'}</button>)}
               {studioMode === 'tiling' && <button onClick={createNewZone}>＋ 圈定新房间</button>}
-              {draft.plan.rooms.map((room, index) => <button key={room.id}
+              {draft.plan.rooms.map((room, index) => <div className="project-room-row" key={room.id}><button
                 aria-pressed={multiSelection.some(item => item.kind === 'room' && item.id === room.id)}
                 onClick={() => {
                   if (studioMode === 'tiling') selectRoomsForTiling([room.id]);
                   else { setSelection({ kind: 'room', id: room.id }); setMultiSelection([{kind:'room', id:room.id}]); setVertex(0); }
-                }}>{room.name || '围合空间 ' + (index + 1)}</button>)}
+                }}>{room.name || '围合空间 ' + (index + 1)}</button>
+                <details className="room-overflow"><summary aria-label={(room.name || '房间') + '操作'}>···</summary>
+                  <button onClick={() => void deleteSelectedObjects([{kind: 'room', id: room.id}])}>删除房间</button>
+                </details>
+              </div>)}
             </nav>
             </details>
           </section>
@@ -1232,7 +1204,7 @@ function Workbench() {
               </>
             )}
             <button aria-pressed={marqueeMode} onClick={() => { switchCanvasTool('select'); setMarqueeMode(true); }}>框选</button>
-            <button disabled={!selection && !multiSelection.length} onClick={deleteSelectedObjects}>删除所选</button>
+            <button disabled={!selection && !multiSelection.length} onClick={() => void deleteSelectedObjects()}>删除所选</button>
             <button onClick={() => setFitTrigger(v => v + 1)} aria-label="适配视图" title="适配视图"><StudioIcon name="fit" /></button>
             {drawing && drawing.kind === 'wall' && drawing.points.length >= 2 && (
               <button className="primary" onClick={() => finishDrawing(drawing)}>结束当前墙链</button>

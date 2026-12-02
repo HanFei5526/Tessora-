@@ -366,3 +366,9 @@ input[type="number"], .space-facts dd, .metrics dd, .tile-overview dd,
 .interaction-dialog label { display: grid; gap: 8px; }
 .interaction-dialog-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 24px; }
 .interaction-dialog-actions button { padding: 9px 20px; border-radius: 8px; }
+
+.project-room-row { display: flex; align-items: center; gap: 6px; position: relative; }
+.project-room-row > button { flex: 1; min-width: 0; }
+.room-overflow > summary { cursor: pointer; list-style: none; padding: 6px; }
+.room-overflow > summary::-webkit-details-marker { display: none; }
+.room-overflow[open] > button { position: absolute; right: 0; z-index: 10; background: #fff; border: 1px solid #e2e5eb; box-shadow: 0 4px 16px #00000012; white-space: nowrap; }

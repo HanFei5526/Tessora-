@@ -1,0 +1,66 @@
+{
+  "browser": "Chrome/158.0.8127.38",
+  "ok": true,
+  "measurements": [
+    {
+      "asset": "Tiles138",
+      "sha256": "b51a2322090801b0764dcfac598b1355812e68c661a715c3bc69cbd5b0f9ed46",
+      "sourceDimensions": [
+        1024,
+        1024
+      ],
+      "analysisDimensions": [
+        256,
+        256
+      ],
+      "dominantDirectionDeg": null,
+      "directionStrength": 0.0743693867983133,
+      "gradientEnergy": 0.0008868464233122977,
+      "confidence": 0,
+      "rotationSimilarity": {
+        "0": 1,
+        "90": 0.962679461939527,
+        "180": 0.9615224700285967,
+        "270": 0.962679461939527
+      },
+      "edgeComparison": {
+        "state": "measured",
+        "meanAbsoluteDifference": 0.027205882352941132,
+        "similarity": 0.9727941176470589,
+        "relationship": "unknown"
+      },
+      "rotationAxisErrorDeg": null,
+      "continuity": "unknown"
+    },
+    {
+      "asset": "Wood092",
+      "sha256": "ce1a9a76fb043038eef3d6cf21d93595db3751a0d037dfbc6811eb76add4722a",
+      "sourceDimensions": [
+        1024,
+        1024
+      ],
+      "analysisDimensions": [
+        256,
+        256
+      ],
+      "dominantDirectionDeg": 90.74949579955933,
+      "directionStrength": 0.6422668450046749,
+      "gradientEnergy": 0.00025135755297458676,
+      "confidence": 0.08146132323833598,
+      "rotationSimilarity": {
+        "0": 1,
+        "90": 0.9628053462740247,
+        "180": 0.962263744917259,
+        "270": 0.9628053462740247
+      },
+      "edgeComparison": {
+        "state": "measured",
+        "meanAbsoluteDifference": 0.025285947712418277,
+        "similarity": 0.9747140522875817,
+        "relationship": "unknown"
+      },
+      "rotationAxisErrorDeg": 2.842170943040401e-14,
+      "continuity": "unknown"
+    }
+  ]
+}

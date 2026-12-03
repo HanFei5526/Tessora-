@@ -80,3 +80,21 @@ it('image validation rejects unsafe dimensions and invalid pixels without a DOM'
  expect(()=>analyzePatternPixels({faceId:'bad',width:9000,height:9000,data:[]})).toThrow();
  const im=image('bad',()=>100);im.data[0]=255;expect(analyzePatternPixels(im).source).toBe('image-inferred');
 });
+
+it('checks all quarter-turn UV mappings without mirroring actual material',()=>{
+ for(const angle of [0,90,180,270]){
+  const rotate=([x,y]:readonly[number,number]):readonly[number,number]=>angle===90?[-y,x]:angle===180?[-x,-y]:angle===270?[y,-x]:[x,y];
+  const tile:TileInstance={...t('q',rect(100,200)),angleDegrees:angle,localOrigin:[1000,2000],nominal:{outer:rect(600,600).outer.map(p=>{const q=rotate(p);return [q[0]+1000,q[1]+2000] as const;}),holes:[]}};
+  const m=textureMappingForTile(tile,spec),p=applyPatternAffine(m.sourceToWorld,[100,200]),q=rotate([100,200]);
+  expect(p).toEqual([q[0]+1000,q[1]+2000]);
+  expect(m.sourceToWorld[0]*m.sourceToWorld[3]-m.sourceToWorld[1]*m.sourceToWorld[2]).toBe(1);
+ }
+});
+it('independent material verification rejects tampered face identities and soft receipts',()=>{
+ const data=input([rect(300,600),rect(300,600)],context()),receipt=calculator.calculate(data);
+ const bad=structuredClone(receipt.allocations);bad[0].faceId='b';expect(()=>calculator.verify(data,bad)).toThrow();
+ const soft=structuredClone(receipt.allocations);soft[0].patternSoftViolations=['fake'];expect(()=>calculator.verify(data,soft)).toThrow();
+});
+it('invalid transparent images are not interpreted as verified face textures',()=>{
+ const im=image('transparent',()=>100);im.data[3]=0;expect(()=>analyzePatternPixels(im)).toThrow('透明');
+});

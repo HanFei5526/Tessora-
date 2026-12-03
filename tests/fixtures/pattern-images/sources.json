@@ -1,0 +1,22 @@
+[
+  {
+    "asset": "Tiles138",
+    "file": "ambientcg-tiles138-color.jpg",
+    "source": "https://ambientcg.com/view?id=Tiles138",
+    "download": "https://ambientcg.com/get?file=Tiles138_1K-JPG.zip",
+    "method": "surface-photogrammetry (official asset page)",
+    "license": "CC0-1.0",
+    "sha256": "b51a2322090801b0764dcfac598b1355812e68c661a715c3bc69cbd5b0f9ed46",
+    "bytes": 1098452
+  },
+  {
+    "asset": "Wood092",
+    "file": "ambientcg-wood092-color.jpg",
+    "source": "https://ambientcg.com/view?id=Wood092",
+    "download": "https://ambientcg.com/get?file=Wood092_1K-JPG.zip",
+    "method": "surface-photogrammetry (official asset page)",
+    "license": "CC0-1.0",
+    "sha256": "ce1a9a76fb043038eef3d6cf21d93595db3751a0d037dfbc6811eb76add4722a",
+    "bytes": 877470
+  }
+]

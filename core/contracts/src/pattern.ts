@@ -10,6 +10,7 @@ export interface PatternFaceFeatures {
   readonly analysisVersion: string;
   readonly widthPx: number;
   readonly heightPx: number;
+  /** Axis angle in pixel X-right/Y-down coordinates, not a physical installation angle. */
   readonly dominantDirectionDeg: number | null;
   readonly directionStrength: number;
   readonly gradientEnergy: number;

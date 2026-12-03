@@ -1,0 +1,20 @@
+<!doctype html><meta charset="utf-8"><title>GEO009 public image probe</title><pre id="results">running</pre><script type="module">
+import {analyzePatternPixels,comparePatternEdges} from '../../../core/geometry/src/pattern';
+try {
+ const sources=await(await fetch('./sources.json')).json();const measurements=[];
+ for(const source of sources){
+  const image=new Image();image.src='./'+source.file;await image.decode();
+  const canvas=document.createElement('canvas');canvas.width=256;canvas.height=256;const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0,256,256);
+  const features=analyzePatternPixels({faceId:source.asset,width:256,height:256,data:ctx.getImageData(0,0,256,256).data});
+  const comparison=comparePatternEdges(features,0,'right',features,90,'left');
+  const rotated=document.createElement('canvas');rotated.width=256;rotated.height=256;const rc=rotated.getContext('2d');rc.translate(0,256);rc.rotate(-Math.PI/2);rc.drawImage(canvas,0,0);
+  const again=analyzePatternPixels({faceId:source.asset+'-rotated',width:256,height:256,data:rc.getImageData(0,0,256,256).data});
+  if(features.continuity!=='unknown'||again.continuity!=='unknown'||![features.gradientEnergy,features.directionStrength,comparison.similarity].every(Number.isFinite))throw Error('Invalid feature receipt');
+  let rotationAxisErrorDeg=null;
+  if(features.dominantDirectionDeg!==null&&again.dominantDirectionDeg!==null){const d=Math.abs((features.dominantDirectionDeg+90)%180-again.dominantDirectionDeg);rotationAxisErrorDeg=Math.min(d,180-d);if(rotationAxisErrorDeg>1)throw Error('Rotation axis mismatch');}
+  measurements.push({asset:source.asset,sha256:source.sha256,sourceDimensions:[image.naturalWidth,image.naturalHeight],analysisDimensions:[256,256],dominantDirectionDeg:features.dominantDirectionDeg,directionStrength:features.directionStrength,gradientEnergy:features.gradientEnergy,confidence:features.confidence,rotationSimilarity:features.rotationSimilarity,edgeComparison:comparison,rotationAxisErrorDeg,continuity:features.continuity});
+ }
+ window.patternRealProbe={ok:true,measurements};
+}catch(error){window.patternRealProbe={ok:false,error:String(error)};}
+document.querySelector('#results').textContent=JSON.stringify(window.patternRealProbe,null,2);
+</script>

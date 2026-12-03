@@ -18,7 +18,7 @@ function validateImage(image:PatternPixelImage) {
  if(!image.faceId.trim()||!Number.isSafeInteger(image.width)||!Number.isSafeInteger(image.height)||image.width<3||image.height<3
   ||image.width*image.height>4_194_304||image.data.length!==image.width*image.height*4)throw Error('花纹图片须为3像素以上、最多4194304像素的完整RGBA数据。');
  // No DOM, no color-profile or perspective inference: the app must confirm the face rectangle.
- for(let i=0;i<image.data.length;i++){const n=image.data[i];if(!Number.isFinite(n)||n<0||n>255)throw Error('图片像素无效。');}
+ for(let i=0;i<image.data.length;i++){const n=image.data[i];if(!Number.isFinite(n)||n<0||n>255)throw Error('图片像素无效。');if(i%4===3&&n<250)throw Error('请先确认不含透明背景的完整砖面。');}
 }
 /** Global gradient structure tensor; direction is an image-plane axis (X right / Y down). */
 export function analyzePatternPixels(image:PatternPixelImage):PatternFaceFeatures {
@@ -49,7 +49,7 @@ export function analyzePatternPixels(image:PatternPixelImage):PatternFaceFeature
 function sampleEdge(features:PatternFaceFeatures,u:number,v:number):PatternRGB {
  const edge:PatternEdge=u===0?'left':u===1?'right':v===0?'top':'bottom';
  const values=features.edgeSamples[edge],t=edge==='left'||edge==='right'?v:u;
- if(!values.length)throw Error('缺少可比较的砖面边缘数据。');
+ if(!values.length||values.length>1024||values.some(rgb=>rgb.length!==3||rgb.some(n=>!Number.isFinite(n)||n<0||n>1)))throw Error('缺少有效的砖面边缘数据。');
  return values[Math.min(values.length-1,Math.round(t*(values.length-1)))];
 }
 /** Samples run left-to-right for top/bottom and top-to-bottom for left/right. */

@@ -1,4 +1,5 @@
-import type { MultiPolygon, Point, Polygon, TileInstance, TileSpec } from '@tessora/contracts';
+import { validateMaterialPattern, faceForDemand, checkPatternPlacement } from './pattern-constraints';
+import type { MaterialPatternContext, MultiPolygon, Point, Polygon, TileInstance, TileSpec } from '@tessora/contracts';
 import type { GeometryAdapter } from '@tessora/geometry-adapter';
 
 /** Browser port of GEO-007's containment/difference rules, not a native solver binding. */
@@ -7,11 +8,13 @@ export interface MaterialInput {
   readonly tiles: readonly TileInstance[];
   readonly kerfMm: number;
   readonly allowRotation: boolean;
+  readonly pattern?: MaterialPatternContext;
 }
-interface Demand { id: string; shape: Polygon; area: number; full: boolean; roundingBound: number }
-export interface MaterialEntity { id: string; rootId: string; shape: Polygon }
+interface Demand { tileInstanceId: string; faceId?: string; id: string; shape: Polygon; area: number; full: boolean; roundingBound: number }
+export interface MaterialEntity { id: string; rootId: string; shape: Polygon; faceId?: string }
 export interface MaterialAllocation {
   demandId: string; sourceId: string; rootId: string; source: Polygon; piece: Polygon;
+  faceId?: string; patternSoftViolations?: readonly string[];
   rotation: number; translation: Point; loss: MultiPolygon; residuals: readonly MaterialEntity[];
 }
 export interface MaterialEstimate {
@@ -60,7 +63,7 @@ function transform(p: Polygon, rotation: number, x: number, y: number): Polygon 
 function demandsFor(input: MaterialInput): Demand[] {
   return input.tiles.flatMap(tile => tile.components.map(component => {
     const [x, y] = bounds(component.shape);
-    return { id: JSON.stringify([tile.id, component.id]), shape: transform(component.shape, 0, -x, -y),
+    return { tileInstanceId: tile.id, faceId: input.pattern ? faceForDemand(input.pattern,tile.id) : undefined, id: JSON.stringify([tile.id, component.id]), shape: transform(component.shape, 0, -x, -y),
       area: materialArea(component.shape), full: tile.components.length === 1 &&
         Math.abs(materialArea(component.shape) - input.tile.widthMm * input.tile.heightMm) <= areaTolerance,
       roundingBound: roundingAreaBound(component.shape) };
@@ -79,9 +82,9 @@ export function createMaterialCalculator(adapter: GeometryAdapter, policyId: str
     if (!result.ok) throw Error(result.issues.map(x => x.message).join(' / '));
     return result.value;
   }
-  function original(input: MaterialInput, count: number): MaterialEntity {
+  function original(input: MaterialInput, count: number, faceId?: string): MaterialEntity {
     const id = `stock-${count}`;
-    return { id, rootId: id, shape: { outer: [[0, 0], [input.tile.widthMm, 0],
+    return { id, rootId: id, faceId, shape: { outer: [[0, 0], [input.tile.widthMm, 0],
       [input.tile.widthMm, input.tile.heightMm], [0, input.tile.heightMm]], holes: [] } };
   }
   function fits(source: Polygon, piece: Polygon) {
@@ -89,7 +92,7 @@ export function createMaterialCalculator(adapter: GeometryAdapter, policyId: str
       totalArea(boolean('difference', [piece], [source])) <= areaTolerance;
   }
   function options(source: MaterialEntity, demand: Demand, input: MaterialInput, limit: number) {
-    if (materialArea(source.shape) + areaTolerance < demand.area) return [];
+    if (source.faceId !== demand.faceId || materialArea(source.shape) + areaTolerance < demand.area) return [];
     const [left, bottom, right, top] = bounds(source.shape);
     const found: { rotation: number; translation: Point; piece: Polygon }[] = [];
     for (const rotation of input.allowRotation ? [0, 90, 180, 270] : [0]) {
@@ -106,7 +109,7 @@ export function createMaterialCalculator(adapter: GeometryAdapter, policyId: str
       }
       for (const translation of offsets.values()) {
         const piece = transform(demand.shape, rotation, ...translation);
-        if (fits(source.shape, piece)) found.push({ rotation, translation, piece });
+        if (fits(source.shape, piece) && (!input.pattern || checkPatternPlacement(input.pattern,demand.tileInstanceId,source.faceId!,rotation,piece,fits).allowed)) found.push({ rotation, translation, piece });
         if (found.length >= limit) return found;
       }
     }
@@ -118,14 +121,16 @@ export function createMaterialCalculator(adapter: GeometryAdapter, policyId: str
     const loss = input.kerfMm > 0 ? boolean('difference',
       boolean('intersection', [source.shape], offset(piece, input.kerfMm)), [piece]) : [];
     const remainder = boolean('difference', boolean('difference', [source.shape], [piece]), loss);
-    const residuals = remainder.map((shape, i) => ({ id: `${source.rootId}:step-${state.allocations.length}:part-${i}`, rootId: source.rootId, shape }));
+    const residuals = remainder.map((shape, i) => ({ id: `${source.rootId}:step-${state.allocations.length}:part-${i}`, rootId: source.rootId, faceId: source.faceId, shape }));
     if (fresh) state.count++;
     state.available = [...state.available.filter(n => n.id !== source.id), ...residuals];
-    state.allocations.push({ demandId: demand.id, sourceId: source.id, rootId: source.rootId,
+    const patternSoftViolations = input.pattern ? checkPatternPlacement(input.pattern,demand.tileInstanceId,source.faceId!,rotation,piece,fits).softViolations : undefined;
+    state.allocations.push({ faceId: source.faceId, patternSoftViolations, demandId: demand.id, sourceId: source.id, rootId: source.rootId,
       source: source.shape, piece, rotation, translation, loss, residuals });
   }
   /** Independently replay every allocation; no search decisions are trusted by the receipt. */
   function verify(input: MaterialInput, allocations: readonly MaterialAllocation[]) {
+    if (input.pattern) validateMaterialPattern(input.pattern,input.tile.id,input.tiles.map(t=>t.id));
     const demands = new Map(demandsFor(input).map(d => [d.id, d]));
     const live = new Map<string, MaterialEntity>();
     const seen = new Set<string>();
@@ -141,15 +146,20 @@ export function createMaterialCalculator(adapter: GeometryAdapter, policyId: str
       if (!live.has(allocation.sourceId)) {
         if (allocation.sourceId !== allocation.rootId || used.has(allocation.rootId) ||
             !/^stock-\d+$/.test(allocation.rootId)) throw Error('材料已消费或来源无效。');
-        const source = original(input, Number(allocation.rootId.slice(6)));
+        const source = original(input, Number(allocation.rootId.slice(6)), demand.faceId);
         live.set(source.id, source); used.add(source.id); identities.add(source.id);
       }
       const source = live.get(allocation.sourceId)!;
-      if (source.rootId !== allocation.rootId ||
+      if (source.faceId !== allocation.faceId || source.faceId !== demand.faceId || source.rootId !== allocation.rootId ||
           !(input.allowRotation ? [0,90,180,270] : [0]).includes(allocation.rotation)) throw Error('来源或旋转不符。');
       if (totalArea(boolean('difference', [source.shape], [allocation.source])) +
           totalArea(boolean('difference', [allocation.source], [source.shape])) > areaTolerance) throw Error('来源几何追溯不一致。');
       const piece = transform(demand.shape, allocation.rotation, ...allocation.translation);
+      if(input.pattern){
+        const check=checkPatternPlacement(input.pattern,demand.tileInstanceId,source.faceId!,allocation.rotation,piece,fits);
+        if(!check.allowed)throw Error('材料分配不满足已确认的花纹硬约束。');
+        if(JSON.stringify(check.softViolations)!==JSON.stringify(allocation.patternSoftViolations))throw Error('花纹软偏好取舍记录不一致。');
+      }
       const normalization = Math.abs(demand.area-materialArea(piece));
       // Local translation and quarter-turns preserve exact area. Only grid rounding may differ.
       const demandPrecisionBound = demand.roundingBound + 1e-6;
@@ -179,7 +189,7 @@ export function createMaterialCalculator(adapter: GeometryAdapter, policyId: str
       }
       live.delete(source.id);
       for (const residual of allocation.residuals) {
-        if (identities.has(residual.id) || residual.rootId !== source.rootId ||
+        if (identities.has(residual.id) || residual.rootId !== source.rootId || residual.faceId !== source.faceId ||
             !remainder.some(p => totalArea(boolean('difference', [p], [residual.shape])) +
               totalArea(boolean('difference', [residual.shape], [p])) <= areaTolerance)) throw Error('余料形状或身份错误。');
         live.set(residual.id, residual); identities.add(residual.id);
@@ -201,6 +211,7 @@ export function createMaterialCalculator(adapter: GeometryAdapter, policyId: str
   function calculate(input: MaterialInput, budgetMs = 1200): MaterialEstimate {
     if (![input.tile.widthMm, input.tile.heightMm].every(n => Number.isFinite(n) && n > 0) ||
         !Number.isFinite(input.kerfMm) || input.kerfMm < 0) throw Error('瓷砖尺寸或切缝无效。');
+    if (input.pattern) validateMaterialPattern(input.pattern,input.tile.id,input.tiles.map(t=>t.id));
     const started = Date.now();
     const demands = demandsFor(input);
     if (new Set(demands.map(d => d.id)).size !== demands.length || demands.some(d => d.area <= 0)) throw Error('构件身份或面积无效。');
@@ -216,9 +227,9 @@ export function createMaterialCalculator(adapter: GeometryAdapter, policyId: str
           if (placement) { consume(state, source, demand, placement, input, false); found = true; break; }
         }
         if (!found) {
-          const source = original(input, state.count);
+          const source = original(input, state.count, demand.faceId);
           const placement = options(source, demand, input, 1)[0];
-          if (!placement) throw Error('需求构件无法放入声明规格的原砖。');
+          if (!placement) throw Error(input.pattern ? '需求构件无法在已确认花纹及旋转约束下放入原砖。' : '需求构件无法放入声明规格的原砖。');
           consume(state, source, demand, placement, input, true);
         }
       }
@@ -243,7 +254,7 @@ export function createMaterialCalculator(adapter: GeometryAdapter, policyId: str
         if (Date.now() > deadline) { beam = []; break; }
         const next: State[] = [];
         for (const state of beam) {
-          const sources = [...state.available, original(input, state.count)];
+          const sources = [...state.available, original(input, state.count, demand.faceId)];
           for (const source of sources) {
             if (Date.now() > deadline) break;
             for (const placement of options(source, demand, input, 2)) {

@@ -1,15 +1,8 @@
-import type { MetricValue } from '@tessora/contracts';
+import type { MetricValue, PatternFaceFeatures, PatternEdge as ContractPatternEdge } from '@tessora/contracts';
 
-export type PatternEdge='top'|'right'|'bottom'|'left';
-export interface PatternFaceInput {
-  readonly faceId:string;
-  readonly analysisVersion:string;
-  readonly dominantDirectionDeg:number|null;
-  readonly directionStrength:number;
-  readonly confidence:number;
-  readonly source:'image-inferred';
-  readonly edgeSamples:Readonly<Record<PatternEdge,readonly (readonly [number,number,number])[]>>;
-}
+export type PatternEdge=ContractPatternEdge;
+/** Contract RGB samples are normalized to [0,1], not byte values. */
+export type PatternFaceInput=Pick<PatternFaceFeatures,'faceId'|'analysisVersion'|'dominantDirectionDeg'|'directionStrength'|'confidence'|'source'|'edgeSamples'>;
 export interface PatternAssignment {
   readonly tileId:string;
   readonly faceId:string;
@@ -57,7 +50,7 @@ export function evaluatePattern(input:{readonly faces:readonly PatternFaceInput[
     if(!face.faceId||!face.analysisVersion||!Number.isFinite(face.directionStrength)||face.directionStrength<0||face.directionStrength>1
       ||!Number.isFinite(face.confidence)||face.confidence<0||face.confidence>1
       ||(face.dominantDirectionDeg!==null&&!Number.isFinite(face.dominantDirectionDeg))
-      ||!Object.values(face.edgeSamples).every(samples=>samples.length>0&&samples.every(rgb=>rgb.length===3&&rgb.every(v=>Number.isFinite(v)&&v>=0&&v<=255))))violations.push('invalid-image-features');
+      ||!Object.values(face.edgeSamples).every(samples=>samples.length>0&&samples.every(rgb=>rgb.length===3&&rgb.every(v=>Number.isFinite(v)&&v>=0&&v<=1))))violations.push('invalid-image-features');
   }
   for(const assignment of input.assignments)if(!faces.has(assignment.faceId)||!Number.isFinite(assignment.rotationDeg)||assignment.rotationDeg%90!==0)violations.push('invalid-face-or-rotation');
   for(const rule of input.rules??[]){
@@ -85,7 +78,7 @@ export function evaluatePattern(input:{readonly faces:readonly PatternFaceInput[
     const a=assignments.get(link.firstTileId),b=assignments.get(link.secondTileId);
     if(!a||!b)return {feasible:false,violations:['unknown-neighbor'],metrics:[]};
     const x=rotatedSamples(faces.get(a.faceId)!,a.rotationDeg,link.firstEdge),y=rotatedSamples(faces.get(b.faceId)!,b.rotationDeg,link.secondEdge);
-    if(x.length===y.length){edgeSum+=x.reduce((sum,rgb,i)=>sum+rgb.reduce((s,v,c)=>s+Math.abs(v-y[i][c]),0),0)/(x.length*3*255);edges++;}
+    if(x.length===y.length){edgeSum+=x.reduce((sum,rgb,i)=>sum+rgb.reduce((s,v,c)=>s+Math.abs(v-y[i][c]),0),0)/(x.length*3);edges++;}
     if(a.faceId===b.faceId)repeats++;
     for(const rule of input.rules??[]){
       if(!rule.confirmed||rule.source==='image-inferred'||!rule.allowedNeighbors)continue;

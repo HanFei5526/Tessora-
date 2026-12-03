@@ -1,3 +1,7 @@
+import { createSpikeAdapter, spikePolicy } from '@tessora/geometry-adapter/experimental';
+import { createStraightCoverageEngine, createMaterialCalculator, materialArea } from '@tessora/geometry';
+import { fixtures } from '@tessora/fixtures';
+import { analyzePatternPixels, patternDirectionInMaterial, comparePatternEdges } from '@tessora/geometry';
 import { expect, it } from 'vitest';
 import { evaluatePattern, selectDesignCandidates } from '@tessora/design';
 import type { PatternFaceInput } from '@tessora/design';
@@ -82,4 +86,49 @@ it('registry validates actual registered tool permissions and output rather than
   await expect(registry.invoke('read',1,new Set(['read']))).resolves.toBe(2);
   await expect(registry.invoke('read',1,new Set())).rejects.toThrow('permission');
   await expect(registry.invoke('read',3,new Set(['read']))).rejects.toThrow('input');
+});
+
+it('P03/P11 real RGBA features use normalized edges: black/white discrepancy is one, not 1/255',()=>{
+  const image=(faceId:string,value:number)=>({faceId,width:8,height:8,data:Array.from({length:8*8*4},(_,i)=>i%4===3?255:value)});
+  const black=analyzePatternPixels(image('black',0)),white=analyzePatternPixels(image('white',255));
+  const input={faces:[black,white],assignments:[{tileId:'1',faceId:'black',rotationDeg:0},{tileId:'2',faceId:'white',rotationDeg:0}],adjacency:[{firstTileId:'1',secondTileId:'2',firstEdge:'right' as const,secondEdge:'left' as const}]};
+  expect(evaluatePattern(input).metrics.find(m=>m.id==='pattern-edge-color-difference')?.value).toEqual({state:'measured',value:1});
+  expect(comparePatternEdges(black,0,'right',white,0,'left').meanAbsoluteDifference).toBe(1);
+});
+it('P02 physical direction comes from actual image and material aspect conversion, never image Y-down as world Y-up',()=>{
+  const width=16,height=16,data=Array.from({length:width*height*4},(_,i)=>i%4===3?255:((Math.floor(i/4)%width+Math.floor(Math.floor(i/4)/width))*8));
+  const features=analyzePatternPixels({faceId:'diagonal',width,height,data});
+  const direction=patternDirectionInMaterial(features,{id:'tile',widthMm:600,heightMm:300});
+  const result=evaluatePattern({faces:[features],assignments:[{tileId:'1',faceId:'diagonal',rotationDeg:0}],adjacency:[],materialDirections:{diagonal:direction},referenceDirectionDeg:direction!});
+  expect(result.metrics[0].value).toEqual({state:'measured',value:0});
+});
+it('explicit cancel stops a hanging tool promptly and does not leave an applicable proposal',async()=>{
+  const controller=createCopilotController({getContext:()=>context,search:()=>new Promise(()=>{}),apply:async()=>{}});
+  const pending=controller.run({text:'优化',timeBudgetMs:1000});
+  controller.cancel();
+  expect((await pending).state).toBe('cancelled');
+});
+
+it('A12/A14 actual geometry and material ports run twice; application callback can undo the applied real layout',async()=>{
+  const adapter=await createSpikeAdapter(),geometry=createStraightCoverageEngine(adapter,4000),materials=createMaterialCalculator(adapter,spikePolicy);
+  const fixture=fixtures[0],domain={...fixture.input,policyId:spikePolicy};
+  const {createSpatialEngine}=await import('@tessora/spatial');
+  const built=await createSpatialEngine(adapter).buildDomain(domain);
+  if(!built.ok)throw Error('Domain failed');
+  const liveContext:CopilotContext={...context,tile:fixture.tile,layout:fixture.layout,locks:{material:true}};
+  const layouts=new Map<string,typeof fixture.layout>();let calls=0,current=fixture.layout;const history:typeof current[]=[];
+  const controller=createCopilotController({getContext:()=>liveContext,search:async(_intent,budget)=>{
+    calls++;
+    const layout={...fixture.layout,offsetMm:[budget.iteration*10,0] as const};
+    const result=await geometry.calculateCoverage({domain:built.value,tile:fixture.tile,layout});
+    if(!result.ok)throw Error('Geometry failed');
+    const estimate=materials.calculate({tile:fixture.tile,tiles:result.value.tiles,kerfMm:0,allowRotation:false});
+    const id='computed-'+calls;layouts.set(id,layout);
+    return [{id,version:{spaceRevision:'s1',designRevision:'d1'},parameters:{tileId:fixture.tile.id,widthMm:fixture.tile.widthMm,heightMm:fixture.tile.heightMm,angleDegrees:layout.angleDegrees,offsetMm:layout.offsetMm},metrics:{'material-count':estimate.stockCount,'installed-area':result.value.tiles.flatMap(t=>t.components).reduce((n,c)=>n+materialArea(c.shape),0)},evidenceIds:result.value.tiles.flatMap(t=>t.components.map(c=>result.value.id+':'+c.id))}];
+  },apply:async c=>{const next=layouts.get(c.id);if(!next)throw Error('Forged layout');history.push(current);current=next;}});
+  const result=await controller.run({text:'保持规格不变，尽量节省材料',maxIterations:2});
+  expect(result.state).toBe('ready');expect(calls).toBe(2);
+  expect(result.candidates.every(c=>(c.metrics['installed-area']??0)>0)).toBe(true);
+  expect((await controller.confirm({proposalId:result.proposalId!,candidateId:result.candidates[0].id,confirmed:true})).ok).toBe(true);
+  expect(current.offsetMm).toEqual([10,0]);current=history.pop()!;expect(current).toEqual(fixture.layout);
 });

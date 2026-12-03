@@ -1,5 +1,6 @@
+import type { recommendStudio as recommend } from './pattern-studio';
 import type { runZoneStudio as calculate, findTilingRoomIds as identify } from './studio-engine';
-export type StudioRequest = {id:number;kind:'layout';args:Parameters<typeof calculate>} | {id:number;kind:'rooms';args:Parameters<typeof identify>};
+export type StudioRequest = {id:number;kind:'recommend';args:Parameters<typeof recommend>} | {id:number;kind:'layout';args:Parameters<typeof calculate>} | {id:number;kind:'rooms';args:Parameters<typeof identify>};
 export type StudioResponse = {id:number;ok:true;value:Awaited<ReturnType<typeof calculate>> | string[]} | {id:number;ok:false;message:string};
 let worker: Worker | undefined;
 let serial = 0;
@@ -41,3 +42,5 @@ export async function runZoneStudio(...args: Parameters<typeof calculate>): Retu
 export async function findTilingRoomIds(...args: Parameters<typeof identify>): ReturnType<typeof identify> {
   return await request('rooms',args) as Awaited<ReturnType<typeof identify>>;
 }
+
+export async function recommendStudio(...args:Parameters<typeof recommend>):ReturnType<typeof recommend>{return await request('recommend',args) as Awaited<ReturnType<typeof recommend>>;}

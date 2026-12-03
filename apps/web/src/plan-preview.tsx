@@ -1,8 +1,11 @@
+import type { MaterialEstimate } from '@tessora/geometry';
+import { TileTextureLayer } from './tile-texture-layer';
+import type { SurfaceProject } from './tile-surfaces';
 import { gridWallAlignment } from './grid-alignment';
 import { summarizeTiles } from './tile-summary';
 import { useEffect, useRef, useState } from 'react';
 import type { MouseEvent, PointerEvent, WheelEvent } from 'react';
-import type { FloorPlan, Point, Polygon, TileInstance, TilingZone, Wall } from '@tessora/contracts';
+import type { FloorPlan, Point, Polygon, TileInstance, TileSpec, TilingZone, Wall } from '@tessora/contracts';
 import { openingFootprint } from '@tessora/spatial';
 import { findWallHit, snapPoint } from './snap';
 import type { SnapGuide, SnapOptions } from './snap';
@@ -95,6 +98,8 @@ export interface UnderlayConfig {
 export interface ZoneTileLayer {
   readonly zoneId: string;
   readonly tiles: readonly TileInstance[];
+  readonly tile?: TileSpec;
+  readonly materialEstimate?:MaterialEstimate;
 }
 
 export type DoorDragTarget = Pick<NonNullable<ReturnType<typeof findWallHit>>, 'wallId' | 'wallLengthMm'> & {
@@ -104,6 +109,7 @@ export type DoorDragTarget = Pick<NonNullable<ReturnType<typeof findWallHit>>, '
 export const defaultColumnSizeMm = 400;
 
 interface PreviewProps {
+  readonly surfaces?: SurfaceProject;
   readonly plan: FloorPlan;
   readonly name: string;
   readonly selected: ShapeSelection | null;
@@ -130,7 +136,7 @@ interface PreviewProps {
 }
 
 export function PlanPreview({
-  plan, name, selected, marqueeMode = false, selections = [], onBoxSelect, activeZoneId, zones = [], zoneTiles, toolMode, drawing,
+  surfaces, plan, name, selected, marqueeMode = false, selections = [], onBoxSelect, activeZoneId, zones = [], zoneTiles, toolMode, drawing,
   snapOptions, underlay, fitTrigger = 0, narrowThresholdMm = 50,
   onHoverPoint, onAdd, onPlaceOpening, onOpeningDrag, onSelect, onVertex, onVertexDrag, onGridDrag,
 }: PreviewProps) {
@@ -592,6 +598,7 @@ export function PlanPreview({
                 vectorEffect="non-scaling-stroke"
               />
             )))}
+            {layer.tile && <TileTextureLayer tiles={layer.tiles} tile={layer.tile} surfaces={surfaces} estimate={layer.materialEstimate} />}
           </g>
         );
       })}

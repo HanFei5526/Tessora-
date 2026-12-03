@@ -1,3 +1,4 @@
+import type { PatternLayoutView } from './pattern-model';
 import { createStudioAdapter, studioPolicy } from '@tessora/geometry-adapter';
 import { createStraightCoverageEngine } from '@tessora/geometry';
 import { createSpatialEngine } from '@tessora/spatial';
@@ -9,6 +10,7 @@ import type {
 } from '@tessora/contracts';
 
 export interface StudioResult {
+  readonly pattern?:PatternLayoutView;
   readonly tile: TileSpec;
   readonly id: string;
   readonly zoneId: string;

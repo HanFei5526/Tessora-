@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { materialPatternContext } from './tile-surfaces';
+import type { SurfaceProject } from './tile-surfaces';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { materialInputKey } from '@tessora/geometry';
 import type { MaterialEstimate, MaterialInput } from '@tessora/geometry';
 import type { StudioResult } from './studio-engine';
@@ -6,13 +8,14 @@ import type { StudioResult } from './studio-engine';
 type Calculation = { key: string; state: 'running' } | { key: string; state: 'failed'; message: string }
   | { key: string; state: 'ready'; result: MaterialEstimate };
 
-export function MaterialEstimatePanel({ result }: { result: StudioResult }) {
+export function MaterialEstimatePanel({ result,surfaces,onEstimate }: { result: StudioResult;surfaces?:SurfaceProject;onEstimate?:(estimate:MaterialEstimate|undefined)=>void }) {
+  const notify=useRef(onEstimate);notify.current=onEstimate;
   const [kerfMm, setKerfMm] = useState(0);
   const [allowRotation, setAllowRotation] = useState(true);
   const [retry, setRetry] = useState(0);
   const [calculation, setCalculation] = useState<Calculation>();
-  const input: MaterialInput = useMemo(() => ({ tile: result.tile, tiles: result.tiles, kerfMm, allowRotation }),
-    [result.tile, result.tiles, kerfMm, allowRotation]);
+  const input: MaterialInput = useMemo(() => ({ tile: result.tile, tiles: result.tiles, kerfMm, allowRotation,pattern:materialPatternContext(surfaces,result.tile,result.tiles) }),
+    [result.tile, result.tiles, kerfMm, allowRotation,surfaces]);
   const key = useMemo(() => materialInputKey(input), [input]);
   useEffect(() => {
     let worker: Worker | undefined;
@@ -52,6 +55,7 @@ export function MaterialEstimatePanel({ result }: { result: StudioResult }) {
   }, [key, retry]);
   const current = calculation?.key === key ? calculation : undefined;
   const estimate = current?.state === 'ready' ? current.result : undefined;
+  useEffect(()=>{notify.current?.(estimate);},[estimate]);
   const area = (value: number) => (value / 1e6).toLocaleString('zh-CN', { maximumFractionDigits: 4 });
   return <section className="material-estimate" aria-labelledby="material-estimate-heading">
     <h3 id="material-estimate-heading">材料核算预估</h3>

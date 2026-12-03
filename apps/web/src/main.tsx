@@ -1,3 +1,7 @@
+import { surfaceRevision } from './tile-surfaces';
+import type { MaterialEstimate } from '@tessora/geometry';
+import { SurfacePanel } from './surface-panel';
+import type { AssistantHistoryEntry } from './tile-surfaces';
 import { projectRepository } from './project-repository';
 import type { ProjectRecord } from './project-repository';
 import { loadProject, parseProjectFile } from './project-file';
@@ -120,6 +124,7 @@ function Workbench() {
   const narrowThreshold = 50;
   const [showAssist, setShowAssist] = useState(false);
   const [quickText, setQuickText] = useState('');
+  const [assistantHistory,setAssistantHistory] = useState<readonly AssistantHistoryEntry[]>([]);
   const [fixtureId, setFixtureId] = useState('');
   const [toolMode, setToolMode] = useState<CanvasToolMode>('wall');
   const [drawing, setDrawing] = useState<DrawingState | undefined>({ kind: 'wall', points: [] });
@@ -138,6 +143,7 @@ function Workbench() {
   const [underlay, setUnderlay] = useState<UnderlayConfig | undefined>(undefined);
   const [calibrateDistanceMm, setCalibrateDistanceMm] = useState(4000);
 
+  const [materialTextures,setMaterialTextures] = useState<Readonly<Record<string,{layoutId:string;surfaceKey:string;estimate:MaterialEstimate}>>>({});
   const [zoneResults, setZoneResults] = useState<Readonly<Record<string, StudioResult>>>({});
   const [candidates, setCandidates] = useState<readonly StudioResult[]>([]);
   const [previewResult, setPreviewResult] = useState<StudioResult | undefined>(undefined);
@@ -238,7 +244,7 @@ function Workbench() {
   const storageQueue = useRef(Promise.resolve());
   const currentDraft = useRef(workspace.draft);
   currentDraft.current = workspace.draft;
-  function projectFile(): ProjectFile { return {version:3,fixtureId,draft,underlay,calibrateDistanceMm}; }
+  function projectFile(): ProjectFile { return {version:4,fixtureId,draft,underlay,calibrateDistanceMm,assistantHistory}; }
   function applyProject(value: ProjectFile) {
     cancelPending();
     setMultiSelection([]);
@@ -251,6 +257,7 @@ function Workbench() {
       activeZoneId: restoredZones.some(zone => zone.id === value.draft.activeZoneId) ? value.draft.activeZoneId : restoredZones[0]?.id ?? ''}});
     setFixtureId(value.fixtureId);
     setUnderlay(value.underlay);
+    setAssistantHistory(value.assistantHistory??[]);
     setCalibrateDistanceMm(value.calibrateDistanceMm);
     setSelection(null);
     switchCanvasTool('select');
@@ -289,7 +296,7 @@ function Workbench() {
       }).catch(() => setSaveNotice('自动保存失败，旧记录保留；请导出项目备份。'));
     }, 600);
     return () => clearTimeout(timer);
-  }, [storageReady, workspace.draft, underlay, fixtureId, calibrateDistanceMm]);
+  }, [storageReady, workspace.draft, underlay, fixtureId, calibrateDistanceMm,assistantHistory]);
 
   useEffect(() => {
     const content = JSON.stringify(projectFile());
@@ -301,7 +308,7 @@ function Workbench() {
     };
     window.addEventListener('beforeunload',warnUnsaved);
     return () => window.removeEventListener('beforeunload',warnUnsaved);
-  }, [storageReady,workspace.draft,fixtureId,underlay,calibrateDistanceMm]);
+  }, [storageReady,workspace.draft,fixtureId,underlay,calibrateDistanceMm,assistantHistory]);
 
   const serial = useRef(0);
   const gridDrag = useRef<{ frame?: number; offset: Point; original?: StudioResult }>(undefined);
@@ -1088,10 +1095,12 @@ function Workbench() {
 
   const fixtureName = fixtures.find(item => item.id === fixtureId)?.name ?? '本地项目';
   const focus = activeDesign.focus;
-  const zoneTiles = Object.entries(zoneResults).map(([zoneId, res]) => ({
-    zoneId,
-    tiles: zoneId === activeZoneId && previewResult ? previewResult.tiles : res.tiles,
-  }));
+  const zoneTiles = Object.entries(zoneResults).map(([zoneId, res]) => {
+    const shown=zoneId===activeZoneId&&previewResult?previewResult:res;
+    const cached=materialTextures[zoneId];
+    return {zoneId,tile:shown.tile,tiles:shown.tiles,
+      materialEstimate:cached?.layoutId===shown.id&&cached.surfaceKey===surfaceRevision(draft.surfaces)?cached.estimate:undefined};
+  });
 
   const infoRooms = selectedRoom ? [selectedRoom] : draft.plan.rooms;
   const roomSummary = infoRooms.reduce((total, room) => {
@@ -1276,6 +1285,7 @@ function Workbench() {
 
           </div>
           <PlanPreview
+            surfaces={draft.surfaces}
             plan={displayDraft.plan}
             name={fixtureName}
             selected={selection}
@@ -1465,13 +1475,16 @@ function Workbench() {
 
               </form>
 
+              <section className="section settings-card"><SurfacePanel key={JSON.stringify([draft.plan.id,activeDesign.tile])} project={draft.surfaces} tile={activeDesign.tile} busy={busy}
+                onChange={surfaces=>{if(currentDraft.current.plan.id===draft.plan.id){setCandidates([]);setPreviewResult(undefined);commitDraft({...currentDraft.current,surfaces});}}}/></section>
+
               {activeResult && (
                 <section className="section settings-card results">
                   <h2>{viewingCandidate ? '候选预览' : '铺贴结果'}</h2>
                   {!viewingCandidate && <p className="muted">按住画布中的砖面拖动，即可试铺。</p>}
                   {viewingCandidate && <button onClick={() => setPreviewResult(undefined)}>返回已应用方案</button>}
                   <p>铺贴面积 {areaFormatter.format(activeResult.areaMm2 / 1e6)} m²</p>
-                  <MaterialEstimatePanel result={activeResult} />
+                  <MaterialEstimatePanel result={activeResult} surfaces={draft.surfaces} onEstimate={estimate=>setMaterialTextures(previous=>{const next={...previous};if(estimate)next[activeResult.zoneId]={layoutId:activeResult.id,surfaceKey:surfaceRevision(draft.surfaces),estimate};else delete next[activeResult.zoneId];return next;})} />
                   <MaterialPanel key={JSON.stringify([activeResult.id, activeResult.domain, activeDesign.tile])} result={activeResult} tile={activeDesign.tile} busy={busy} />
                   <details><summary>查看设计评价</summary><MetricList evaluations={activeResult.evaluations} />
                     <p className="muted">未指定重点范围时，完整率按整个铺贴范围计算。缺少参考或真实砖缝的指标显示待设参考或不适用。包络宽度不代表局部凹口宽度或施工标准。</p>

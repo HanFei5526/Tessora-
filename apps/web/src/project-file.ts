@@ -1,10 +1,13 @@
+import { validSurfaceProject, validAssistantHistory } from './tile-surfaces';
+import type { AssistantHistoryEntry } from './tile-surfaces';
 import { validateTileSpec, validateLayoutParameters, validateTilingZone, validatePolygon } from '@tessora/contracts';
 import { createSpatialEngine, validateNetPolygon } from '@tessora/spatial';
 import type { Draft } from './workspace';
 import type { UnderlayConfig } from './plan-preview';
 
 export interface ProjectFile {
-  readonly version: 3;
+  readonly version: 3 | 4;
+  readonly assistantHistory?: readonly AssistantHistoryEntry[];
   readonly fixtureId: string;
   readonly draft: Draft;
   readonly underlay?: UnderlayConfig;
@@ -15,9 +18,11 @@ const finitePoint = (value: unknown) => Array.isArray(value) && value.length ===
 const validator = createSpatialEngine({boolean() { throw Error('Validation cannot calculate'); }, offset() { throw Error('Validation cannot calculate'); }});
 function requireValid(ok: boolean, message: string): asserts ok { if (!ok) throw Error(message); }
 export function parseProjectFile(input: unknown): ProjectFile {
-  requireValid(object(input) && (input.version === 2 || input.version === 3), '不支持的项目文件版本。');
+  requireValid(object(input) && (input.version === 2 || input.version === 3 || input.version === 4), '不支持的项目文件版本。');
   requireValid(object(input.draft), '项目缺少设计数据。');
   const d = input.draft;
+  requireValid(d.surfaces === undefined || validSurfaceProject(d.surfaces), '砖面资源或用户确认数据无效。');
+  requireValid(input.assistantHistory === undefined || validAssistantHistory(input.assistantHistory), '协同调用记录无效。');
   const plan = validator.validatePlan(d.plan);
   requireValid(plan.ok, '户型数据无效，请检查墙体、门洞和空间引用。');
   requireValid(validateTileSpec(d.tile).ok && validateLayoutParameters(d.layout).ok, '瓷砖或铺贴参数无效。');
@@ -52,7 +57,7 @@ export function parseProjectFile(input: unknown): ProjectFile {
   }
   const distance = input.calibrateDistanceMm ?? 4000;
   requireValid(Number.isFinite(distance) && Number(distance) > 0, '校准长度无效。');
-  return {version:3,fixtureId:typeof input.fixtureId === 'string' ? input.fixtureId : '',draft:d as unknown as Draft,
+  return {...input,version:input.version === 4 ? 4 : 3,fixtureId:typeof input.fixtureId === 'string' ? input.fixtureId : '',draft:d as unknown as Draft,
     ...(underlay ? {underlay:underlay as unknown as UnderlayConfig} : {}),calibrateDistanceMm:Number(distance)};
 }
 

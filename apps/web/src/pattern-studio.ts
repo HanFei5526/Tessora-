@@ -1,0 +1,82 @@
+import { createStudioAdapter,studioPolicy } from '@tessora/geometry-adapter';
+import { createMaterialCalculator,patternDirectionInMaterial } from '@tessora/geometry';
+import type { GeometryAdapter } from '@tessora/geometry-adapter';
+import { evaluatePattern,selectDesignCandidates } from '@tessora/design';
+import type { PatternAdjacency,PatternRule } from '@tessora/design';
+import type { FloorPlan,LayoutParameters,Polygon,TileSpec,TilingZone,PatternEdge } from '@tessora/contracts';
+import { runZoneStudio } from './studio-engine';
+import type { StudioResult } from './studio-engine';
+import { materialPatternContext,surfaceRevision } from './tile-surfaces';
+import type { SurfaceMetadata } from './tile-surfaces';
+import type { PatternSearchInput } from './pattern-model';
+
+let adapterPromise:ReturnType<typeof createStudioAdapter>|undefined;
+function bounds(shape:Polygon){const xs=shape.outer.map(p=>p[0]),ys=shape.outer.map(p=>p[1]);return [Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)] as const;}
+/** Neighbor evidence uses installed faces at actual opposing tile boundaries, not just grid labels. */
+export function actualPatternAdjacency(layout:StudioResult):readonly PatternAdjacency[]{
+ const boxes=layout.tiles.filter(tile=>tile.components.length===1&&!tile.components[0].shape.holes.length&&tile.components[0].shape.outer.length===tile.nominal.outer.length&&tile.nominal.outer.every(p=>tile.components[0].shape.outer.some(q=>Math.hypot(p[0]-q[0],p[1]-q[1])<.001))).map(tile=>({tile,box:bounds(tile.nominal),pieces:tile.components.map(piece=>bounds(piece.shape))}));
+ const links:PatternAdjacency[]=[];const gap=layout.layout.jointMm,eps=.001;
+ for(let i=0;i<boxes.length;i++)for(let j=i+1;j<boxes.length;j++){
+  const a=boxes[i],b=boxes[j];
+  const relate=(first:typeof a,second:typeof b,horizontal:boolean)=>{
+   const [l1,b1,r1,t1]=first.box,[l2,b2,r2,t2]=second.box;
+   if(horizontal?Math.abs(l2-r1-gap)>eps:Math.abs(b2-t1-gap)>eps)return;
+   const touches=first.pieces.some(x=>second.pieces.some(y=>horizontal
+    ? Math.abs(x[2]-r1)<=eps&&Math.abs(y[0]-l2)<=eps&&Math.min(x[3],y[3])-Math.max(x[1],y[1])>eps
+    : Math.abs(x[3]-t1)<=eps&&Math.abs(y[1]-b2)<=eps&&Math.min(x[2],y[2])-Math.max(x[0],y[0])>eps));
+   if(touches)links.push({firstTileId:first.tile.id,secondTileId:second.tile.id,firstEdge:(horizontal?'right':'top') as PatternEdge,secondEdge:(horizontal?'left':'bottom') as PatternEdge});
+   void l1;void b1;void r2;void t2;
+  };
+  relate(a,b,true);relate(b,a,true);relate(a,b,false);relate(b,a,false);
+ }
+ return links;
+}
+export async function rankPatternLayouts(layouts:readonly StudioResult[],options:PatternSearchInput,adapter:GeometryAdapter):Promise<{current:StudioResult;candidates:readonly StudioResult[]}>{
+ if(!layouts.length)throw Error('没有真实铺贴候选。');
+ if(!Number.isFinite(options.kerfMm)||options.kerfMm<0)throw Error('材料切缝无效。');
+ const variants:{id:string;value:StudioResult;hardConstraintsSatisfied:boolean;metrics:Record<string,number|null>}[]=[];
+ for(const layout of layouts.slice(0,options.maxLayouts??12)){
+  if(layout.tiles.length>600)throw Error('当前花纹联合推荐支持600个砖位以内，请缩小区域；自由铺贴仍可使用。');
+  const faces=options.faces.filter(face=>face.tileId===layout.tile.id&&face.widthMm===layout.tile.widthMm&&face.heightMm===layout.tile.heightMm&&face.confirmed&&face.features);
+  const adjacency=faces.length?actualPatternAdjacency(layout):[];
+  for(let phase=0;phase<Math.max(1,Math.min(faces.length,4));phase++){
+   const assignment=layout.tiles.map((tile,index)=>({tileInstanceId:tile.id,faceId:faces[(index+phase)%faces.length]?.id??''}));
+   const rules:PatternRule[]=faces.map(face=>({source:'user-confirmed',confirmed:true,kind:'hard',faceId:face.id,allowedRotations:face.confirmed!.allowedRotations}));
+   const features=faces.map(face=>face.features!);
+   const evaluation=faces.length?evaluatePattern({faces:features,assignments:assignment.map(item=>({tileId:item.tileInstanceId,faceId:item.faceId,rotationDeg:layout.layout.angleDegrees})),adjacency,rules,
+    referenceDirectionDeg:options.referenceDirectionDeg,materialDirections:Object.fromEntries(faces.map(face=>[face.id,face.confirmed?.primaryDirectionDegrees??patternDirectionInMaterial(face.features!,layout.tile)]))}):{feasible:true,violations:[],metrics:[]};
+   if(!evaluation.feasible)continue;
+   const values:Record<string,number|null>={};
+   for(const metric of layout.evaluations)values[metric.metricId]=metric.value.state==='measured'?metric.value.value:null;
+   values['visual-integrity']=values['focus-full-tile-coverage']??null;values['edge-width']=values['min-cut-envelope-width']??null;
+   for(const metric of evaluation.metrics)values[metric.id]=metric.value.state==='measured'?metric.value.value:null;
+   const project:SurfaceMetadata={faces,enabled:true};
+   let material;
+   if(options.strategy!=='visual'){
+    try{material=createMaterialCalculator(adapter,studioPolicy).calculate({tile:layout.tile,tiles:layout.tiles,kerfMm:options.kerfMm,allowRotation:options.allowMaterialRotation,pattern:materialPatternContext(project,layout.tile,layout.tiles,assignment)});}
+    catch{continue;}
+    values['material-count']=material.stockCount;values['material-waste']=material.kerfAreaMm2;
+   }
+   const revision=surfaceRevision(project);const id=JSON.stringify([layout.id,revision,phase,options.strategy,options.referenceDirectionDeg]);
+   const value:StudioResult={...layout,id,pattern:{surfaceRevision:revision,strategy:options.strategy,assignments:assignment,metrics:evaluation.metrics,values,material,unavailableObjectives:[]}};
+   variants.push({id,value,hardConstraintsSatisfied:true,metrics:values});
+  }
+ }
+ const compared=selectDesignCandidates({candidates:variants,strategy:options.strategy,patternActive:options.faces.some(face=>face.confirmed)});
+ if(!compared.frontier.length)throw Error('没有可证明满足砖面方向和材料条件的候选，请检查已确认的方向或材料条件。');
+ const candidates=compared.frontier.slice(0,8).map(candidate=>({...candidate.value,pattern:{...candidate.value.pattern!,unavailableObjectives:compared.unavailableObjectives}}));
+ return {current:candidates[0],candidates};
+}
+export async function recommendStudio(plan:FloorPlan,zone:TilingZone,tile:TileSpec,layout:LayoutParameters,focus:Polygon|undefined,options:PatternSearchInput){
+ const allowed=options.allowedDirections??[layout.angleDegrees,0,90,180,270];
+ const directions=[...new Set(allowed.map(value=>((value%360)+360)%360))];
+ if(!directions.length||directions.some(value=>value%90!==0))throw Error('请使用已验证的直角方向。');
+ const layouts:StudioResult[]=[];
+ for(const angleDegrees of directions){
+  const computed=await runZoneStudio(plan,zone,tile,{...layout,angleDegrees},true,focus);
+  const unique=[...new Map([computed.current,...computed.candidates].map(candidate=>[JSON.stringify(candidate.layout),candidate])).values()];
+  layouts.push(...unique.slice(0,Math.max(1,Math.floor((options.maxLayouts??12)/directions.length))));
+ }
+ const adapter=await(adapterPromise??=createStudioAdapter(async url=>{const response=await fetch(url);if(!response.ok)throw Error('材料几何内核加载失败。');return response.arrayBuffer();}).catch(error=>{adapterPromise=undefined;throw error;}));
+ return rankPatternLayouts(layouts,options,adapter);
+}

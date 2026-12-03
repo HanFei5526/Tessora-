@@ -414,3 +414,12 @@ input[type="number"], .space-facts dd, .metrics dd, .tile-overview dd,
 .material-kerf { fill: #ad8769; }
 .material-domain { fill: #e5e9ec; stroke: #bac4cd; stroke-width: 1px; vector-effect: non-scaling-stroke; }
 .material-installed-location { fill: var(--accent); stroke: var(--accent-ink); stroke-width: 1px; vector-effect: non-scaling-stroke; }
+
+.surface-panel fieldset { border:0;padding:0;margin:12px 0;min-width:0; }
+.surface-panel label { display:block;margin-top:10px; }
+.surface-panel .check-item { display:flex;align-items:center;gap:8px; }
+.surface-panel .check-item input { width:auto; }
+.surface-preview { display:block;width:100%;height:140px;object-fit:contain;margin:12px 0;background:var(--surface-secondary);border-radius:8px; }
+.surface-rotations { display:flex;flex-wrap:wrap;gap:12px; }
+.texture-tile-outline { stroke:var(--drawing-joint);stroke-width:.8px; }
+.tile-texture-layer image { image-rendering:auto; }

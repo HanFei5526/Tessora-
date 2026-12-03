@@ -1,3 +1,4 @@
+import type { SurfaceProject } from './tile-surfaces';
 import { isCurrentResponse, validateLayoutParameters, validatePolygon, validateTileSpec } from '@tessora/contracts';
 import type {
   CalculationRequest, CalculationResponse, FloorPlan, LayoutParameters,
@@ -14,6 +15,7 @@ export interface ZoneDesign {
 }
 
 export interface Draft {
+  readonly surfaces?: SurfaceProject;
   readonly plan: FloorPlan;
   readonly tile: TileSpec;
   readonly layout: LayoutParameters;

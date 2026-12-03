@@ -1,0 +1,236 @@
+import type { DesignIntent, DesignScope } from '@tessora/contracts';
+import { createToolRegistry } from './registry';
+
+export interface CopilotContext {
+  readonly projectId: string;
+  readonly spaceRevision: string;
+  readonly designRevision: string;
+  readonly zoneId?: string;
+  readonly selectedRef?: {readonly kind: string; readonly id: string};
+  readonly focusRef?: string;
+  readonly referenceAxes?: readonly {readonly id: string; readonly angleDegrees: number}[];
+  readonly roomLongAxisDegrees?: number;
+  readonly tile: {readonly id: string; readonly widthMm: number; readonly heightMm: number};
+  readonly layout: {readonly angleDegrees: number; readonly offsetMm: readonly [number,number]; readonly jointMm: number};
+  readonly locks?: {readonly material?: boolean; readonly direction?: number; readonly layout?: boolean};
+  readonly confirmedConstraints?: readonly CopilotConstraint[];
+}
+export interface CopilotConstraint {
+  readonly field: 'direction' | 'material-count' | 'material-spec' | 'grid-position' | 'symmetry' | 'full-tile' | 'edge' | 'alignment' | 'pattern-direction' | 'pattern-continuity';
+  readonly kind: 'hard' | 'preference';
+  readonly value?: number | string;
+  readonly refId?: string;
+}
+export interface CopilotIntent {
+  readonly text: string;
+  readonly strategy: 'material' | 'visual' | 'balanced';
+  readonly scopeId: string;
+  readonly constraints: readonly CopilotConstraint[];
+  readonly objectives: readonly string[];
+}
+export interface CopilotCandidate {
+  readonly id: string;
+  readonly version: {readonly spaceRevision: string; readonly designRevision: string};
+  readonly metrics: Readonly<Record<string, number | null>>;
+  readonly parameters?: {readonly angleDegrees?: number; readonly tileId?: string; readonly widthMm?: number; readonly heightMm?: number; readonly offsetMm?: readonly [number,number]};
+  readonly evidenceIds: readonly string[];
+}
+export interface CopilotSignal {
+  readonly aborted: boolean;
+  addEventListener?(name: 'abort', listener: () => void, options?: {once?:boolean}): void;
+  removeEventListener?(name: 'abort', listener: () => void): void;
+}
+export interface CopilotAudit {
+  readonly tool: string;
+  readonly iteration: number;
+  readonly state: 'started' | 'completed' | 'rejected';
+  readonly sourceVersion: string;
+  readonly candidateIds?: readonly string[];
+  readonly message?: string;
+}
+export interface CopilotRunResult {
+  readonly mode: 'deterministic-simulator';
+  readonly state: 'clarification' | 'ready' | 'failed' | 'cancelled';
+  readonly intent?: CopilotIntent;
+  readonly question?: string;
+  readonly proposalId?: string;
+  readonly candidates: readonly CopilotCandidate[];
+  readonly audit: readonly CopilotAudit[];
+}
+export interface CopilotPorts {
+  readonly getContext: () => CopilotContext;
+  readonly search: (intent: CopilotIntent, budget: {readonly iteration:number; readonly maxCandidates:number}, signal?: CopilotSignal) => Promise<readonly CopilotCandidate[]>;
+  readonly apply: (candidate: CopilotCandidate, context: CopilotContext) => Promise<void>;
+}
+const clone = <T>(input:T):T => JSON.parse(JSON.stringify(input)) as T;
+const key = (context:CopilotContext) => JSON.stringify(context);
+const finite = (x:unknown): x is number => typeof x === 'number' && Number.isFinite(x);
+const angle = (x:number) => ((x%360)+360)%360;
+function record(value:unknown): value is Record<string,unknown> { return !!value && typeof value==='object' && !Array.isArray(value); }
+function validCandidates(value: unknown): value is readonly CopilotCandidate[] {
+  if (!Array.isArray(value)) return false;
+  const ids=new Set<string>();
+  return value.every(c => {
+    if(!record(c) || typeof c.id!=='string' || !c.id || ids.has(c.id) || !record(c.version)
+      || typeof c.version.spaceRevision!=='string' || typeof c.version.designRevision!=='string'
+      || !record(c.metrics) || !Object.values(c.metrics).every(v=>v===null||finite(v))
+      || !Array.isArray(c.evidenceIds) || c.evidenceIds.length===0 || !c.evidenceIds.every(id=>typeof id==='string'&&id.length>0))return false;
+    ids.add(c.id); return true;
+  });
+}
+export function parseCopilotIntent(text: string, context: CopilotContext): {intent?:CopilotIntent; question?:string} {
+  if (!text.trim() || text.length>4000) return {question:'请简要说明要调整的房间、方向或设计目标。'};
+  if (!context.zoneId) return {question:'请先选择一个已确认的铺贴区域。'};
+  if (/取消锁定|解除锁定|放宽|修改墙|改变墙|删除项目|覆盖项目|调整户型/.test(text)) return {question:'这会改变已确认条件，请先在对应编辑功能中明确确认；协同优化不会直接修改这些事实。'};
+  const local=/这里|这个区域|圈选|选中|入口|入户/.test(text);
+  const ref=context.focusRef ?? context.selectedRef?.id;
+  if (local && !ref) return {question:'请在画布选中或圈定你指的区域，再继续优化。'};
+  const constraints:CopilotConstraint[]=[...(context.confirmedConstraints??[])];
+  const objectives:string[]=[];
+  let strategy:CopilotIntent['strategy']='balanced';
+  if (/节省|省料|材料优先|少用砖/.test(text)) {strategy='material';objectives.push('material-count');}
+  if (/规整|对称|平衡/.test(text)) {strategy='visual';objectives.push('symmetry');constraints.push({field:'symmetry',kind:'preference',refId:ref});}
+  if (/整砖|完整/.test(text)) {objectives.push('full-tile');constraints.push({field:'full-tile',kind:/必须|一定|禁止/.test(text)?'hard':'preference',refId:ref,value:/必须|一定|禁止/.test(text)?1:undefined});}
+  if (/边缘|窄砖/.test(text)) {objectives.push('edge');constraints.push({field:'edge',kind:'preference',refId:ref});}
+  if (/对齐|砖缝/.test(text)) {
+    const axes=context.referenceAxes??[];
+    const axis=axes.find(a=>a.id===context.selectedRef?.id) ?? (axes.length===1?axes[0]:undefined);
+    if(!axis)return {question:'请选中明确的参考轴线，不能从文字猜测砖缝对齐位置。'};
+    objectives.push('alignment');constraints.push({field:'alignment',kind:/必须|一定/.test(text)?'hard':'preference',refId:axis.id,value:0});
+  }
+  if (/长边|纹理方向|花纹方向|木纹/.test(text)) {
+    const direction=context.roomLongAxisDegrees;
+    if(!finite(direction))return {question:'请确认房间长边方向或选择参考轴线，不能根据房间名称猜方向。'};
+    objectives.push('pattern-direction');constraints.push({field:'pattern-direction',kind:/必须|一定|禁止/.test(text)?'hard':'preference',value:direction});
+  }
+  if (/连纹|花纹连续|纹理连续/.test(text)) {objectives.push('pattern-continuity');constraints.push({field:'pattern-continuity',kind:/必须|一定/.test(text)?'hard':'preference',value:0});}
+  const cap=text.match(/(?:不超过|最多|上限)\s*(\d+)\s*(?:块|片|砖)/);
+  if(cap) constraints.push({field:'material-count',kind:'hard',value:Number(cap[1])});
+  if(/不增加太多|不要增加太多|适量|一些|一点/.test(text))return {question:'请给出可接受的原砖数量上限，或说明只作为节省材料的偏好。'};
+  if(/规格不变|保持.*规格|锁定材料|不改.*规格/.test(text)||context.locks?.material)
+    constraints.push({field:'material-spec',kind:'hard',value:context.tile.id});
+  if(context.locks?.direction!==undefined)constraints.push({field:'direction',kind:'hard',value:context.locks.direction});
+  if(context.locks?.layout)constraints.push({field:'grid-position',kind:'hard',value:JSON.stringify(context.layout.offsetMm)});
+  const explicit=text.match(/(?:方向|沿|铺)\s*(0|90|180|270)\s*[°度]/);
+  if(explicit)constraints.push({field:'direction',kind:/尽量|最好/.test(text)?'preference':'hard',value:Number(explicit[1])});
+  if(!objectives.length && !constraints.length && !/优化|推荐|铺贴|铺砖/.test(text))return {question:'目前使用确定性意图模拟，请描述节省材料、整砖、对齐、花纹方向或明确约束。'};
+  const hardDirections=constraints.filter(c=>c.kind==='hard'&&c.field==='direction').map(c=>c.value);
+  if(new Set(hardDirections.map(v=>finite(v)?angle(v):v)).size>1)return {question:'指定方向与已锁定方向冲突，请明确选择，系统不会自动放宽锁定。'};
+  return {intent:{text,strategy,scopeId:local?ref!:context.zoneId,constraints,objectives:[...new Set(objectives)]}};
+}
+/** Bridge the copilot draft into the existing shared intent model; solver locks remain explicit references. */
+export function toDesignIntent(draft:CopilotIntent,context:CopilotContext):{intent:DesignIntent;solverConstraints:readonly CopilotConstraint[]}{
+  const maps:Record<CopilotConstraint['field'],{id:string;unit:string;direction:'min'|'max'}>={
+    direction:{id:'layout-direction-deg',unit:'deg',direction:'min'},
+    'material-count':{id:'material-original-count',unit:'count',direction:'min'},
+    'material-spec':{id:'material-spec-locked',unit:'boolean',direction:'min'},
+    'grid-position':{id:'layout-offset-locked',unit:'boolean',direction:'min'},
+    symmetry:{id:'joint-mirror-deviation',unit:'mm',direction:'min'},
+    'full-tile':{id:'focus-full-tile-coverage',unit:'ratio',direction:'max'},
+    edge:{id:'min-cut-envelope-width',unit:'mm',direction:'max'},
+    alignment:{id:'reference-joint-distance',unit:'mm',direction:'min'},
+    'pattern-direction':{id:'pattern-direction-deviation',unit:'deg',direction:'min'},
+    'pattern-continuity':{id:'pattern-confirmed-relation-mismatch',unit:'count',direction:'min'},
+  };
+  const scope:DesignScope={kind:draft.scopeId===context.zoneId?'zone':'local',id:draft.scopeId};
+  return {intent:{id:'copilot:'+context.designRevision,scope,
+    referenceIds:[...new Set(draft.constraints.flatMap(c=>c.refId?[c.refId]:[]))],
+    objectives:draft.objectives.flatMap(field=>{const m=maps[field as CopilotConstraint['field']];return m?[{metricId:m.id,direction:m.direction}]:[];}),
+    constraints:draft.constraints.flatMap(c=>{
+      if(!finite(c.value)||['direction','pattern-direction'].includes(c.field))return [];
+      const m=maps[c.field];
+      return [{kind:c.kind,metricId:m.id,unit:m.unit,relation:m.direction==='max'?'at-least' as const:'at-most' as const,value:c.value}];
+    })},solverConstraints:clone(draft.constraints)};
+}
+function satisfied(candidate:CopilotCandidate,intent:CopilotIntent,context:CopilotContext):boolean {
+  if(candidate.version.spaceRevision!==context.spaceRevision || candidate.version.designRevision!==context.designRevision)return false;
+  const p=candidate.parameters;
+  return intent.constraints.filter(c=>c.kind==='hard').every(c=>{
+    if(c.field==='material-spec')return p?.tileId===context.tile.id && p.widthMm===context.tile.widthMm && p.heightMm===context.tile.heightMm;
+    if(c.field==='direction')return finite(p?.angleDegrees)&&finite(c.value)&&angle(p.angleDegrees)===angle(c.value);
+    if(c.field==='grid-position')return !!p?.offsetMm&&JSON.stringify(p.offsetMm)===c.value;
+    const value=candidate.metrics[c.field];
+    if(!finite(value)||!finite(c.value))return false;
+    return c.field==='full-tile'?value>=c.value:value<=c.value;
+  });
+}
+const hostTimers=()=>globalThis as unknown as {setTimeout:(callback:()=>void,delay:number)=>unknown;clearTimeout:(id:unknown)=>void};
+async function bounded<T>(work:Promise<T>,ms:number,signal?:CopilotSignal):Promise<T>{
+  if(signal?.aborted)throw Error('cancelled');
+  let timer:unknown;
+  let abort:()=>void=()=>{};
+  const stop=new Promise<never>((_,reject)=>{
+    timer=hostTimers().setTimeout(()=>reject(Error('time-budget')),Math.max(0,ms));
+    abort=()=>reject(Error('cancelled'));
+    signal?.addEventListener?.('abort',abort,{once:true});
+  });
+  try{return await Promise.race([work,stop]);}
+  finally{hostTimers().clearTimeout(timer);signal?.removeEventListener?.('abort',abort);}
+}
+export function createCopilotController(ports:CopilotPorts) {
+  const proposals=new Map<string,{context:CopilotContext;intent:CopilotIntent;candidates:readonly CopilotCandidate[]}>();
+  let serial=0;
+  const registry=createToolRegistry();
+  registry.register({name:'design.optimize',permission:'calculate',validateInput:record,validateOutput:validCandidates,
+    execute:async input=>{const v=input as {intent:CopilotIntent;budget:{iteration:number;maxCandidates:number};signal?:CopilotSignal};return ports.search(v.intent,v.budget,v.signal);}});
+  registry.register({name:'design.apply-confirmed',permission:'apply',validateInput:record,validateOutput:output=>output===null,
+    execute:async input=>{const v=input as {candidate:CopilotCandidate;context:CopilotContext};await ports.apply(v.candidate,v.context);return null;}});
+  return {
+    tools:registry.list,
+    async run(input:{text:string;maxIterations?:number;maxCandidates?:number;timeBudgetMs?:number;signal?:CopilotSignal}):Promise<CopilotRunResult>{
+      const job=++serial;
+      proposals.clear();
+      const audit:CopilotAudit[]=[];
+      const context=clone(ports.getContext()), version=key(context);
+      const parsed=parseCopilotIntent(input.text,context);
+      const finish=(state:CopilotRunResult['state'],extra:Partial<CopilotRunResult>={}):CopilotRunResult=>({mode:'deterministic-simulator',state,candidates:[],audit,...extra});
+      if(!parsed.intent)return finish('clarification',{question:parsed.question});
+      const intent=parsed.intent;
+      const iterations=input.maxIterations??2, maxCandidates=input.maxCandidates??16, time=input.timeBudgetMs??10000;
+      if(!Number.isInteger(iterations)||iterations<1||iterations>5||!Number.isInteger(maxCandidates)||maxCandidates<1||maxCandidates>128||!finite(time)||time<=0||time>60000)
+        return finish('failed',{intent,question:'计算预算无效。'});
+      const deadline=Date.now()+time;
+      const results=new Map<string,CopilotCandidate>();
+      let previousIds='';
+      try {
+        audit.push({tool:'design.read-context',iteration:0,state:'completed',sourceVersion:version});
+        for(let iteration=1;iteration<=iterations;iteration++){
+          if(input.signal?.aborted||job!==serial)throw Error('cancelled');
+          if(key(ports.getContext())!==version)throw Error('stale-version');
+          if(Date.now()>=deadline)throw Error('time-budget');
+          audit.push({tool:'design.optimize',iteration,state:'started',sourceVersion:version});
+          const response=await bounded(registry.invoke('design.optimize',{intent:clone(intent),budget:{iteration,maxCandidates},signal:input.signal},new Set(['calculate'])),deadline-Date.now(),input.signal);
+          if(key(ports.getContext())!==version||job!==serial)throw Error('stale-version');
+          const candidates=response as readonly CopilotCandidate[];
+          if(candidates.length>maxCandidates)throw Error('candidate-budget');
+          const usable=candidates.filter(c=>satisfied(c,intent,context));
+          audit.push({tool:'design.optimize',iteration,state:'completed',sourceVersion:version,candidateIds:usable.map(c=>c.id),message:usable.length<candidates.length?'已排除过期或无法证明满足硬约束的候选。':undefined});
+          usable.forEach(c=>results.set(c.id,clone(c)));
+          const ids=JSON.stringify(usable.map(c=>c.id));
+          if(ids===previousIds)break;
+          previousIds=ids;
+        }
+        if(results.size===0)return finish('failed',{intent,question:'真实工具没有返回可证明满足约束的方案；请补充参考或调整明确条件。'});
+        const proposalId='proposal-'+job;
+        const candidates=[...results.values()];
+        proposals.set(proposalId,{context,intent,candidates});
+        return finish('ready',{intent,proposalId,candidates});
+      }catch(error){
+        const message=error instanceof Error?error.message:'tool-failed';
+        audit.push({tool:'design.optimize',iteration:0,state:'rejected',sourceVersion:version,message});
+        return finish(/cancel|stale|time-budget/.test(message)?'cancelled':'failed',{intent,question:message});
+      }
+    },
+    cancel(){serial++;proposals.clear();},
+    async confirm(input:{proposalId:string;candidateId:string;confirmed:boolean}):Promise<{ok:boolean;message:string}>{
+      if(input.confirmed!==true)return {ok:false,message:'必须由用户明确确认应用。'};
+      const proposal=proposals.get(input.proposalId);
+      const candidate=proposal?.candidates.find(c=>c.id===input.candidateId);
+      if(!proposal||!candidate)return {ok:false,message:'候选不存在或已失效。'};
+      if(key(ports.getContext())!==key(proposal.context)||!satisfied(candidate,proposal.intent,proposal.context))return {ok:false,message:'设计版本或锁定条件已变化，请重新计算。'};
+      proposals.delete(input.proposalId); // Consume before command execution, never apply twice.
+      try {await registry.invoke('design.apply-confirmed',{candidate:clone(candidate),context:clone(proposal.context)},new Set(['apply']));return {ok:true,message:'已通过应用命令接口应用，可使用撤销。'};}
+      catch{return {ok:false,message:'应用命令失败，请检查当前项目。'};}
+    },
+  };
+}

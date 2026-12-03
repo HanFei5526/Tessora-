@@ -14,3 +14,6 @@ export { searchZone } from './search';
 export type { CalculateLayout } from './search';
 
 export { evaluateGridContinuity } from './continuity';
+
+export { evaluatePattern, selectDesignCandidates } from './pattern';
+export type { PatternFaceInput, PatternAssignment, PatternAdjacency, PatternRule, PatternMetric, PatternEvaluation, DesignStrategy, ComparableDesignCandidate } from './pattern';

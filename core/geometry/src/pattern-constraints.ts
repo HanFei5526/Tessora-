@@ -1,6 +1,6 @@
 import type { MaterialPatternContext, PatternConstraintRecord, Polygon, QuarterTurn } from '@tessora/contracts';
 import { validatePolygon } from '@tessora/contracts';
-const rotations:readonly number[]=[0,90,180,270];
+
 const axis=(n:number)=>((n%180)+180)%180;
 export function validateMaterialPattern(context:MaterialPatternContext,tileSpecId:string,tileIds:readonly string[]) {
  if(!context.revision.trim()||!context.faces.length||context.faces.length>256||context.constraints.length>256)throw Error('花纹版本、砖面或约束数量无效。');
@@ -17,7 +17,7 @@ export function validateMaterialPattern(context:MaterialPatternContext,tileSpecI
   if(c.strength==='hard'&&(c.confirmed!==true||c.source==='image-inferred'))throw Error('图像推断或未确认的花纹属性不能直接作为硬约束。');
   const r=c.rule;
   if(r.kind==='face'){if(!faces.has(r.faceId))throw Error('指定砖面不存在。');}
-  else if(r.kind==='rotation'){if(!r.allowedRotationsDeg.length||r.allowedRotationsDeg.some(a=>!rotations.includes(a))||new Set(r.allowedRotationsDeg).size!==r.allowedRotationsDeg.length)throw Error('允许旋转必须为不重复的直角方向。');}
+  else if(r.kind==='rotation'){if(!r.allowedRotationsDeg.length||r.allowedRotationsDeg.some(a=>!Number.isFinite(a)||a<0||a>=360)||new Set(r.allowedRotationsDeg).size!==r.allowedRotationsDeg.length)throw Error('允许安装方向必须为0至360度之间不重复的有限角度。');}
   else if(r.kind==='direction'){if(!Number.isFinite(r.directionDeg)||!Number.isFinite(r.toleranceDeg)||r.toleranceDeg<0||r.toleranceDeg>90)throw Error('花纹方向与容差无效。');}
   else if(r.kind==='source-region'){if(!validatePolygon(r.region).ok)throw Error('原砖花纹位置区域无效。');}
   else if(r.kind==='continuous-pair'){if(c.strength==='hard')throw Error('当前材料求解器尚不能验证连续拼接硬约束，请提供并验证厂家拼接方案后再计算。');}

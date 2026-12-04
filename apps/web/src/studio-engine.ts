@@ -71,8 +71,7 @@ export async function runZoneStudio(
   optimize: boolean,
   focus?: Polygon,
 ): Promise<{ current: StudioResult; candidates: readonly StudioResult[] }> {
-  if (!Number.isFinite(layout.angleDegrees) || layout.angleDegrees % 90 !== 0)
-    throw new Error('当前支持 0°、90°、180°、270° 正铺，暂不支持任意角度或错缝。');
+  if (!Number.isFinite(layout.angleDegrees)) throw new Error('铺贴角度须为有限数值。');
   layout = { ...layout, angleDegrees: ((layout.angleDegrees % 360) + 360) % 360 };
   const adapter = await studioAdapter();
   const geometry = createStraightCoverageEngine(adapter, 4000);

@@ -77,7 +77,9 @@ export interface EffectiveTilingDomain {
   readonly surface: MultiPolygon;
 }
 export interface LayoutParameters {
-  readonly pattern: 'straight';
+  readonly pattern: 'straight' | 'staggered';
+  /** Cumulative row displacement as a fraction of physical tile width; default .5 for staggered. */
+  readonly staggerRatio?: number;
   readonly angleDegrees: number;
   readonly offsetMm: Point;
   readonly jointMm: number;

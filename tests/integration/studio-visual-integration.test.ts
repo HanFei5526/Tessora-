@@ -23,9 +23,19 @@ it.each([0,90,180,270,-90])('renders a real right-angle layout at %s degrees whi
   expect(current.evaluations.find(m=>m.metricId===metricIds.alignment)?.value.state).toBe('missing');
   expect(current.evaluations.find(m=>m.metricId===metricIds.focus)?.value.state).toBe('measured');
 });
-it('rejects unsupported arbitrary angles before calculation',async()=>{
-  await expect(runZoneStudio(plan,zone,tile,{...layout,angleDegrees:45},true)).rejects.toThrow('暂不支持');
-  await expect(runZoneStudio(plan,zone,tile,{...layout,angleDegrees:NaN},true)).rejects.toThrow('暂不支持');
+it('supports a real oblique layout and rejects nonfinite angles',async()=>{
+  const {current}=await runZoneStudio(plan,zone,tile,{...layout,angleDegrees:37},false);
+  expect(current.tiles.length).toBeGreaterThan(0);
+  expect(current.tiles.every(t=>t.angleDegrees===37)).toBe(true);
+  await expect(runZoneStudio(plan,zone,tile,{...layout,angleDegrees:NaN},true)).rejects.toThrow('有限数值');
+});
+it('keeps staggered pattern and fractional phase while optimizing an oblique layout',async()=>{
+  const requested:LayoutParameters={...layout,pattern:'staggered',staggerRatio:1/3,angleDegrees:37,offsetMm:[-53,-71]};
+  const {current,candidates}=await runZoneStudio(plan,zone,tile,requested,true);
+  expect(current.tiles.length).toBeGreaterThan(0);
+  for(const candidate of [current,...candidates]){
+    expect(candidate.layout.pattern).toBe('staggered');expect(candidate.layout.staggerRatio).toBe(1/3);expect(candidate.layout.angleDegrees).toBe(37);
+  }
 });
 it('returns visual integrity/edge Pareto candidates from real geometry without altering the supplied design',async()=>{
   const before=JSON.stringify({plan,zone,tile,layout});

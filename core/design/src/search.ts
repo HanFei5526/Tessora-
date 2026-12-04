@@ -31,25 +31,24 @@ function invalid(path: string, message: string): EngineResult<never> {
 
 function uniqueOffsets(input: GeometryInput, samples: number): readonly Point[] {
   const { tile, layout } = input;
-  const quarterTurn = Math.abs(layout.angleDegrees % 180) === 90;
-  const pitchX = (quarterTurn ? tile.heightMm : tile.widthMm) + layout.jointMm;
-  const pitchY = (quarterTurn ? tile.widthMm : tile.heightMm) + layout.jointMm;
-  const offsets: Point[] = [
-    layout.offsetMm, [0, 0],
-    [pitchX / 2, 0], [0, pitchY / 2], [pitchX / 2, pitchY / 2],
-  ];
-  for (let y = 0; y < samples; y++) for (let x = 0; x < samples; x++) {
-    offsets.push([pitchX * x / samples, pitchY * y / samples]);
-  }
-  const phase = (position: number, pitch: number) => {
-    const remainder = position % pitch;
-    return remainder < 0 ? remainder + pitch : remainder;
-  };
-  const unique = new Map<string, Point>();
-  for (const offset of offsets) {
-    const canonical: Point = [phase(offset[0], pitchX), phase(offset[1], pitchY)];
-    const key = JSON.stringify(canonical);
-    if (!unique.has(key)) unique.set(key, offset);
+  const pitchX = tile.widthMm + layout.jointMm;
+  const pitchY = tile.heightMm + layout.jointMm;
+  const angle = ((layout.angleDegrees % 360) + 360) % 360;
+  const radians = angle * Math.PI / 180;
+  const c = angle === 90 || angle === 270 ? 0 : angle === 0 ? 1 : angle === 180 ? -1 : Math.cos(radians);
+  const s = angle === 0 || angle === 180 ? 0 : angle === 90 ? 1 : angle === 270 ? -1 : Math.sin(radians);
+  const toWorld = ([x,y]:Point):Point => [c*x-s*y,s*x+c*y];
+  const toLocal = ([x,y]:Point):Point => [c*x+s*y,-s*x+c*y];
+  const offsets: Point[] = [layout.offsetMm, ...[[0,0],[pitchX/2,0],[0,pitchY/2],[pitchX/2,pitchY/2]].map(p=>toWorld(p as unknown as Point))];
+  for (let y=0;y<samples;y++) for(let x=0;x<samples;x++) offsets.push(toWorld([pitchX*x/samples,pitchY*y/samples]));
+  const phase=(value:number,pitch:number)=>{const p=((value%pitch)+pitch)%pitch;return p<1e-8||pitch-p<1e-8?0:p;};
+  const unique=new Map<string,Point>();
+  for(const offset of offsets){
+    const [x,y]=toLocal(offset),rows=Math.floor((y+1e-8)/pitchY);
+    // Shifting the row origin changes stagger phase. Preserve that coupling when deduplicating.
+    const rowShift=layout.pattern==='staggered'?rows*tile.widthMm*(layout.staggerRatio??.5):0;
+    const canonical=[phase(x-rowShift,pitchX),phase(y,pitchY)].map(n=>Math.round(n*1e9)/1e9);
+    const key=JSON.stringify(canonical);if(!unique.has(key))unique.set(key,offset);
   }
   return [...unique.values()];
 }
@@ -80,7 +79,7 @@ function dominates(left: readonly number[], right: readonly number[]): boolean {
   return left.every((score, index) => score <= right[index]) && left.some((score, index) => score < right[index]);
 }
 
-/** A bounded straight-lay search for one zone at a caller-chosen right-angle orientation. */
+/** A bounded straight-lay search for one zone at a caller-chosen finite orientation and laying pattern. */
 export async function searchZone(input: SearchInput, calculateLayout: CalculateLayout): Promise<EngineResult<SearchResult>> {
   const { geometry, snapshot, objectives, constraints } = input;
   const { tile, layout, domain } = geometry;
@@ -93,10 +92,10 @@ export async function searchZone(input: SearchInput, calculateLayout: CalculateL
     || !input.objectiveSetId.trim() || constraints?.some(constraint => !Number.isFinite(constraint.value))) {
     return invalid('objectives', 'Require a named set of distinct objectives and finite constraints.');
   }
-  if (layout.angleDegrees % 90 !== 0 || !layout.offsetMm.every(Number.isFinite)
+  if (!Number.isFinite(layout.angleDegrees) || !layout.offsetMm.every(Number.isFinite)
     || !Number.isFinite(tile.widthMm + layout.jointMm) || !Number.isFinite(tile.heightMm + layout.jointMm)
     || tile.widthMm <= 0 || tile.heightMm <= 0 || layout.jointMm < 0) {
-    return invalid('geometry.layout', 'Require finite inputs, positive dimensions, nonnegative joint, and right-angle orientation.');
+    return invalid('geometry.layout', 'Require finite inputs, positive dimensions, nonnegative joint, and finite orientation.');
   }
   if (snapshot.planId !== domain.planId || snapshot.spaceRevision !== domain.spaceRevision
     || snapshot.designRevision !== domain.designRevision || !snapshot.zones.some(zone => zone.id === domain.zoneId && zone.tileId === tile.id)
@@ -121,7 +120,7 @@ export async function searchZone(input: SearchInput, calculateLayout: CalculateL
       || actual.domain.spaceRevision !== domain.spaceRevision || actual.domain.designRevision !== domain.designRevision
       || actual.domain.policyId !== domain.policyId || actual.tile.id !== tile.id
       || actual.tile.widthMm !== tile.widthMm || actual.tile.heightMm !== tile.heightMm
-      || actual.layout.pattern !== parameters.pattern || actual.layout.jointMm !== parameters.jointMm
+      || actual.layout.pattern !== parameters.pattern || actual.layout.staggerRatio !== parameters.staggerRatio || actual.layout.jointMm !== parameters.jointMm
       || actual.layout.angleDegrees !== parameters.angleDegrees
       || actual.layout.offsetMm.some((value, index) => value !== offsetMm[index])) {
       return invalid('geometry.result', 'Layout port returned a different domain or parameters than requested.');
@@ -132,7 +131,7 @@ export async function searchZone(input: SearchInput, calculateLayout: CalculateL
     const candidate: CandidateSolution = {
       id: JSON.stringify([snapshot.id, domain.zoneId, domain.spaceRevision, domain.designRevision,
         domain.policyId, result.value.engineVersion, input.objectiveSetId, tile.id,
-        tile.widthMm, tile.heightMm, parameters.pattern, parameters.angleDegrees, parameters.jointMm, offsetMm]),
+        tile.widthMm, tile.heightMm, parameters.pattern, parameters.staggerRatio, parameters.angleDegrees, parameters.jointMm, offsetMm]),
       snapshotId: snapshot.id,
       objectiveSetId: input.objectiveSetId,
       layouts: [result.value],

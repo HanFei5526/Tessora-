@@ -1,4 +1,4 @@
-import type { TileSpec, PatternFaceFeatures, MaterialPatternContext, QuarterTurn, TileInstance } from '@tessora/contracts';
+import type { TileSpec, PatternFaceFeatures, MaterialPatternContext, TileInstance } from '@tessora/contracts';
 
 export interface SurfaceCrop { readonly x:number; readonly y:number; readonly width:number; readonly height:number }
 export interface ConfirmedSurfaceProperties {
@@ -54,7 +54,7 @@ export function validSurfaceProject(value:unknown):value is SurfaceProject {
         })||!object(f.rotationSimilarity)||![0,90,180,270].every(angle=>{const n=(f.rotationSimilarity as Record<string,unknown>)[angle];return typeof n==='number'&&Number.isFinite(n)&&n>=0&&n<=1;})
         ||!(f.dominantDirectionDeg===null||(typeof f.dominantDirectionDeg==='number'&&Number.isFinite(f.dominantDirectionDeg))))return false;
     }
-    if(face.confirmed!==undefined){const p=face.confirmed;if(!object(p)||p.source!=='user-confirmed'||!['uniform','random','directional','stone','geometric','numbered','unknown'].includes(String(p.kind))||!Array.isArray(p.allowedRotations)||!p.allowedRotations.length||!p.allowedRotations.every(a=>[0,90,180,270].includes(Number(a)))||new Set(p.allowedRotations).size!==p.allowedRotations.length||!(p.number===undefined||typeof p.number==='string')||!(p.primaryDirectionDegrees===undefined||(typeof p.primaryDirectionDegrees==='number'&&Number.isFinite(p.primaryDirectionDegrees))))return false;}
+    if(face.confirmed!==undefined){const p=face.confirmed;if(!object(p)||p.source!=='user-confirmed'||!['uniform','random','directional','stone','geometric','numbered','unknown'].includes(String(p.kind))||!Array.isArray(p.allowedRotations)||!p.allowedRotations.length||!p.allowedRotations.every(a=>typeof a==='number'&&Number.isFinite(a)&&a>=0&&a<360)||new Set(p.allowedRotations).size!==p.allowedRotations.length||!(p.number===undefined||typeof p.number==='string')||!(p.primaryDirectionDegrees===undefined||(typeof p.primaryDirectionDegrees==='number'&&Number.isFinite(p.primaryDirectionDegrees))))return false;}
     return true;
   });
 }
@@ -69,7 +69,7 @@ export function materialPatternContext(project:SurfaceMetadata|undefined,tile:Ti
     faces:faces.map(face=>({faceId:face.id,tileSpecId:tile.id,resourceId:face.id,features:face.features,
       ...(face.confirmed?.primaryDirectionDegrees===undefined?{}:{declaredDirection:{directionDeg:face.confirmed.primaryDirectionDegrees,source:'user-confirmed' as const,confirmed:true}})})),
     constraints:faces.map(face=>({id:face.id+':rotation',strength:'hard' as const,source:'user-confirmed' as const,confirmed:true,
-      tileInstanceIds:assigned.filter(item=>item.faceId===face.id).map(item=>item.tileInstanceId),rule:{kind:'rotation' as const,allowedRotationsDeg:face.confirmed!.allowedRotations as readonly QuarterTurn[]}}))};
+      tileInstanceIds:assigned.filter(item=>item.faceId===face.id).map(item=>item.tileInstanceId),rule:{kind:'rotation' as const,allowedRotationsDeg:face.confirmed!.allowedRotations}}))};
 }
 export function validAssistantHistory(value:unknown):value is readonly AssistantHistoryEntry[]{
   return Array.isArray(value)&&value.length<=20&&value.every(entry=>object(entry)&&entry.mode==='deterministic-simulator'&&typeof entry.text==='string'&&typeof entry.summary==='string'&&typeof entry.createdAt==='string'&&Array.isArray(entry.audit)&&entry.audit.length<=100&&entry.audit.every(item=>object(item)&&typeof item.tool==='string'&&typeof item.state==='string'&&typeof item.detail==='string'));

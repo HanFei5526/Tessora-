@@ -873,6 +873,8 @@ function Workbench() {
     const tile = validateTileSpec({ ...activeDesign.tile, widthMm: read('width'), heightMm: read('height') });
     const layout = validateLayoutParameters({
       ...activeDesign.layout, jointMm: read('joint'), angleDegrees: read('direction'),
+      pattern: data.get('pattern') === 'staggered' ? 'staggered' : 'straight',
+      staggerRatio: read('staggerPercent') / 100,
     });
     if (!tile.ok || !layout.ok) { setStatus('请检查瓷砖长宽和砖缝。'); return; }
 
@@ -1477,9 +1479,10 @@ function Workbench() {
                     <label>砖宽（mm）<input name="width" type="number" min="0.01" step="any" required defaultValue={activeDesign.tile.widthMm} /></label>
                     <label>砖长（mm）<input name="height" type="number" min="0.01" step="any" required defaultValue={activeDesign.tile.heightMm} /></label>
                     <label>砖缝（mm）<input name="joint" type="number" min="0" step="any" required defaultValue={activeDesign.layout.jointMm} /></label>
-                    <label>铺贴方向<select name="direction" defaultValue={((activeDesign.layout.angleDegrees % 360) + 360) % 360}>
-                      <option value="0">0°</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option>
-                    </select></label>
+                    <label>铺贴方式<select name="pattern" defaultValue={activeDesign.layout.pattern}><option value="straight">正铺</option><option value="staggered">错缝铺设</option></select></label>
+                    <label>错缝比例（%）<input name="staggerPercent" aria-label="错缝比例（百分比）" type="number" min="0.001" max="99.999" step="any" list="stagger-presets" required defaultValue={(activeDesign.layout.staggerRatio??.5)*100}/><datalist id="stagger-presets"><option value="50">二分之一错缝</option><option value="33.33333333333333">三分之一错缝</option><option value="25">四分之一错缝</option></datalist></label>
+                    <label>铺贴角度（°）<input name="direction" aria-label="铺贴角度" type="number" step="any" required list="angle-presets" defaultValue={((activeDesign.layout.angleDegrees % 360) + 360) % 360}/><datalist id="angle-presets"><option value="0"/><option value="45"/><option value="90"/><option value="135"/></datalist></label>
+
                   </div>
                 </form>
                 <SurfacePanel key={JSON.stringify([draft.plan.id,activeDesign.tile])} project={draft.surfaces} tile={activeDesign.tile} busy={busy}

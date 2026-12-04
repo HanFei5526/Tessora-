@@ -1,5 +1,5 @@
 import { validateMaterialPattern, faceForDemand, checkPatternPlacement } from './pattern-constraints';
-import type { MaterialPatternContext, MultiPolygon, Point, Polygon, TileInstance, TileSpec } from '@tessora/contracts';
+import type { PatternAffine, MaterialPatternContext, MultiPolygon, Point, Polygon, TileInstance, TileSpec } from '@tessora/contracts';
 import type { GeometryAdapter } from '@tessora/geometry-adapter';
 
 /** Browser port of GEO-007's containment/difference rules, not a native solver binding. */
@@ -10,10 +10,11 @@ export interface MaterialInput {
   readonly allowRotation: boolean;
   readonly pattern?: MaterialPatternContext;
 }
-interface Demand { tileInstanceId: string; faceId?: string; id: string; shape: Polygon; area: number; full: boolean; roundingBound: number }
+interface Demand { toWorld: PatternAffine; angleDegrees:number; tileInstanceId: string; faceId?: string; id: string; shape: Polygon; area: number; full: boolean; roundingBound: number }
 export interface MaterialEntity { id: string; rootId: string; shape: Polygon; faceId?: string }
 export interface MaterialAllocation {
   demandId: string; sourceId: string; rootId: string; source: Polygon; piece: Polygon;
+  demandToWorld?: PatternAffine;
   faceId?: string; patternSoftViolations?: readonly string[];
   rotation: number; translation: Point; loss: MultiPolygon; residuals: readonly MaterialEntity[];
 }
@@ -60,14 +61,23 @@ function transform(p: Polygon, rotation: number, x: number, y: number): Polygon 
   };
   return { outer: p.outer.map(point), holes: p.holes.map(r => r.map(point)) };
 }
+function rotationComponents(angle:number):readonly [number,number] {
+ const n=((angle%360)+360)%360;
+ return n===0?[1,0]:n===90?[0,1]:n===180?[-1,0]:n===270?[0,-1]:[Math.cos(n*Math.PI/180),Math.sin(n*Math.PI/180)];
+}
 function demandsFor(input: MaterialInput): Demand[] {
-  return input.tiles.flatMap(tile => tile.components.map(component => {
-    const [x, y] = bounds(component.shape);
-    return { tileInstanceId: tile.id, faceId: input.pattern ? faceForDemand(input.pattern,tile.id) : undefined, id: JSON.stringify([tile.id, component.id]), shape: transform(component.shape, 0, -x, -y),
-      area: materialArea(component.shape), full: tile.components.length === 1 &&
-        Math.abs(materialArea(component.shape) - input.tile.widthMm * input.tile.heightMm) <= areaTolerance,
-      roundingBound: roundingAreaBound(component.shape) };
-  }));
+ return input.tiles.flatMap(tile => {
+  if(!Number.isFinite(tile.angleDegrees)||!tile.localOrigin.every(Number.isFinite))throw Error('原砖方向或原点无效。');
+  const [c,s]=rotationComponents(tile.angleDegrees),[ox,oy]=tile.localOrigin;
+  const local=(p:Polygon):Polygon=>{const point=([x,y]:Point):Point=>[(x-ox)*c+(y-oy)*s,-(x-ox)*s+(y-oy)*c];return {outer:p.outer.map(point),holes:p.holes.map(r=>r.map(point))};};
+  return tile.components.map(component => {
+    const originalLocal=local(component.shape),[x,y]=bounds(originalLocal);
+    const toWorld:PatternAffine=[c,s,-s,c,ox+c*x-s*y,oy+s*x+c*y];
+    return {toWorld,angleDegrees:tile.angleDegrees,tileInstanceId:tile.id,faceId:input.pattern?faceForDemand(input.pattern,tile.id):undefined,id:JSON.stringify([tile.id,component.id]),shape:transform(originalLocal,0,-x,-y),
+      area:materialArea(component.shape),full:tile.components.length===1&&Math.abs(materialArea(component.shape)-input.tile.widthMm*input.tile.heightMm)<=areaTolerance,
+      roundingBound:roundingAreaBound(component.shape)+roundingAreaBound(originalLocal)};
+  });
+ });
 }
 export function materialInputKey(input: MaterialInput) { return JSON.stringify(input); }
 
@@ -109,7 +119,7 @@ export function createMaterialCalculator(adapter: GeometryAdapter, policyId: str
       }
       for (const translation of offsets.values()) {
         const piece = transform(demand.shape, rotation, ...translation);
-        if (fits(source.shape, piece) && (!input.pattern || checkPatternPlacement(input.pattern,demand.tileInstanceId,source.faceId!,rotation,piece,fits).allowed)) found.push({ rotation, translation, piece });
+        if (fits(source.shape, piece) && (!input.pattern || checkPatternPlacement(input.pattern,demand.tileInstanceId,source.faceId!,rotation-demand.angleDegrees,piece,fits).allowed)) found.push({ rotation, translation, piece });
         if (found.length >= limit) return found;
       }
     }
@@ -124,8 +134,8 @@ export function createMaterialCalculator(adapter: GeometryAdapter, policyId: str
     const residuals = remainder.map((shape, i) => ({ id: `${source.rootId}:step-${state.allocations.length}:part-${i}`, rootId: source.rootId, faceId: source.faceId, shape }));
     if (fresh) state.count++;
     state.available = [...state.available.filter(n => n.id !== source.id), ...residuals];
-    const patternSoftViolations = input.pattern ? checkPatternPlacement(input.pattern,demand.tileInstanceId,source.faceId!,rotation,piece,fits).softViolations : undefined;
-    state.allocations.push({ faceId: source.faceId, patternSoftViolations, demandId: demand.id, sourceId: source.id, rootId: source.rootId,
+    const patternSoftViolations = input.pattern ? checkPatternPlacement(input.pattern,demand.tileInstanceId,source.faceId!,rotation-demand.angleDegrees,piece,fits).softViolations : undefined;
+    state.allocations.push({ demandToWorld:demand.toWorld,faceId: source.faceId, patternSoftViolations, demandId: demand.id, sourceId: source.id, rootId: source.rootId,
       source: source.shape, piece, rotation, translation, loss, residuals });
   }
   /** Independently replay every allocation; no search decisions are trusted by the receipt. */
@@ -155,8 +165,10 @@ export function createMaterialCalculator(adapter: GeometryAdapter, policyId: str
       if (totalArea(boolean('difference', [source.shape], [allocation.source])) +
           totalArea(boolean('difference', [allocation.source], [source.shape])) > areaTolerance) throw Error('来源几何追溯不一致。');
       const piece = transform(demand.shape, allocation.rotation, ...allocation.translation);
+      if(demand.angleDegrees%90!==0&&!allocation.demandToWorld)throw Error('斜铺构件缺少安装位置来源变换。');
+      if(allocation.demandToWorld && (allocation.demandToWorld.length!==6||allocation.demandToWorld.some((n,i)=>!Number.isFinite(n)||Math.abs(n-demand.toWorld[i])>1e-7)))throw Error('安装位置来源变换不一致。');
       if(input.pattern){
-        const check=checkPatternPlacement(input.pattern,demand.tileInstanceId,source.faceId!,allocation.rotation,piece,fits);
+        const check=checkPatternPlacement(input.pattern,demand.tileInstanceId,source.faceId!,allocation.rotation-demand.angleDegrees,piece,fits);
         if(!check.allowed)throw Error('材料分配不满足已确认的花纹硬约束。');
         if(JSON.stringify(check.softViolations)!==JSON.stringify(allocation.patternSoftViolations))throw Error('花纹软偏好取舍记录不一致。');
       }

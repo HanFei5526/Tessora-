@@ -24,13 +24,13 @@ describe('net-room acceptance and dispatch', () => {
     expect(await spatial.buildDomain({ ...input, zone: { ...input.zone, mode: 'continuous' } }))
       .toMatchObject({ ok: false, kind: 'unsupported' });
   });
-  it('reports unsupported nonzero tile orientation without attempting geometry', async () => {
+  it('rejects nonfinite tile orientation without attempting geometry', async () => {
     const { tile, input, layout } = fixtures[0];
     const coverage = createStraightCoverageEngine(unavailableAdapter);
     expect(await coverage.calculateCoverage({
-      tile, layout: { ...layout, angleDegrees: 30 },
+      tile, layout: { ...layout, angleDegrees: NaN },
       domain: { planId: input.plan.id, spaceRevision: input.plan.revision, designRevision: input.designRevision,
         zoneId: input.zone.id, policyId: input.policyId, surface: [input.plan.rooms[0].boundary] },
-    })).toMatchObject({ ok: false, kind: 'unsupported', issues: [{ code: 'coverage-angle' }] });
+    })).toMatchObject({ ok: false, kind: 'invalid' });
   });
 });

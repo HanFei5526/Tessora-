@@ -61,7 +61,8 @@ export function validateTileSpec(value: unknown): ValidationResult<TileSpec> {
 
 export function validateLayoutParameters(value: unknown): ValidationResult<LayoutParameters> {
   return parse(value, record => [
-    ...field(record, 'pattern', value => value === 'straight', 'Expected straight layout.'),
+    ...field(record, 'pattern', value => value === 'straight' || value === 'staggered', 'Expected straight or staggered layout.'),
+    ...(record.staggerRatio === undefined ? [] : field(record, 'staggerRatio', n => finite(n) && n > 0 && n < 1, 'Expected stagger ratio strictly between zero and one.')),
     ...field(record, 'angleDegrees', finite, 'Expected finite counterclockwise degrees.'),
     ...field(record, 'offsetMm', point, 'Expected finite millimetre offsets.'),
     ...field(record, 'jointMm', n => finite(n) && n >= 0, 'Expected a nonnegative gap in mm.'),

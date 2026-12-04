@@ -71,7 +71,7 @@ export function OptimizationPanel({draft,zone,design,busy,onPreview,onApply}: Pr
       const faces = (draft.surfaces?.faces ?? []).map(({originalUrl:_original,imageUrl:_image,...face})=>face);
       const computed = await Promise.race([recommendStudio(draft.plan,zone,design.tile,design.layout,design.focus,{
         faces,strategy,kerfMm:Number(kerf),allowMaterialRotation:allowRotation,maxLayouts:8,
-        allowedDirections:lockDirection?[design.layout.angleDegrees]:[0,90,180,270],
+        allowedDirections:lockDirection?[design.layout.angleDegrees]:[design.layout.angleDegrees,0,45,90,135],
       }),cancelled]);
       if (!mounted.current || request !== sequence.current || sourceVersion !== current.current.version || sourceControls !== current.current.controls || current.current.busy) return;
       const candidates = [...new Map([computed.current,...computed.candidates].map(candidate=>[candidate.id,candidate])).values()];

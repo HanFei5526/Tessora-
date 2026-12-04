@@ -48,41 +48,51 @@ export function createStraightCoverageEngine(adapter: GeometryAdapter, maxGridSl
       if (!validation.ok) return { ok: false, kind: 'invalid', issues: validation.issues };
 
       const { domain, tile, layout } = validation.value;
-      if (layout.angleDegrees % 90 !== 0) {
-        return problem('unsupported', 'coverage-angle', 'layout.angleDegrees', 'This coverage engine supports right-angle straight layout.');
-      }
-
-
       const pitchX = tile.widthMm + layout.jointMm;
       const pitchY = tile.heightMm + layout.jointMm;
       const turn = ((layout.angleDegrees % 360) + 360) % 360;
       const rotate = ([x,y]: Point, inverse = false): Point => {
         const angle = inverse ? (360-turn)%360 : turn;
-        return angle === 90 ? [-y,x] : angle === 180 ? [-x,-y] : angle === 270 ? [y,-x] : [x,y];
+        if (angle === 0) return [x,y];
+        if (angle === 90) return [-y,x];
+        if (angle === 180) return [-x,-y];
+        if (angle === 270) return [y,-x];
+        const radians=angle*Math.PI/180,cos=Math.cos(radians),sin=Math.sin(radians);
+        return [x*cos-y*sin,x*sin+y*cos];
       };
       const [offsetX, offsetY] = rotate(layout.offsetMm, true);
       const localSurface = domain.surface.map(shape => ({outer:shape.outer.map(p=>rotate(p,true)),holes:shape.holes.map(ring=>ring.map(p=>rotate(p,true)))}));
       const boxes = rectangles(localSurface);
-      const ranges = boxes.map(([left, bottom, right, top]) => ({
-        x: gridRange(left, right, offsetX, tile.widthMm, pitchX),
-        y: gridRange(bottom, top, offsetY, tile.heightMm, pitchY),
-      }));
-      const boxSlotCount = ranges.reduce((count, { x, y }) => count + (x[1] - x[0]) * (y[1] - y[0]), 0);
-      if (![pitchX, pitchY].every(Number.isFinite) || !Number.isSafeInteger(boxSlotCount) || boxSlotCount > maxGridSlots
-        || ranges.some(({ x, y }) => [...x, ...y].some(index => !Number.isSafeInteger(index)))) {
-        return problem('unsupported', 'coverage-limit', 'domain.surface', 'Requested grid exceeds the safe coverage limits.');
+      const staggerRatio=layout.pattern==='staggered'?(layout.staggerRatio??.5):0;
+      const rowShift=(row:number)=>{
+        const shift=(row*tile.widthMm*staggerRatio)%pitchX;
+        return shift<0?shift+pitchX:shift;
+      };
+      const ranges:{row:number;x:readonly number[];shift:number}[]=[];
+      let boxSlotCount=0;
+      for(const [left,bottom,right,top] of boxes){
+        const y=gridRange(bottom,top,offsetY,tile.heightMm,pitchY);
+        if (![pitchX,pitchY].every(Number.isFinite)||!y.every(Number.isSafeInteger)||y[1]-y[0]>maxGridSlots)
+          return problem('unsupported','coverage-limit','domain.surface','Requested grid exceeds safe coverage limits.');
+        for(let row=y[0];row<y[1];row++){
+          const shift=rowShift(row);
+          const x=gridRange(left,right,offsetX+shift,tile.widthMm,pitchX);
+          boxSlotCount+=x[1]-x[0];
+          if(!Number.isSafeInteger(boxSlotCount)||boxSlotCount>maxGridSlots||!x.every(Number.isSafeInteger))
+            return problem('unsupported','coverage-limit','domain.surface','Requested grid exceeds safe coverage limits.');
+          ranges.push({row,x,shift});
+        }
       }
 
       const visited = new Set<string>();
       const tiles: TileInstance[] = [];
       let installedAreaMm2 = 0;
-      for (const { x, y } of ranges) {
-        for (let row = y[0]; row < y[1]; row++) {
+      for (const { x, row, shift } of ranges) {
           for (let column = x[0]; column < x[1]; column++) {
             const id = column + ':' + row;
             if (visited.has(id)) continue;
             visited.add(id);
-            const localOrigin = [offsetX + column * pitchX, offsetY + row * pitchY] as const;
+            const localOrigin = [offsetX + shift + column * pitchX, offsetY + row * pitchY] as const;
             const [left, bottom] = localOrigin;
             const right = left + tile.widthMm;
             const top = bottom + tile.heightMm;
@@ -107,15 +117,14 @@ export function createStraightCoverageEngine(adapter: GeometryAdapter, maxGridSl
             }
             tiles.push({ id, grid: [column, row], tileId: tile.id, localOrigin: rotate(localOrigin), angleDegrees: turn, nominal, components });
           }
-        }
       }
 
       tiles.sort((a, b) => a.grid[1] - b.grid[1] || a.grid[0] - b.grid[0]);
       return { ok: true, value: {
         id: JSON.stringify([domain.planId, domain.spaceRevision, domain.designRevision, domain.zoneId, domain.policyId,
-          tile.id, tile.widthMm, tile.heightMm, turn, offsetX, offsetY, layout.jointMm]),
+          tile.id, tile.widthMm, tile.heightMm, turn, offsetX, offsetY, layout.jointMm,layout.pattern,staggerRatio]),
         input: validation.value,
-        engineVersion: 'geo-004-coverage.1',
+        engineVersion: 'geo-010-coverage.1',
         tiles,
         installedAreaMm2,
       } };

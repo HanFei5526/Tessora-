@@ -14,6 +14,7 @@ let adapterPromise:ReturnType<typeof createStudioAdapter>|undefined;
 function bounds(shape:Polygon){const xs=shape.outer.map(p=>p[0]),ys=shape.outer.map(p=>p[1]);return [Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)] as const;}
 /** Neighbor evidence uses installed faces at actual opposing tile boundaries, not just grid labels. */
 export function actualPatternAdjacency(layout:StudioResult):readonly PatternAdjacency[]{
+ if(Math.abs(layout.layout.angleDegrees%90)>1e-8)return []; // Oblique seams require image samples along actual transformed edges.
  const boxes=layout.tiles.filter(tile=>tile.components.length===1&&!tile.components[0].shape.holes.length&&tile.components[0].shape.outer.length===tile.nominal.outer.length&&tile.nominal.outer.every(p=>tile.components[0].shape.outer.some(q=>Math.hypot(p[0]-q[0],p[1]-q[1])<.001))).map(tile=>({tile,box:bounds(tile.nominal),pieces:tile.components.map(piece=>bounds(piece.shape))}));
  const links:PatternAdjacency[]=[];const gap=layout.layout.jointMm,eps=.001;
  for(let i=0;i<boxes.length;i++)for(let j=i+1;j<boxes.length;j++){
@@ -21,6 +22,8 @@ export function actualPatternAdjacency(layout:StudioResult):readonly PatternAdja
   const relate=(first:typeof a,second:typeof b,horizontal:boolean)=>{
    const [l1,b1,r1,t1]=first.box,[l2,b2,r2,t2]=second.box;
    if(horizontal?Math.abs(l2-r1-gap)>eps:Math.abs(b2-t1-gap)>eps)return;
+   // Partial seams in staggered rows cannot use full-edge image samples as continuity evidence.
+   if(horizontal ? Math.abs(b1-b2)>eps||Math.abs(t1-t2)>eps : Math.abs(l1-l2)>eps||Math.abs(r1-r2)>eps)return;
    const touches=first.pieces.some(x=>second.pieces.some(y=>horizontal
     ? Math.abs(x[2]-r1)<=eps&&Math.abs(y[0]-l2)<=eps&&Math.min(x[3],y[3])-Math.max(x[1],y[1])>eps
     : Math.abs(x[3]-t1)<=eps&&Math.abs(y[1]-b2)<=eps&&Math.min(x[2],y[2])-Math.max(x[0],y[0])>eps));
@@ -70,7 +73,7 @@ export async function rankPatternLayouts(layouts:readonly StudioResult[],options
 export async function recommendStudio(plan:FloorPlan,zone:TilingZone,tile:TileSpec,layout:LayoutParameters,focus:Polygon|undefined,options:PatternSearchInput){
  const allowed=options.allowedDirections??[layout.angleDegrees,0,90,180,270];
  const directions=[...new Set(allowed.map(value=>((value%360)+360)%360))];
- if(!directions.length||directions.some(value=>value%90!==0))throw Error('请使用已验证的直角方向。');
+ if(!directions.length||directions.some(value=>!Number.isFinite(value)))throw Error('请填写有限的铺贴角度。');
  const layouts:StudioResult[]=[];
  for(const angleDegrees of directions){
   const computed=await runZoneStudio(plan,zone,tile,{...layout,angleDegrees},true,focus);

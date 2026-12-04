@@ -9,6 +9,7 @@ export function SurfacePanel({project,tile,busy,onChange}:{readonly project:Surf
   const input=useRef<HTMLInputElement>(null);
   const alive=useRef(true);
   useEffect(()=>()=>{alive.current=false;},[]);
+  const [customAngle,setCustomAngle]=useState('');
   const [selected,setSelected]=useState('');const [pending,setPending]=useState(false);const [error,setError]=useState('');
   const faces=project?.faces??[];const face=faces.find(item=>item.id===selected)??faces[0];
   const [cropDraft,setCropDraft]=useState<{id:string;x:string;y:string;width:string;height:string;rotation:string;kind:ConfirmedSurfaceProperties['kind'];rotations:number[];number:string;direction:string}>();
@@ -63,12 +64,14 @@ export function SurfacePanel({project,tile,busy,onChange}:{readonly project:Surf
             <label>裁剪顶部（%）<input aria-label="砖面裁剪Y" type="number" min="0" max="99.9" step="any" value={edit.y} onChange={event=>patch({y:event.target.value})}/></label>
             <label>裁剪宽度（%）<input aria-label="砖面裁剪宽度" type="number" min=".1" max="100" step="any" value={edit.width} onChange={event=>patch({width:event.target.value})}/></label>
             <label>裁剪高度（%）<input aria-label="砖面裁剪高度" type="number" min=".1" max="100" step="any" value={edit.height} onChange={event=>patch({height:event.target.value})}/></label>
-            <label>图片校正旋转<select value={edit.rotation} onChange={event=>patch({rotation:event.target.value})}>{[0,90,180,270].map(angle=><option key={angle} value={angle}>{angle}°</option>)}</select></label>
+            <label>图片校正旋转<select value={edit.rotation} onChange={event=>patch({rotation:event.target.value})}>{[...new Set([0,90,180,270,...edit.rotations])].sort((a,b)=>a-b).map(angle=><option key={angle} value={angle}>{angle}°</option>)}</select></label>
             <label>确认花纹类型<select value={edit.kind} onChange={event=>patch({kind:event.target.value as ConfirmedSurfaceProperties['kind']})}><option value="unknown">未确定</option><option value="uniform">纯色均质</option><option value="random">随机纹理</option><option value="directional">木纹等方向纹理</option><option value="stone">石纹</option><option value="geometric">几何图案</option><option value="numbered">编号砖面</option></select></label>
             <label>砖面编号<input value={edit.number} onChange={event=>patch({number:event.target.value})}/></label>
             <label>确认纹理方向（°，可空）<input type="number" step="any" value={edit.direction} onChange={event=>patch({direction:event.target.value})}/></label>
           </div>
-          <fieldset><legend>用户允许的安装方向</legend><div className="surface-rotations">{[0,90,180,270].map(angle=><label className="check-item" key={angle}><input type="checkbox" checked={edit.rotations.includes(angle)} onChange={event=>patch({rotations:event.target.checked?[...edit.rotations,angle]:edit.rotations.filter(value=>value!==angle)})}/>{angle}°</label>)}</div></fieldset>
+          <fieldset><legend>用户允许的安装方向</legend><div className="surface-rotations">{[...new Set([0,90,180,270,...edit.rotations])].sort((a,b)=>a-b).map(angle=><label className="check-item" key={angle}><input type="checkbox" checked={edit.rotations.includes(angle)} onChange={event=>patch({rotations:event.target.checked?[...edit.rotations,angle]:edit.rotations.filter(value=>value!==angle)})}/>{angle}°</label>)}</div></fieldset>
+          <label>自定义允许安装方向（°）<input aria-label="砖面自定义允许方向" type="number" step="any" value={customAngle} onChange={e=>setCustomAngle(e.target.value)}/></label>
+          <button type="button" onClick={()=>{const a=Number(customAngle);if(customAngle.trim()&&Number.isFinite(a)){patch({rotations:[...new Set([...edit.rotations,((a%360)+360)%360])]});setCustomAngle('');}}}>添加允许方向</button>
           <p className="muted">确认的是裁剪后的砖面范围及你允许的方向，不是厂家连纹认证。多图循环分配不代表连续拼花。</p>
           <button className="primary" type="submit">确认砖面与当前规格</button>
           <button type="button" onClick={()=>{onChange({faces:faces.filter(item=>item.id!==face.id),enabled:project?.enabled??true});setCropDraft(undefined);}}>移除此砖面</button>

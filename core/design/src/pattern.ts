@@ -37,6 +37,7 @@ function rotatedSamples(face:PatternFaceInput,rotation:number,edge:PatternEdge){
     180:[['bottom',true],['left',true],['top',true],['right',true]],
     270:[['left',true],['top',false],['right',true],['bottom',false]],
   };
+  if(!maps[r])return undefined;
   const [source,reverse]=maps[r][i];
   return reverse?[...face.edgeSamples[source]].reverse():face.edgeSamples[source];
 }
@@ -52,7 +53,7 @@ export function evaluatePattern(input:{readonly faces:readonly PatternFaceInput[
       ||(face.dominantDirectionDeg!==null&&!Number.isFinite(face.dominantDirectionDeg))
       ||!Object.values(face.edgeSamples).every(samples=>samples.length>0&&samples.every(rgb=>rgb.length===3&&rgb.every(v=>Number.isFinite(v)&&v>=0&&v<=1))))violations.push('invalid-image-features');
   }
-  for(const assignment of input.assignments)if(!faces.has(assignment.faceId)||!Number.isFinite(assignment.rotationDeg)||assignment.rotationDeg%90!==0)violations.push('invalid-face-or-rotation');
+  for(const assignment of input.assignments)if(!faces.has(assignment.faceId)||!Number.isFinite(assignment.rotationDeg))violations.push('invalid-face-or-rotation');
   for(const rule of input.rules??[]){
     if(rule.kind==='hard'&&(!rule.confirmed||rule.source==='image-inferred')){violations.push('unconfirmed-hard-pattern-rule');continue;}
     if(rule.kind!=='hard')continue;
@@ -78,7 +79,7 @@ export function evaluatePattern(input:{readonly faces:readonly PatternFaceInput[
     const a=assignments.get(link.firstTileId),b=assignments.get(link.secondTileId);
     if(!a||!b)return {feasible:false,violations:['unknown-neighbor'],metrics:[]};
     const x=rotatedSamples(faces.get(a.faceId)!,a.rotationDeg,link.firstEdge),y=rotatedSamples(faces.get(b.faceId)!,b.rotationDeg,link.secondEdge);
-    if(x.length===y.length){edgeSum+=x.reduce((sum,rgb,i)=>sum+rgb.reduce((s,v,c)=>s+Math.abs(v-y[i][c]),0),0)/(x.length*3);edges++;}
+    if(x&&y&&x.length===y.length){edgeSum+=x.reduce((sum,rgb,i)=>sum+rgb.reduce((s,v,c)=>s+Math.abs(v-y[i][c]),0),0)/(x.length*3);edges++;}
     if(a.faceId===b.faceId)repeats++;
     for(const rule of input.rules??[]){
       if(!rule.confirmed||rule.source==='image-inferred'||!rule.allowedNeighbors)continue;

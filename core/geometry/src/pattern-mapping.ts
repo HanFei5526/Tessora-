@@ -4,7 +4,8 @@ const turn=(angle:number):PatternAffine=>{
  const normalized=((angle%360)+360)%360;
  if(normalized===0)return [1,0,0,1,0,0];if(normalized===90)return [0,1,-1,0,0,0];
  if(normalized===180)return [-1,0,0,-1,0,0];if(normalized===270)return [0,-1,1,0,0,0];
- throw Error('纹理映射只支持已验证的直角旋转。');
+ if(!Number.isFinite(angle))throw Error('纹理方向必须是有限角度。');
+ const radians=normalized*Math.PI/180,c=Math.cos(radians),s=Math.sin(radians);return [c,s,-s,c,0,0];
 };
 export function applyPatternAffine(matrix:PatternAffine,[x,y]:Point):Point {
  return [matrix[0]*x+matrix[2]*y+matrix[4],matrix[1]*x+matrix[3]*y+matrix[5]];
@@ -12,8 +13,8 @@ export function applyPatternAffine(matrix:PatternAffine,[x,y]:Point):Point {
 function mapPolygon(p:Polygon,matrix:PatternAffine):Polygon {return {outer:p.outer.map(p=>applyPatternAffine(matrix,p)),holes:p.holes.map(r=>r.map(p=>applyPatternAffine(matrix,p)))};}
 function inverse(matrix:PatternAffine):PatternAffine {
  const [a,b,c,d,e,f]=matrix,det=a*d-b*c;
- if(det!==1)throw Error('原砖映射不得包含镜像或缩放。');
- return [d,-b,-c,a,c*f-d*e,b*e-a*f];
+ if(Math.abs(det-1)>1e-10)throw Error('原砖映射不得包含镜像或缩放。');
+ return [d/det,-b/det,-c/det,a/det,(c*f-d*e)/det,(b*e-a*f)/det];
 }
 function mapping(matrix:PatternAffine,source:Polygon,tile:TileSpec,rootId?:string,faceId?:string):PatternTextureMapping {
  if(![tile.widthMm,tile.heightMm].every(n=>Number.isFinite(n)&&n>0))throw Error('真实瓷砖规格无效。');
@@ -40,7 +41,9 @@ export function textureMappingForAllocation(allocation:MaterialAllocation,instal
  if(!installedShape.outer.length)throw Error('缺少安装构件。');
  const x=Math.min(...installedShape.outer.map(p=>p[0])),y=Math.min(...installedShape.outer.map(p=>p[1]));
  const r=turn(-allocation.rotation),offset=applyPatternAffine(r,allocation.translation);
- const matrix:PatternAffine=[r[0],r[1],r[2],r[3],x-offset[0],y-offset[1]];
+ const local:PatternAffine=[r[0],r[1],r[2],r[3],-offset[0],-offset[1]];
+ const w=allocation.demandToWorld;
+ const matrix:PatternAffine=w?[w[0]*local[0]+w[2]*local[1],w[1]*local[0]+w[3]*local[1],w[0]*local[2]+w[2]*local[3],w[1]*local[2]+w[3]*local[3],w[0]*local[4]+w[2]*local[5]+w[4],w[1]*local[4]+w[3]*local[5]+w[5]]:[r[0],r[1],r[2],r[3],x-offset[0],y-offset[1]];
  const mapped=mapPolygon(allocation.piece,matrix);
  // Existing clipping adapter may reorder loops; compare vertex sets, not enumeration order.
  const close=(a:Point,b:Point)=>Math.hypot(a[0]-b[0],a[1]-b[1])<=.001;

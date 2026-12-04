@@ -19,5 +19,6 @@ it('calculates deterministic right-angle layouts with world offsets and non-squa
   expect(result.value.tiles.every(t=>t.angleDegrees===((angleDegrees%360)+360)%360)).toBe(true);
   expect(await engine.calculateCoverage(input)).toEqual(result);
  }
- expect((await engine.calculateCoverage({domain,tile:f.tile,layout:{...f.layout,angleDegrees:45}})).ok).toBe(false);
+ expect((await engine.calculateCoverage({domain,tile:f.tile,layout:{...f.layout,angleDegrees:45}})).ok).toBe(true);
+ expect((await engine.calculateCoverage({domain,tile:f.tile,layout:{...f.layout,angleDegrees:NaN}})).ok).toBe(false);
 });

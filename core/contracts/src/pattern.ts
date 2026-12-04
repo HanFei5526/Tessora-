@@ -36,7 +36,7 @@ export interface PatternMaterialFace {
 }
 export type PatternConstraintRule =
   | { readonly kind: 'face'; readonly faceId: string }
-  | { readonly kind: 'rotation'; readonly allowedRotationsDeg: readonly QuarterTurn[] }
+  | { readonly kind: 'rotation'; readonly allowedRotationsDeg: readonly number[] }
   | { readonly kind: 'direction'; readonly directionDeg: number; readonly toleranceDeg: number }
   | { readonly kind: 'source-region'; readonly region: Polygon }
   | { readonly kind: 'continuous-pair'; readonly otherTileInstanceId: string; readonly relationId: string };

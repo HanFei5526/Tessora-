@@ -5,6 +5,7 @@ export interface ConfirmedSurfaceProperties {
   readonly source:'user-confirmed';
   readonly kind:'uniform'|'random'|'directional'|'stone'|'geometric'|'numbered'|'unknown';
   readonly allowedRotations:readonly number[];
+  readonly rotationRestricted?:boolean;
   readonly number?:string;
   readonly primaryDirectionDegrees?:number;
 }
@@ -54,7 +55,7 @@ export function validSurfaceProject(value:unknown):value is SurfaceProject {
         })||!object(f.rotationSimilarity)||![0,90,180,270].every(angle=>{const n=(f.rotationSimilarity as Record<string,unknown>)[angle];return typeof n==='number'&&Number.isFinite(n)&&n>=0&&n<=1;})
         ||!(f.dominantDirectionDeg===null||(typeof f.dominantDirectionDeg==='number'&&Number.isFinite(f.dominantDirectionDeg))))return false;
     }
-    if(face.confirmed!==undefined){const p=face.confirmed;if(!object(p)||p.source!=='user-confirmed'||!['uniform','random','directional','stone','geometric','numbered','unknown'].includes(String(p.kind))||!Array.isArray(p.allowedRotations)||!p.allowedRotations.length||!p.allowedRotations.every(a=>typeof a==='number'&&Number.isFinite(a)&&a>=0&&a<360)||new Set(p.allowedRotations).size!==p.allowedRotations.length||!(p.number===undefined||typeof p.number==='string')||!(p.primaryDirectionDegrees===undefined||(typeof p.primaryDirectionDegrees==='number'&&Number.isFinite(p.primaryDirectionDegrees))))return false;}
+    if(face.confirmed!==undefined){const p=face.confirmed;if(!object(p)||p.source!=='user-confirmed'||(p.rotationRestricted!==undefined&&typeof p.rotationRestricted!=='boolean')||!['uniform','random','directional','stone','geometric','numbered','unknown'].includes(String(p.kind))||!Array.isArray(p.allowedRotations)||!p.allowedRotations.length||!p.allowedRotations.every(a=>typeof a==='number'&&Number.isFinite(a)&&a>=0&&a<360)||new Set(p.allowedRotations).size!==p.allowedRotations.length||!(p.number===undefined||typeof p.number==='string')||!(p.primaryDirectionDegrees===undefined||(typeof p.primaryDirectionDegrees==='number'&&Number.isFinite(p.primaryDirectionDegrees))))return false;}
     return true;
   });
 }
@@ -68,7 +69,7 @@ export function materialPatternContext(project:SurfaceMetadata|undefined,tile:Ti
   return {revision:JSON.stringify(faces.map(face=>[face.id,face.features?.analysisVersion,face.crop,face.rotationDegrees,face.confirmed])),defaultFaceId:faces[0].id,assignments:assigned,
     faces:faces.map(face=>({faceId:face.id,tileSpecId:tile.id,resourceId:face.id,features:face.features,
       ...(face.confirmed?.primaryDirectionDegrees===undefined?{}:{declaredDirection:{directionDeg:face.confirmed.primaryDirectionDegrees,source:'user-confirmed' as const,confirmed:true}})})),
-    constraints:faces.map(face=>({id:face.id+':rotation',strength:'hard' as const,source:'user-confirmed' as const,confirmed:true,
+    constraints:faces.filter(face=>face.confirmed?.rotationRestricted===true).map(face=>({id:face.id+':rotation',strength:'hard' as const,source:'user-confirmed' as const,confirmed:true,
       tileInstanceIds:assigned.filter(item=>item.faceId===face.id).map(item=>item.tileInstanceId),rule:{kind:'rotation' as const,allowedRotationsDeg:face.confirmed!.allowedRotations}}))};
 }
 export function validAssistantHistory(value:unknown):value is readonly AssistantHistoryEntry[]{

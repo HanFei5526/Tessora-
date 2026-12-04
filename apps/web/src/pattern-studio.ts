@@ -44,7 +44,7 @@ export async function rankPatternLayouts(layouts:readonly StudioResult[],options
   const adjacency=faces.length?actualPatternAdjacency(layout):[];
   for(let phase=0;phase<Math.max(1,Math.min(faces.length,4));phase++){
    const assignment=faces.length?layout.tiles.map((tile,index)=>({tileInstanceId:tile.id,faceId:faces[(index+phase)%faces.length]?.id??''})):[];
-   const rules:PatternRule[]=faces.map(face=>({source:'user-confirmed',confirmed:true,kind:'hard',faceId:face.id,allowedRotations:face.confirmed!.allowedRotations}));
+   const rules:PatternRule[]=faces.filter(face=>face.confirmed?.rotationRestricted===true).map(face=>({source:'user-confirmed',confirmed:true,kind:'hard',faceId:face.id,allowedRotations:face.confirmed!.allowedRotations}));
    const features=faces.map(face=>face.features!);
    const evaluation=faces.length?evaluatePattern({faces:features,assignments:assignment.map(item=>({tileId:item.tileInstanceId,faceId:item.faceId,rotationDeg:layout.layout.angleDegrees})),adjacency,rules,
     referenceDirectionDeg:options.referenceDirectionDeg,materialDirections:Object.fromEntries(faces.map(face=>[face.id,face.confirmed?.primaryDirectionDegrees??patternDirectionInMaterial(face.features!,layout.tile)]))}):{feasible:true,violations:[],metrics:[]};

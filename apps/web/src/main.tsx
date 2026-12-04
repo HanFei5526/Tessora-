@@ -1494,11 +1494,7 @@ function Workbench() {
                 {activeResult ? <>
                   {viewingCandidate && <p className="muted">当前为候选预览 <button className="text-action" onClick={() => setPreviewResult(undefined)}>返回已应用方案</button></p>}
                   <p className="muted">铺贴面积 {areaFormatter.format(activeResult.areaMm2 / 1e6)} m²</p>
-                  <MaterialEstimatePanel result={activeResult} surfaces={draft.surfaces} onConfirmDirection={angle=>{
-                    if(!draft.surfaces||!activeZone)return;
-                    const surfaces={...draft.surfaces,faces:draft.surfaces.faces.map(face=>face.confirmed&&face.tileId===activeResult.tile.id&&face.widthMm===activeResult.tile.widthMm&&face.heightMm===activeResult.tile.heightMm?{...face,confirmed:{...face.confirmed,allowedRotations:[...new Set([...face.confirmed.allowedRotations,angle])]}}:face)};
-                    const next={...draft,surfaces};commitDraft(next);void computeZone(next,activeZone,activeDesign,false);
-                  }} onEstimate={estimate=>setMaterialTextures(previous=>{const next={...previous};if(estimate)next[activeResult.zoneId]={layoutId:activeResult.id,surfaceKey:surfaceRevision(draft.surfaces),estimate};else delete next[activeResult.zoneId];return next;})} />
+                  <MaterialEstimatePanel result={activeResult} surfaces={draft.surfaces} onEstimate={estimate=>setMaterialTextures(previous=>{const next={...previous};if(estimate)next[activeResult.zoneId]={layoutId:activeResult.id,surfaceKey:surfaceRevision(draft.surfaces),estimate};else delete next[activeResult.zoneId];return next;})} />
                   <details className="calculation-details"><summary>铺贴与评价明细</summary>
                     <p className="muted">在画布中拖动砖面即可试铺。评价缺少参考时保留不可评价状态。</p>
                     <MetricList evaluations={activeResult.evaluations} />

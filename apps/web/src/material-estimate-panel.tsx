@@ -8,7 +8,7 @@ import type { StudioResult } from './studio-engine';
 type Calculation = { key: string; state: 'running' } | { key: string; state: 'failed'; message: string }
   | { key: string; state: 'ready'; result: MaterialEstimate };
 
-export function MaterialEstimatePanel({ result,surfaces,onEstimate,onConfirmDirection }: { result: StudioResult;surfaces?:SurfaceProject;onEstimate?:(estimate:MaterialEstimate|undefined)=>void;onConfirmDirection?:(angle:number)=>void }) {
+export function MaterialEstimatePanel({ result,surfaces,onEstimate }: { result: StudioResult;surfaces?:SurfaceProject;onEstimate?:(estimate:MaterialEstimate|undefined)=>void }) {
   const notify=useRef(onEstimate);notify.current=onEstimate;
   const [kerfMm, setKerfMm] = useState(result.pattern?.materialOptions?.kerfMm??0);
   const [allowRotation, setAllowRotation] = useState(result.pattern?.materialOptions?.allowRotation??true);
@@ -17,8 +17,6 @@ export function MaterialEstimatePanel({ result,surfaces,onEstimate,onConfirmDire
   const [calculation, setCalculation] = useState<Calculation>();
   const input: MaterialInput = useMemo(() => ({ tile: result.tile, tiles: result.tiles, kerfMm, allowRotation,pattern:materialPatternContext(surfaces,result.tile,result.tiles,result.pattern?.assignments) }),
     [result.tile, result.tiles, result.pattern, kerfMm, allowRotation,surfaces]);
-  const angle=((result.layout.angleDegrees%360)+360)%360;
-  const affectedFaces=input.pattern?.faces.filter(face=>input.pattern!.constraints.some(c=>c.strength==='hard'&&c.rule.kind==='rotation'&&c.id===face.faceId+':rotation'&&!c.rule.allowedRotationsDeg.some(a=>Math.abs(((a-angle+540)%360)-180)<1e-6)))??[];
   const key = useMemo(() => materialInputKey(input), [input]);
   useEffect(() => {
     let worker: Worker | undefined;
@@ -65,10 +63,7 @@ export function MaterialEstimatePanel({ result,surfaces,onEstimate,onConfirmDire
     <p className="muted">当前铺贴区域 · 含区域内余料复用</p>
     <div role="status" aria-live="polite">
       {(!current || current.state === 'running') && <p>正在核算用砖量…</p>}
-      {current?.state === 'failed' && <div className="material-error">
-        {affectedFaces.length>0 ? <><p>当前铺贴为 {angle}°，部分已确认砖面未允许这个安装方向。材料核算已停止，未更改你的方向限制。</p><p>请核对厂家方向要求；允许当前方向会更新当前规格已确认砖面的方向条件；不会改变铺贴位置。</p>{onConfirmDirection&&<button onClick={()=>onConfirmDirection(angle)}>允许当前 {angle}° 方向并重新核算</button>}<details><summary>查看原始错误</summary>{current.message}</details></> : <p>{current.message}</p>}
-        <button onClick={() => setRetry(n => n+1)}>重新核算</button>
-      </div>}
+      {current?.state === 'failed' && <p className="material-error">{current.message} <button onClick={()=>setRetry(n=>n+1)}>重新核算</button></p>}
       {estimate && <span className="sr-only">核算完成：用砖 {estimate.stockCount} 块，整砖 {estimate.fullTileCount} 块，需切割原砖 {estimate.cutStockCount} 块。</span>}
     </div>
     <dl className="material-totals" aria-label="材料核算数量">

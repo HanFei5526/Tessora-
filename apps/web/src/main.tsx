@@ -1,3 +1,4 @@
+import { DesignCopilotPanel } from './design-copilot-panel';
 import { surfaceRevision } from './tile-surfaces';
 import type { MaterialEstimate } from '@tessora/geometry';
 import { SurfacePanel } from './surface-panel';
@@ -1478,6 +1479,7 @@ function Workbench() {
               <section className="section settings-card"><SurfacePanel key={JSON.stringify([draft.plan.id,activeDesign.tile])} project={draft.surfaces} tile={activeDesign.tile} busy={busy}
                 onChange={surfaces=>{if(currentDraft.current.plan.id===draft.plan.id){setCandidates([]);setPreviewResult(undefined);commitDraft({...currentDraft.current,surfaces});}}}/></section>
 
+              {activeZone && <DesignCopilotPanel key={JSON.stringify([draft.plan.revision,activeZone,activeDesign,draft.surfaces])} draft={draft} zone={activeZone} design={activeDesign} busy={busy} onPreview={setPreviewResult} onApply={applyCandidate} onRecord={entry=>setAssistantHistory(previous=>[...previous.slice(-19),entry])}/>}
               {activeResult && (
                 <section className="section settings-card results">
                   <h2>{viewingCandidate ? '候选预览' : '铺贴结果'}</h2>

@@ -16,6 +16,7 @@
     "@tessora/geometry-adapter": "0.1.0-alpha",
     "@tessora/spatial": "0.1.0-alpha",
     "@tessora/geometry": "0.1.0-alpha",
-    "@tessora/design": "0.1.0-alpha"
+    "@tessora/design": "0.1.0-alpha",
+    "@tessora/ai": "0.1.0-alpha"
   }
 }

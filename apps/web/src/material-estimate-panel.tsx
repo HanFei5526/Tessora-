@@ -10,12 +10,13 @@ type Calculation = { key: string; state: 'running' } | { key: string; state: 'fa
 
 export function MaterialEstimatePanel({ result,surfaces,onEstimate }: { result: StudioResult;surfaces?:SurfaceProject;onEstimate?:(estimate:MaterialEstimate|undefined)=>void }) {
   const notify=useRef(onEstimate);notify.current=onEstimate;
-  const [kerfMm, setKerfMm] = useState(0);
-  const [allowRotation, setAllowRotation] = useState(true);
+  const [kerfMm, setKerfMm] = useState(result.pattern?.materialOptions?.kerfMm??0);
+  const [allowRotation, setAllowRotation] = useState(result.pattern?.materialOptions?.allowRotation??true);
+  useEffect(()=>{setKerfMm(result.pattern?.materialOptions?.kerfMm??0);setAllowRotation(result.pattern?.materialOptions?.allowRotation??true);},[result.id]);
   const [retry, setRetry] = useState(0);
   const [calculation, setCalculation] = useState<Calculation>();
-  const input: MaterialInput = useMemo(() => ({ tile: result.tile, tiles: result.tiles, kerfMm, allowRotation,pattern:materialPatternContext(surfaces,result.tile,result.tiles) }),
-    [result.tile, result.tiles, kerfMm, allowRotation,surfaces]);
+  const input: MaterialInput = useMemo(() => ({ tile: result.tile, tiles: result.tiles, kerfMm, allowRotation,pattern:materialPatternContext(surfaces,result.tile,result.tiles,result.pattern?.assignments) }),
+    [result.tile, result.tiles, result.pattern, kerfMm, allowRotation,surfaces]);
   const key = useMemo(() => materialInputKey(input), [input]);
   useEffect(() => {
     let worker: Worker | undefined;

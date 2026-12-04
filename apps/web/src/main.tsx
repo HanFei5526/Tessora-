@@ -1,4 +1,5 @@
-import { DesignCopilotPanel } from './design-copilot-panel';
+import {patternSourceKey,restoreAppliedPattern} from './pattern-state';
+import { OptimizationPanel } from './optimization-panel';
 import { surfaceRevision } from './tile-surfaces';
 import type { MaterialEstimate } from '@tessora/geometry';
 import { SurfacePanel } from './surface-panel';
@@ -6,7 +7,6 @@ import type { AssistantHistoryEntry } from './tile-surfaces';
 import { projectRepository } from './project-repository';
 import type { ProjectRecord } from './project-repository';
 import { loadProject, parseProjectFile } from './project-file';
-import { MaterialPanel } from './material-panel';
 import type { ProjectFile } from './project-file';
 import { gridWallAlignment } from './grid-alignment';
 import { useEffect, useReducer, useRef, useState } from 'react';
@@ -250,7 +250,9 @@ function Workbench() {
     cancelPending();
     setMultiSelection([]);
     setZoneResults({});
-    const plan = recognizeWallRooms(value.draft.plan, newLocalId(), newLocalId);
+    const recognized = recognizeWallRooms(value.draft.plan, newLocalId(), newLocalId);
+    const geometryKey=(p:FloorPlan)=>JSON.stringify([p.walls,p.rooms,p.openings,p.elements]);
+    const plan = geometryKey(recognized)===geometryKey(value.draft.plan)?{...recognized,revision:value.draft.plan.revision}:recognized;
     const validRooms = new Set(plan.rooms.map(room => room.id));
     const restoredZones = (value.draft.zones ?? []).map(zone => ({...zone, roomIds: zone.roomIds.filter(id => validRooms.has(id))})).filter(zone => zone.roomIds.length);
     const restoredDesigns = Object.fromEntries(Object.entries(value.draft.zoneDesigns ?? {}).filter(([id]) => restoredZones.some(zone => zone.id === id)));
@@ -457,6 +459,11 @@ function Workbench() {
     setStudioMode(mode);
     if (mode === 'tiling') setPropertiesOpen(true);
     if (mode === 'tiling') {
+      if(activeZone && activeZone.roomIds.every(id=>draft.plan.rooms.some(room=>room.id===id))){
+        switchCanvasTool('select');
+        if(!zoneResults[activeZone.id])void computeZone(draft,activeZone,activeDesign,false);
+        return;
+      }
       const plan = recognizeWallRooms(draft.plan, newLocalId(), newLocalId);
       if (plan.rooms.length) {
         const zone: TilingZone = {id: newLocalId(), name: '全部房间', roomIds: plan.rooms.map(room => room.id), tileId: activeDesign.tile.id, mode: 'independent'};
@@ -843,7 +850,7 @@ function Workbench() {
     try {
       const computed = await runZoneStudio(targetDraft.plan, zone, design.tile, design.layout, optimize, design.focus);
       if (id !== serial.current) return;
-      setZoneResults(prev => ({ ...prev, [zone.id]: computed.current }));
+      setZoneResults(prev => ({ ...prev, [zone.id]: optimize?computed.current:restoreAppliedPattern(computed.current,targetDraft.plan,zone,design,targetDraft.surfaces) }));
       setCandidates(computed.candidates);
       if (optimize) dispatch({ type: 'apply-calculated-layout', zoneId: zone.id, layout: computed.current.layout });
       setStatus(optimize && !computed.candidates.length
@@ -984,7 +991,8 @@ function Workbench() {
   function applyCandidate(candidate: StudioResult) {
     if (!activeZone) return;
     ++serial.current;
-    const nextDesign: ZoneDesign = { ...activeDesign, layout: candidate.layout };
+    const baseDesign: ZoneDesign = { ...activeDesign, layout: candidate.layout,appliedPattern:undefined };
+    const nextDesign: ZoneDesign = {...baseDesign,...(candidate.pattern?{appliedPattern:{sourceKey:patternSourceKey(draft.plan,activeZone,baseDesign,draft.surfaces),value:{...candidate.pattern,material:undefined}}}:{})};
     const nextDraft: Draft = {
       ...draft,
       layout: candidate.layout,
@@ -1086,7 +1094,7 @@ function Workbench() {
           const design = restored.zoneDesigns?.[zone.id] ?? {tile:restored.tile,layout:restored.layout};
           const {current} = await runZoneStudio(restored.plan,zone,design.tile,design.layout,false,design.focus);
           if (id !== serial.current) return;
-          setZoneResults(previous => ({...previous,[zone.id]:current}));
+          setZoneResults(previous => ({...previous,[zone.id]:restoreAppliedPattern(current,restored.plan,zone,design,restored.surfaces)}));
         }
       } catch (error) {
         if (id === serial.current) setStatus('部分区域需重新计算：' + (error instanceof Error ? error.message : '请检查范围。'));
@@ -1099,7 +1107,7 @@ function Workbench() {
   const zoneTiles = Object.entries(zoneResults).map(([zoneId, res]) => {
     const shown=zoneId===activeZoneId&&previewResult?previewResult:res;
     const cached=materialTextures[zoneId];
-    return {zoneId,tile:shown.tile,tiles:shown.tiles,
+    return {zoneId,tile:shown.tile,tiles:shown.tiles,assignments:shown.pattern?.assignments,
       materialEstimate:cached?.layoutId===shown.id&&cached.surfaceKey===surfaceRevision(draft.surfaces)?cached.estimate:undefined};
   });
 
@@ -1349,7 +1357,7 @@ function Workbench() {
             <span>mm · 滚轮缩放</span>
           </div>
           <output className="floating-status" aria-live="polite">{status}</output>
-          {studioMode === 'tiling' && <div className="intent-dock">
+          {studioMode === 'tiling' && <div className="intent-dock" hidden>
           <form className="section quick-design" onSubmit={submitQuickDesign}>
             <label>你想怎么铺？
               <textarea rows={2} value={quickText} onChange={event => setQuickText(event.target.value)}
@@ -1446,69 +1454,62 @@ function Workbench() {
             </>
           ) : (
             <>
-              <section className="section settings-card group-card"><h2>选择铺贴房间</h2><p className="muted">勾选一个或多个房间，也可选择全部房间。按墙内净面铺设。</p>
-              <ZonePanel
-                plan={draft.plan}
-                zones={zones}
-                activeZoneId={activeZoneId}
-                onSelectZone={selectZone}
-                onCreateZone={createNewZone}
-                onUpdateZone={updateZone}
-                onDeleteZone={deleteZone}
-                onDrawZoneBoundary={mode => {
-                  if (activeZone) setRedrawZoneId(activeZone.id);
-                  switchCanvasTool(mode);
-                }}
-              />
+              <section className="section settings-card tiling-setup-card">
+                <h2>铺设设置</h2>
+                <details className="tiling-scope">
+                  <summary>铺贴范围 · {activeZone?.name || '请选择房间'}</summary>
+                  <ZonePanel
+                    plan={draft.plan}
+                    zones={zones}
+                    activeZoneId={activeZoneId}
+                    onSelectZone={selectZone}
+                    onCreateZone={createNewZone}
+                    onUpdateZone={updateZone}
+                    onDeleteZone={deleteZone}
+                    onDrawZoneBoundary={mode => {
+                      if (activeZone) setRedrawZoneId(activeZone.id);
+                      switchCanvasTool(mode);
+                    }}
+                  />
+                </details>
+                <form id="tiling-settings" onSubmit={calculateForm} className="tiling-settings-form" key={activeZoneId + ':' + JSON.stringify([activeDesign.tile, activeDesign.layout, focus])}>
+                  <div className="fields">
+                    <label>砖宽（mm）<input name="width" type="number" min="0.01" step="any" required defaultValue={activeDesign.tile.widthMm} /></label>
+                    <label>砖长（mm）<input name="height" type="number" min="0.01" step="any" required defaultValue={activeDesign.tile.heightMm} /></label>
+                    <label>砖缝（mm）<input name="joint" type="number" min="0" step="any" required defaultValue={activeDesign.layout.jointMm} /></label>
+                    <label>铺贴方向<select name="direction" defaultValue={((activeDesign.layout.angleDegrees % 360) + 360) % 360}>
+                      <option value="0">0°</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option>
+                    </select></label>
+                  </div>
+                </form>
+                <SurfacePanel key={JSON.stringify([draft.plan.id,activeDesign.tile])} project={draft.surfaces} tile={activeDesign.tile} busy={busy}
+                  onChange={surfaces=>{if(currentDraft.current.plan.id===draft.plan.id){setCandidates([]);setPreviewResult(undefined);commitDraft({...currentDraft.current,surfaces});}}}/>
               </section>
-              <form id="tiling-settings" onSubmit={calculateForm} className="section settings-card" key={activeZoneId + ':' + JSON.stringify([activeDesign.tile, activeDesign.layout, focus])}>
-                <h2>设置瓷砖</h2>
-                <p className="muted">可设置砖宽、砖长、砖缝。支持正铺及直角转向，起铺位置自动计算，也可拖动砖面试铺。</p>
-                <div className="fields">
-                  <label>砖宽（mm）<input name="width" type="number" min="0.01" step="any" required defaultValue={activeDesign.tile.widthMm} /></label>
-                  <label>砖长（mm）<input name="height" type="number" min="0.01" step="any" required defaultValue={activeDesign.tile.heightMm} /></label>
-                  <label>砖缝（mm）<input name="joint" type="number" min="0" step="any" required defaultValue={activeDesign.layout.jointMm} /></label>
-                  <label>铺贴方向<select name="direction" defaultValue={((activeDesign.layout.angleDegrees % 360) + 360) % 360}>
-                    <option value="0">0°</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option>
-                  </select></label>
 
-                </div>
-
-              </form>
-
-              <section className="section settings-card"><SurfacePanel key={JSON.stringify([draft.plan.id,activeDesign.tile])} project={draft.surfaces} tile={activeDesign.tile} busy={busy}
-                onChange={surfaces=>{if(currentDraft.current.plan.id===draft.plan.id){setCandidates([]);setPreviewResult(undefined);commitDraft({...currentDraft.current,surfaces});}}}/></section>
-
-              {activeZone && <DesignCopilotPanel key={JSON.stringify([draft.plan.revision,activeZone,activeDesign,draft.surfaces])} draft={draft} zone={activeZone} design={activeDesign} busy={busy} onPreview={setPreviewResult} onApply={applyCandidate} onRecord={entry=>setAssistantHistory(previous=>[...previous.slice(-19),entry])}/>}
-              {activeResult && (
-                <section className="section settings-card results">
-                  <h2>{viewingCandidate ? '候选预览' : '铺贴结果'}</h2>
-                  {!viewingCandidate && <p className="muted">按住画布中的砖面拖动，即可试铺。</p>}
-                  {viewingCandidate && <button onClick={() => setPreviewResult(undefined)}>返回已应用方案</button>}
-                  <p>铺贴面积 {areaFormatter.format(activeResult.areaMm2 / 1e6)} m²</p>
+              <section className="section settings-card results material-summary-card">
+                <h2>材料核算</h2>
+                {activeResult ? <>
+                  {viewingCandidate && <p className="muted">当前为候选预览 <button className="text-action" onClick={() => setPreviewResult(undefined)}>返回已应用方案</button></p>}
+                  <p className="muted">铺贴面积 {areaFormatter.format(activeResult.areaMm2 / 1e6)} m²</p>
                   <MaterialEstimatePanel result={activeResult} surfaces={draft.surfaces} onEstimate={estimate=>setMaterialTextures(previous=>{const next={...previous};if(estimate)next[activeResult.zoneId]={layoutId:activeResult.id,surfaceKey:surfaceRevision(draft.surfaces),estimate};else delete next[activeResult.zoneId];return next;})} />
-                  <MaterialPanel key={JSON.stringify([activeResult.id, activeResult.domain, activeDesign.tile])} result={activeResult} tile={activeDesign.tile} busy={busy} />
-                  <details><summary>查看设计评价</summary><MetricList evaluations={activeResult.evaluations} />
-                    <p className="muted">未指定重点范围时，完整率按整个铺贴范围计算。缺少参考或真实砖缝的指标显示待设参考或不适用。包络宽度不代表局部凹口宽度或施工标准。</p>
-                  </details>
-                  {candidates.length > 0 && (
-                    <details>
-                      <summary>比较其他方案（{candidates.length}）</summary>
-                      {candidates.map((candidate, i) => (
-                        <div className="candidate" key={candidate.id}>
-                          <strong>方案 {i + 1}</strong>
-
-                          <MetricList evaluations={candidate.evaluations} />
-                          <div className="candidate-actions">
-                            <button aria-pressed={activeResult.id === candidate.id} onClick={() => setPreviewResult(candidate)}>预览</button>
-                            <button onClick={() => applyCandidate(candidate)}>应用</button>
-                          </div>
+                  <details className="calculation-details"><summary>铺贴与评价明细</summary>
+                    <p className="muted">在画布中拖动砖面即可试铺。评价缺少参考时保留不可评价状态。</p>
+                    <MetricList evaluations={activeResult.evaluations} />
+                    {candidates.length > 0 && <details><summary>其他铺贴方案（{candidates.length}）</summary>
+                      {candidates.map((candidate, i) => <div className="candidate" key={candidate.id}>
+                        <strong>方案 {i + 1}</strong>
+                        <MetricList evaluations={candidate.evaluations} />
+                        <div className="candidate-actions">
+                          <button aria-pressed={activeResult.id === candidate.id} onClick={() => setPreviewResult(candidate)}>预览</button>
+                          <button onClick={() => applyCandidate(candidate)}>应用</button>
                         </div>
-                      ))}
-                    </details>
-                  )}
-                </section>
-              )}
+                      </div>)}
+                    </details>}
+                  </details>
+                </> : <p className="muted">设置好瓷砖后，点击下方「开始铺设」查看真实用砖量。</p>}
+              </section>
+
+              {activeZone ? <OptimizationPanel key={JSON.stringify([draft.plan.revision,activeZone,activeDesign,draft.surfaces])} draft={draft} zone={activeZone} design={activeDesign} busy={busy} onPreview={setPreviewResult} onApply={applyCandidate}/> : <section className="section settings-card"><h2>方案优化方向</h2><p className="muted">先在铺设设置中选择房间，再比较材料、美观或平衡方案。</p></section>}
             </>
           )}
         </aside>

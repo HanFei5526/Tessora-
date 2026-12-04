@@ -1,3 +1,4 @@
+import type { PatternLayoutView } from './pattern-model';
 import type { SurfaceProject } from './tile-surfaces';
 import { isCurrentResponse, validateLayoutParameters, validatePolygon, validateTileSpec } from '@tessora/contracts';
 import type {
@@ -9,6 +10,7 @@ import { inspectFixtureStub } from './fixture-stub';
 import type { FixtureSummary } from './fixture-stub';
 
 export interface ZoneDesign {
+  readonly appliedPattern?: {readonly sourceKey:string;readonly value:PatternLayoutView};
   readonly tile: TileSpec;
   readonly layout: LayoutParameters;
   readonly focus?: Polygon;

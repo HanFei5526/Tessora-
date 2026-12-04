@@ -7,6 +7,7 @@ export interface PatternSearchInput {
  readonly referenceDirectionDeg?:number;readonly allowedDirections?:readonly number[];readonly maxLayouts?:number;
 }
 export interface PatternLayoutView {
+ readonly materialOptions?:{readonly kerfMm:number;readonly allowRotation:boolean};
  readonly surfaceRevision:string;readonly strategy:DesignStrategy;
  readonly assignments:readonly {readonly tileInstanceId:string;readonly faceId:string}[];
  readonly metrics:readonly PatternMetric[];

@@ -40,7 +40,7 @@ export async function rankPatternLayouts(layouts:readonly StudioResult[],options
   const faces=options.faces.filter(face=>face.tileId===layout.tile.id&&face.widthMm===layout.tile.widthMm&&face.heightMm===layout.tile.heightMm&&face.confirmed&&face.features);
   const adjacency=faces.length?actualPatternAdjacency(layout):[];
   for(let phase=0;phase<Math.max(1,Math.min(faces.length,4));phase++){
-   const assignment=layout.tiles.map((tile,index)=>({tileInstanceId:tile.id,faceId:faces[(index+phase)%faces.length]?.id??''}));
+   const assignment=faces.length?layout.tiles.map((tile,index)=>({tileInstanceId:tile.id,faceId:faces[(index+phase)%faces.length]?.id??''})):[];
    const rules:PatternRule[]=faces.map(face=>({source:'user-confirmed',confirmed:true,kind:'hard',faceId:face.id,allowedRotations:face.confirmed!.allowedRotations}));
    const features=faces.map(face=>face.features!);
    const evaluation=faces.length?evaluatePattern({faces:features,assignments:assignment.map(item=>({tileId:item.tileInstanceId,faceId:item.faceId,rotationDeg:layout.layout.angleDegrees})),adjacency,rules,
@@ -55,10 +55,10 @@ export async function rankPatternLayouts(layouts:readonly StudioResult[],options
    if(options.strategy!=='visual'){
     try{material=createMaterialCalculator(adapter,studioPolicy).calculate({tile:layout.tile,tiles:layout.tiles,kerfMm:options.kerfMm,allowRotation:options.allowMaterialRotation,pattern:materialPatternContext(project,layout.tile,layout.tiles,assignment)});}
     catch{continue;}
-    values['material-count']=material.stockCount;values['material-waste']=material.kerfAreaMm2;
+    values['material-count']=material.stockCount;values['material-waste']=material.kerfAreaMm2;values['material-offcut-area']=material.remainingAreaMm2;
    }
    const revision=surfaceRevision(project);const id=JSON.stringify([layout.id,revision,phase,options.strategy,options.referenceDirectionDeg]);
-   const value:StudioResult={...layout,id,pattern:{surfaceRevision:revision,strategy:options.strategy,assignments:assignment,metrics:evaluation.metrics,values,material,unavailableObjectives:[]}};
+   const value:StudioResult={...layout,id,pattern:{materialOptions:{kerfMm:options.kerfMm,allowRotation:options.allowMaterialRotation},surfaceRevision:revision,strategy:options.strategy,assignments:assignment,metrics:evaluation.metrics,values,material,unavailableObjectives:[]}};
    variants.push({id,value,hardConstraintsSatisfied:true,metrics:values});
   }
  }

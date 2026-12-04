@@ -423,3 +423,17 @@ input[type="number"], .space-facts dd, .metrics dd, .tile-overview dd,
 .surface-rotations { display:flex;flex-wrap:wrap;gap:12px; }
 .texture-tile-outline { stroke:var(--drawing-joint);stroke-width:.8px; }
 .tile-texture-layer image { image-rendering:auto; }
+
+/* Three task-oriented sections; secondary controls stay within their task. */
+.intent-dock[hidden] { display: none; }
+.tiling-setup-card > h2, .material-summary-card > h2 { margin-bottom: 12px; }
+.tiling-scope { margin-bottom: 12px; }
+.tiling-scope > summary { color: var(--text-secondary); cursor: pointer; min-height: 36px; display: list-item; }
+.tiling-scope > .section { margin: 8px 0 0; padding: 0; border: 0; }
+.tiling-settings-form { margin: 0; }
+.tiling-setup-card > .surface-panel { margin-top: 12px; }
+.material-summary-card > .material-estimate { margin: 0; padding: 0; border: 0; }
+.material-summary-card > .material-estimate > h3 { display: none; }
+.material-summary-card > .material-estimate > .muted { display: none; }
+.material-summary-card .calculation-details { margin-top: 12px; }
+.material-summary-card .text-action { padding: 0; min-height: 32px; }

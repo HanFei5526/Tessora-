@@ -1,3 +1,4 @@
+import {validAppliedPattern} from './pattern-state';
 import { validSurfaceProject, validAssistantHistory } from './tile-surfaces';
 import type { AssistantHistoryEntry } from './tile-surfaces';
 import { validateTileSpec, validateLayoutParameters, validateTilingZone, validatePolygon } from '@tessora/contracts';
@@ -44,6 +45,7 @@ export function parseProjectFile(input: unknown): ProjectFile {
     if (design !== undefined) {
       requireValid(object(design) && validateTileSpec(design.tile).ok && validateLayoutParameters(design.layout).ok, '区域瓷砖参数无效。');
       requireValid((design.tile as {id:string}).id === z.tileId, '区域瓷砖引用不一致。');
+      requireValid(design.appliedPattern === undefined || validAppliedPattern(design.appliedPattern),'已应用的砖面方案无效。');
       requireValid(design.focus === undefined || (validatePolygon(design.focus).ok && validateNetPolygon(design.focus as never, 'focus').length === 0), '重点区域无效。');
     }
   }

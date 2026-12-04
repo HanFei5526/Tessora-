@@ -43,7 +43,7 @@ export function checkPatternPlacement(context:MaterialPatternContext,tileInstanc
   const r=c.rule;
   let satisfied=false;
   if(r.kind==='face')satisfied=faceId===r.faceId;
-  else if(r.kind==='rotation')satisfied=r.allowedRotationsDeg.includes(worldRotation);
+  else if(r.kind==='rotation')satisfied=r.allowedRotationsDeg.some(a=>Math.abs(((a-worldRotation+540)%360)-180)<1e-7);
   else if(r.kind==='direction'){
    const declaration=face.declaredDirection;
    if(declaration?.confirmed===true){const difference=Math.abs(axis(declaration.directionDeg+worldRotation)-axis(r.directionDeg));satisfied=Math.min(difference,180-difference)<=r.toleranceDeg;}

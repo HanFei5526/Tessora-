@@ -13,7 +13,7 @@ import { useEffect, useReducer, useRef, useState } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { validateLayoutParameters, validatePolygon, validateTileSpec } from '@tessora/contracts';
-import type { EvaluationResult, FloorPlan, Point, TileSpec, TilingZone } from '@tessora/contracts';
+import type { FloorPlan, Point, TileSpec, TilingZone } from '@tessora/contracts';
 import { fixtures } from '@tessora/fixtures';
 import {
   recognizeWallRooms, removeWall, removeOpening, addWallSegment, updateRectangularRoom, detectPlanConflicts, placeOpening, rectangle,
@@ -73,23 +73,6 @@ function ensureZonesForPlan(
   return { zones: nextZones, zoneDesigns: nextDesigns, activeZoneId: resolvedActive };
 }
 
-function MetricList({ evaluations }: { evaluations: readonly EvaluationResult[] }) {
-  if (!evaluations.length) return <p className="muted">当前计算未返回可展示的指标。</p>;
-  const names: Readonly<Record<string, string>> = {
-    'joint-mirror-deviation': '对称偏差', 'focus-full-tile-coverage': '重点范围整砖完整率',
-    'reference-joint-distance': '参考对齐偏差', 'min-rectangular-cut-width': '最小边砖宽',
-    'min-cut-envelope-width': '切片包络最小宽度',
-  };
-  return <dl className="metrics">{evaluations.map((item, index) => <div key={item.metricId + index}>
-    <dt>{names[item.metricId] ?? item.metricId}</dt>
-    <dd title={item.value.state === 'measured' ? undefined : item.value.reason}>
-      {item.value.state === 'measured'
-        ? areaFormatter.format(item.value.value) + (item.unit ? ' ' + item.unit : '')
-        : { missing: '待设参考', 'not-applicable': '不适用', invalid: '输入无效', failed: '计算失败' }[item.value.state]}
-    </dd>
-  </div>)}</dl>;
-}
-
 function Workbench() {
   const [workspace, dispatch] = useReducer(workspaceReducer, undefined, () => {
     const defaults = openFixture(fixtures[0]);
@@ -146,7 +129,7 @@ function Workbench() {
 
   const [materialTextures,setMaterialTextures] = useState<Readonly<Record<string,{layoutId:string;surfaceKey:string;estimate:MaterialEstimate}>>>({});
   const [zoneResults, setZoneResults] = useState<Readonly<Record<string, StudioResult>>>({});
-  const [candidates, setCandidates] = useState<readonly StudioResult[]>([]);
+  const [, setCandidates] = useState<readonly StudioResult[]>([]);
   const [previewResult, setPreviewResult] = useState<StudioResult | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
@@ -1493,22 +1476,7 @@ function Workbench() {
                 <h2>材料核算</h2>
                 {activeResult ? <>
                   {viewingCandidate && <p className="muted">当前为候选预览 <button className="text-action" onClick={() => setPreviewResult(undefined)}>返回已应用方案</button></p>}
-                  <p className="muted">铺贴面积 {areaFormatter.format(activeResult.areaMm2 / 1e6)} m²</p>
                   <MaterialEstimatePanel result={activeResult} surfaces={draft.surfaces} onEstimate={estimate=>setMaterialTextures(previous=>{const next={...previous};if(estimate)next[activeResult.zoneId]={layoutId:activeResult.id,surfaceKey:surfaceRevision(draft.surfaces),estimate};else delete next[activeResult.zoneId];return next;})} />
-                  <details className="calculation-details"><summary>铺贴与评价明细</summary>
-                    <p className="muted">在画布中拖动砖面即可试铺。评价缺少参考时保留不可评价状态。</p>
-                    <MetricList evaluations={activeResult.evaluations} />
-                    {candidates.length > 0 && <details><summary>其他铺贴方案（{candidates.length}）</summary>
-                      {candidates.map((candidate, i) => <div className="candidate" key={candidate.id}>
-                        <strong>方案 {i + 1}</strong>
-                        <MetricList evaluations={candidate.evaluations} />
-                        <div className="candidate-actions">
-                          <button aria-pressed={activeResult.id === candidate.id} onClick={() => setPreviewResult(candidate)}>预览</button>
-                          <button onClick={() => applyCandidate(candidate)}>应用</button>
-                        </div>
-                      </div>)}
-                    </details>}
-                  </details>
                 </> : <p className="muted">设置好瓷砖后，点击下方「开始铺设」查看真实用砖量。</p>}
               </section>
 

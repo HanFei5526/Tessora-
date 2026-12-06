@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ProjectRecord } from './project-repository';
 import { polygonPath, previewBox } from './plan-preview';
 
@@ -17,6 +17,34 @@ export function ProductPages({page,projects,onNavigate,onCreate,onManage,onImpor
   page:Page; projects:readonly ProjectRecord[]; onNavigate:(page:Page)=>void; onCreate:()=>void;
   onManage:(action:Action,project:ProjectRecord)=>void; onImport:()=>void;
 }) {
+  const pageRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const root = pageRef.current;
+    if (page !== 'home' || !root || !('IntersectionObserver' in window) ||
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const sections = root.querySelectorAll<HTMLElement>('.home-heading, .product-card, .recent-projects');
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        entry.target.setAttribute('data-reveal', 'visible');
+        observer.unobserve(entry.target);
+      }
+    }, { root, threshold: 0.08, rootMargin: '0px 0px -24px 0px' });
+    sections.forEach(section => {
+      section.dataset.reveal = 'pending';
+      observer.observe(section);
+    });
+    const revealFocused = (event: FocusEvent) => {
+      const section = (event.target as Element).closest<HTMLElement>('[data-reveal]');
+      if (section) section.dataset.reveal = 'visible';
+    };
+    root.addEventListener('focusin', revealFocused);
+    return () => {
+      observer.disconnect();
+      root.removeEventListener('focusin', revealFocused);
+      sections.forEach(section => section.removeAttribute('data-reveal'));
+    };
+  }, [page]);
   const [showDeleted,setShowDeleted]=useState(false);
   const [query,setQuery]=useState('');
   const sorted=[...projects].filter(p=>Boolean(p.deletedAt)===showDeleted&&p.name.toLowerCase().includes(query.toLowerCase())).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt));
@@ -26,7 +54,7 @@ export function ProductPages({page,projects,onNavigate,onCreate,onManage,onImpor
     <div className="project-card-actions">{(project.deletedAt?(['restore','purge'] as const):(['open','rename','copy','delete'] as const)).map(action=><button key={action} onClick={()=>onManage(action,project)}>{{open:'打开',rename:'重命名',copy:'复制',delete:'删除',restore:'恢复',purge:'永久删除'}[action]}</button>)}</div>
   </article>)}</div>;
   const future=page==='color'||page==='styling';
-  return <main className={'product-pages '+(future?'future-page':'')}>
+  return <main ref={pageRef} tabIndex={-1} className={'product-pages '+(future?'future-page':page==='home'?'home-page':'')}>
     {page==='home' ? <>
       <div className="home-heading"><div><p className="eyebrow">TESSORA / EVERYDAY MODERN</p><h1>把喜欢的生活，<br/>设计进你的家。</h1><p>从铺贴构成到色彩与软装，亲手设计属于你的空间。</p></div><div className="home-aside"><strong>A studio for living.</strong><p>空间、材料、色彩，以及日常的美。</p></div></div>
       <div className="product-cards">{(['composition','color','styling'] as const).map((key,index)=><article className="product-card" key={key}>

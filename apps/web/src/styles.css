@@ -842,3 +842,46 @@ input[type="number"], .space-facts dd, .metrics dd, .tile-overview dd,
 .assistant-calculation { border-top: 1px solid var(--glass-divider); margin-top: 16px; padding-top: 8px; }
 .assistant-run-actions { display: flex; gap: 8px; margin: 16px 0; }
 .assistant-run-actions > .primary { flex: 1; }
+
+/* Editorial home pacing, with native wheel and touch scrolling. */
+.product-pages {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  overscroll-behavior-y: contain;
+  scroll-padding-block: 32px;
+}
+.product-pages::-webkit-scrollbar { display: none; width: 0; height: 0; }
+.home-page { padding-top: 64px; padding-bottom: 88px; }
+.home-page .home-heading { margin-bottom: 56px; }
+.home-page .home-heading h1 {
+  font-size: clamp(40px, 4.6vw, 68px);
+  line-height: 1.18;
+  font-weight: 400;
+  letter-spacing: -.045em;
+  margin-top: 20px;
+  margin-bottom: 24px;
+}
+.home-page .home-heading > div > p:last-child { font-size: 15px; line-height: 1.8; }
+.home-page .home-aside { padding-block: 8px; }
+.home-page .product-cards { gap: 32px; }
+.home-page .product-card > img { aspect-ratio: 1.5; border-radius: 16px; }
+.home-page .product-card-title { margin-block: 16px 8px; }
+.home-page .product-card > p:not(.eyebrow) { margin-bottom: 20px; }
+.home-page .recent-projects { margin-top: 64px; padding-top: 28px; }
+.home-page [data-reveal] {
+  transition: opacity 600ms ease, transform 600ms cubic-bezier(.2,.65,.3,1);
+}
+.home-page [data-reveal="pending"] { opacity: 0; transform: translateY(16px); }
+.home-page [data-reveal="visible"] { opacity: 1; transform: none; }
+.home-page .product-card:nth-child(2) { transition-delay: 60ms; }
+.home-page .product-card:nth-child(3) { transition-delay: 120ms; }
+@media (max-width: 720px) {
+  .home-page { padding-top: 36px; padding-bottom: 48px; }
+  .home-page .home-heading { margin-bottom: 36px; }
+  .home-page .home-heading h1 { font-size: 40px; }
+  .home-page .product-cards { gap: 40px; }
+  .home-page .recent-projects { margin-top: 40px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-page [data-reveal] { opacity: 1; transform: none; transition: none; }
+}

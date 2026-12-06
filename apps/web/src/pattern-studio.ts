@@ -1,10 +1,10 @@
 import { createStudioAdapter,studioPolicy } from '@tessora/geometry-adapter';
 import { createMaterialCalculator,patternDirectionInMaterial } from '@tessora/geometry';
 import type { GeometryAdapter } from '@tessora/geometry-adapter';
-import { evaluatePattern,selectDesignCandidates } from '@tessora/design';
+import { evaluatePattern,rankDesignRecommendations,selectDesignCandidates } from '@tessora/design';
 import type { PatternAdjacency,PatternRule } from '@tessora/design';
 import type { FloorPlan,LayoutParameters,Polygon,TileSpec,TilingZone,PatternEdge } from '@tessora/contracts';
-import { doorwayScore, runZoneStudio } from './studio-engine';
+import { runZoneStudio } from './studio-engine';
 import type { StudioResult } from './studio-engine';
 import { materialPatternContext,selectedSurfaces,surfaceRevision } from './tile-surfaces';
 import type { SurfaceMetadata } from './tile-surfaces';
@@ -79,16 +79,17 @@ export async function rankPatternLayouts(layouts:readonly StudioResult[],options
  const compared=selectDesignCandidates({candidates:variants,strategy:options.strategy,
   patternActive:selectedSurfaces(options.faces,layouts[0].tile,layouts[0].zoneId).length>0});
  if(!compared.frontier.length)throw Error('在本次搜索范围内没有找到满足已确认条件的候选。请检查砖面方向、材料条件及数值限制。');
- const choices = [...compared.frontier];
+ let choices = [...compared.frontier];
  if (options.includeAlternatives) {
-  const byLayout = new Map<string, typeof choices[number]>();
- for (const candidate of [...choices, ...variants]) {
+  choices = rankDesignRecommendations({candidates:variants,strategy:options.strategy,goals:options.goals??[]});
+  const layouts = new Set<string>();
+  choices = choices.filter(candidate => {
    const key = JSON.stringify(candidate.value.layout);
-   if (!byLayout.has(key)) byLayout.set(key, candidate);
-  }
-  choices.splice(0, choices.length, ...byLayout.values());
+   if (layouts.has(key)) return false;
+   layouts.add(key);
+   return true;
+  });
  }
- if (options.doorways?.length) choices.sort((left, right) => doorwayScore(right.value) - doorwayScore(left.value));
  const candidates=choices.slice(0,8).map(candidate=>({...candidate.value,pattern:{...candidate.value.pattern!,unavailableObjectives:compared.unavailableObjectives}}));
  return {current:candidates[0],candidates};
 }

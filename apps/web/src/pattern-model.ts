@@ -8,6 +8,7 @@ export interface PatternSearchInput {
  readonly referenceDirectionDeg?:number;readonly allowedDirections?:readonly number[];readonly maxLayouts?:number;
  readonly doorways?: readonly DoorwayFloorTarget[];
  readonly includeAlternatives?: boolean;
+ readonly goals?: readonly string[];
  readonly limits?: {
    readonly maxStockCount?: number;
    readonly minFullTileCoverage?: number;

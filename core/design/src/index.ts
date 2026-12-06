@@ -17,4 +17,5 @@ export { doorwaySeedOffsets } from './doorway';
 export { evaluateGridContinuity } from './continuity';
 
 export { evaluatePattern, selectDesignCandidates } from './pattern';
+export { rankDesignRecommendations } from './recommendations';
 export type { PatternFaceInput, PatternAssignment, PatternAdjacency, PatternRule, PatternMetric, PatternEvaluation, DesignStrategy, ComparableDesignCandidate } from './pattern';

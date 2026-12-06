@@ -79,6 +79,7 @@ export function DesignCopilotPanel(props: Props) {
 
     return createCopilotController({
       getContext: context,
+      rankedSearch: true,
       requirePreview: true,
       interpret: (intent, angle) => interpretDesign(intent, angle, job.current!.signal),
       async search(intent, budget) {
@@ -107,9 +108,10 @@ export function DesignCopilotPanel(props: Props) {
           strategy: intent.strategy,
           kerfMm: Number(state.kerf),
           allowMaterialRotation: state.allowMaterialRotation,
-          maxLayouts: Math.min(12, Math.max(directions.length, budget.iteration * 6)),
+          maxLayouts: 12,
           allowedDirections: directions,
           includeAlternatives: true,
+          goals: intent.objectives,
           doorways,
           limits: { maxStockCount: hardNumber('material-count'), minFullTileCoverage: hardNumber('full-tile'), minEdgeWidthMm: hardNumber('edge') },
         });
@@ -218,7 +220,7 @@ export function DesignCopilotPanel(props: Props) {
     setRunning(true);
     setMessage('正在解析意图并调用本地铺贴计算。');
     try {
-      const result = await controller.run({ text: input, maxIterations: 2, maxCandidates: 5, timeBudgetMs: 40000, signal: request.signal, confirmDoorway,
+      const result = await controller.run({ text: input, maxIterations: 1, maxCandidates: 5, timeBudgetMs: 40000, signal: request.signal, confirmDoorway,
         onStage: stage => {
           if (job.current !== request) return;
           setMessage(stage === 'interpret' ? '正在理解设计要求…' : '正在计算铺贴并核验约束。画布仍显示已应用方案。');
@@ -226,7 +228,9 @@ export function DesignCopilotPanel(props: Props) {
       });
       if (job.current !== request || latest.current.version !== version) return;
       setMessage(result.question ?? (result.state === 'ready'
-        ? `已生成 ${result.candidates.length} 个 AI 参考方案。预览可查看各方案的取舍，确认后才应用。`
+        ? result.candidates.length === 1
+          ? '已选出本次推荐方案。请预览，再确认应用。'
+          : `已选出本次推荐方案及 ${result.candidates.length - 1} 个取舍不同的备选。请预览，再确认应用。`
         : '本次计算未完成，请重试或继续手动设计。'));
       setOutcome({ version, result, candidates: result.candidates.flatMap(candidate => {
         const actual = computed.current.get(candidate.id);
@@ -267,6 +271,12 @@ export function DesignCopilotPanel(props: Props) {
   }
 
   const current = outcome?.version === version ? outcome : undefined;
+  const intent = current?.result.intent;
+  const ranking = intent?.strategy === 'material' ? '优先少用原砖，其次减少切缝损耗。'
+    : intent?.strategy === 'balanced' ? '比较用砖、整砖覆盖和边砖质量，优先选择各项目标差距较小的方案。'
+      : intent?.objectives.includes('doorway-full-tile') ? '优先覆盖更多门口，再比较整体完整性和边砖。'
+        : intent?.objectives.includes('edge') ? '优先减少细窄边砖，再比较整砖覆盖。'
+          : '优先看整砖覆盖，再比较边砖。';
   const followingUp = clarification?.version === version;
   const doorIntent = requestsDoorway(text) || (followingUp && requestsDoorway(clarification.text)) ||
     current?.result.intent?.constraints.some(constraint => constraint.field === 'doorway-full-tile');
@@ -346,7 +356,8 @@ export function DesignCopilotPanel(props: Props) {
         missedDoors.has(opening.id) ? [`门洞 ${index + 1}`] : []);
       const isPreview = previewed === candidate.id;
       return <article className="candidate" key={candidate.id}>
-        <strong>AI 参考方案 {index + 1}</strong>
+        <strong>{index === 0 ? '推荐方案' : `备选方案 ${index}`}</strong>
+        {index === 0 && <p className="muted">本次搜索中，{ranking}</p>}
         {doorCovered && <p>全部 {openingCount} 个门洞的整砖要求已验证</p>}
         {doorwayMetric && !doorCovered && <p className="candidate-doorway-tradeoff">
           入口整砖覆盖 {values?.['doorway-full-tile'] ?? 0}/{doorways.length} 处

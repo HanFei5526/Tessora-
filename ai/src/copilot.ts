@@ -62,6 +62,8 @@ export interface CopilotRunResult {
 }
 export interface CopilotPorts {
   readonly getContext: () => CopilotContext;
+  /** The search tool supplies the ranking for the requested design strategy. */
+  readonly rankedSearch?: boolean;
   readonly interpret?: (text: string, lockedDirection: number | null, signal: CopilotSignal) => Promise<unknown>;
   readonly requirePreview?: boolean;
   readonly search: (intent: CopilotIntent, budget: {readonly iteration:number; readonly maxCandidates:number}, signal?: CopilotSignal) => Promise<readonly CopilotCandidate[]>;
@@ -336,7 +338,7 @@ export function createCopilotController(ports:CopilotPorts) {
         if(results.size===0)return finish('failed',{intent,question:'真实工具没有返回可证明满足约束的方案；请补充参考或调整明确条件。'});
         const proposalId='proposal-'+job;
         const candidates=[...results.values()];
-        if (intent.objectives.includes('doorway-full-tile')) {
+        if (!ports.rankedSearch && intent.objectives.includes('doorway-full-tile')) {
           candidates.sort((left, right) => (right.metrics['doorway-full-tile'] ?? 0) - (left.metrics['doorway-full-tile'] ?? 0));
         }
         candidates.splice(maxCandidates);

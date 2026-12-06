@@ -76,6 +76,13 @@ function ensureZonesForPlan(
   return { zones: nextZones, zoneDesigns: nextDesigns, activeZoneId: resolvedActive };
 }
 
+function DesignSidebarTabs({ assistant, onChange }: { assistant: boolean; onChange: (value: boolean) => void }) {
+  return <div className="design-sidebar-tabs" role="tablist" aria-label="设计侧栏">
+    <button role="tab" aria-selected={!assistant} onClick={() => onChange(false)}>设计设置</button>
+    <button role="tab" aria-selected={assistant} onClick={() => onChange(true)}>设计助手</button>
+  </div>;
+}
+
 function Workbench() {
   const [workspace, dispatch] = useReducer(workspaceReducer, undefined, () => {
     const defaults = openFixture(fixtures[0]);
@@ -1379,9 +1386,10 @@ function Workbench() {
         </section>
 
         {studioMode==='tiling' && <button className="ai-launch" aria-expanded={aiOpen} onClick={()=>setAiOpen(v=>!v)}>✦ 设计助手</button>}
-        {aiOpen && studioMode==='tiling' && <aside className="copilot-overlay" aria-label="设计助手"><div className="assistant-heading"><div><h2>设计助手</h2><p>围绕当前空间，探索并比较设计方案</p></div><button onClick={()=>setAiOpen(false)} aria-label="关闭设计助手">×</button></div>{activeZone ? <DesignCopilotPanel draft={draft} zone={activeZone} design={activeDesign} busy={busy} onPreview={setPreviewResult} onApply={applyCandidate} onRecord={entry=>setAssistantHistory(history=>[...history,entry])}/> : <p>请先选择铺贴区域。</p>}</aside>}
+        {studioMode==='tiling' && <aside className="copilot-overlay" aria-label="设计助手" hidden={!aiOpen}><DesignSidebarTabs assistant={true} onChange={setAiOpen}/><div className="assistant-heading"><div><h2>设计助手</h2><p>围绕当前空间，探索并比较设计方案</p></div><button onClick={()=>setAiOpen(false)} aria-label="关闭设计助手">×</button></div>{activeZone ? <DesignCopilotPanel draft={draft} zone={activeZone} design={activeDesign} busy={busy} onPreview={setPreviewResult} onApply={applyCandidate} onRecord={entry=>setAssistantHistory(history=>[...history,entry])}/> : <p>请先选择铺贴区域。</p>}</aside>}
         <div className="inspector-stack" hidden={!propertiesOpen || (aiOpen && studioMode==='tiling')}>
         <div className="inspector-frame">
+        {studioMode==='tiling' && <DesignSidebarTabs assistant={false} onChange={setAiOpen}/>}
         <aside className={'inspector' + (propertiesOpen ? ' is-open' : '')} aria-label="参数与设计结果" hidden={!propertiesOpen}>
           <button className="close-panel" aria-label="关闭属性" title="关闭属性" onClick={() => setPropertiesOpen(false)}>×</button>
           <h1>{studioMode === 'spatial' ? '画户型、填尺寸' : '铺贴设置与结果'}</h1>

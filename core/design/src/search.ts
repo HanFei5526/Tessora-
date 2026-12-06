@@ -15,6 +15,7 @@ interface SearchInput {
   readonly maxCandidates: number;
   /** Optional sampling density per pitch; no aesthetic defaults or weights. */
   readonly samplesPerAxis?: number;
+  readonly seedOffsets?: readonly Point[];
 }
 
 interface SearchResult {
@@ -29,7 +30,7 @@ function invalid(path: string, message: string): EngineResult<never> {
   return { ok: false, kind: 'invalid', issues: [{ code: 'invalid-search-input', path, message }] };
 }
 
-function uniqueOffsets(input: GeometryInput, samples: number): readonly Point[] {
+function uniqueOffsets(input: GeometryInput, samples: number, seeds: readonly Point[]): readonly Point[] {
   const { tile, layout } = input;
   const pitchX = tile.widthMm + layout.jointMm;
   const pitchY = tile.heightMm + layout.jointMm;
@@ -39,7 +40,7 @@ function uniqueOffsets(input: GeometryInput, samples: number): readonly Point[] 
   const s = angle === 0 || angle === 180 ? 0 : angle === 90 ? 1 : angle === 270 ? -1 : Math.sin(radians);
   const toWorld = ([x,y]:Point):Point => [c*x-s*y,s*x+c*y];
   const toLocal = ([x,y]:Point):Point => [c*x+s*y,-s*x+c*y];
-  const offsets: Point[] = [layout.offsetMm, ...[[0,0],[pitchX/2,0],[0,pitchY/2],[pitchX/2,pitchY/2]].map(p=>toWorld(p as unknown as Point))];
+  const offsets: Point[] = [layout.offsetMm, ...seeds, ...[[0,0],[pitchX/2,0],[0,pitchY/2],[pitchX/2,pitchY/2]].map(p=>toWorld(p as unknown as Point))];
   for (let y=0;y<samples;y++) for(let x=0;x<samples;x++) offsets.push(toWorld([pitchX*x/samples,pitchY*y/samples]));
   const phase=(value:number,pitch:number)=>{const p=((value%pitch)+pitch)%pitch;return p<1e-8||pitch-p<1e-8?0:p;};
   const unique=new Map<string,Point>();
@@ -85,6 +86,7 @@ export async function searchZone(input: SearchInput, calculateLayout: CalculateL
   const { tile, layout, domain } = geometry;
   const samples = input.samplesPerAxis ?? 4;
   if (!Number.isSafeInteger(samples) || samples < 1 || samples > 32) return invalid('samplesPerAxis', 'Sampling density must be an integer from 1 to 32.');
+  if (input.seedOffsets?.some(point => !point.every(Number.isFinite))) return invalid('seedOffsets', 'Offsets must be finite.');
   if (!Number.isSafeInteger(input.maxCandidates) || input.maxCandidates <= 0 || input.maxCandidates > 1024) {
     return invalid('maxCandidates', 'Expected a positive safe-integer candidate budget.');
   }
@@ -106,7 +108,7 @@ export async function searchZone(input: SearchInput, calculateLayout: CalculateL
   const evaluated: CandidateSolution[] = [];
   const excluded: SearchResult['excluded'][number][] = [];
   const comparable: { candidate: CandidateSolution; score: readonly number[] }[] = [];
-  for (const offsetMm of uniqueOffsets(geometry, samples).slice(0, input.maxCandidates)) {
+  for (const offsetMm of uniqueOffsets(geometry, samples, input.seedOffsets ?? []).slice(0, input.maxCandidates)) {
     const parameters: LayoutParameters = { ...layout, offsetMm };
     let result: EngineResult<LayoutResult>;
     try {

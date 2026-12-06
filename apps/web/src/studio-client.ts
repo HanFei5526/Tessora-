@@ -43,10 +43,8 @@ export async function findTilingRoomIds(...args: Parameters<typeof identify>): R
   return await request('rooms',args) as Awaited<ReturnType<typeof identify>>;
 }
 
-export async function recommendStudio(...args:Parameters<typeof recommend>):ReturnType<typeof recommend>{return await request('recommend',args) as Awaited<ReturnType<typeof recommend>>;}
-
-// Assistant cancellation must not terminate or delay a manual request in the shared worker.
-export function recommendForAssistant(signal: AbortSignal, ...args: Parameters<typeof recommend>): ReturnType<typeof recommend> {
+// Recommendation cancellation never terminates or delays the shared drawing and layout worker.
+export function recommendWithCancellation(signal: AbortSignal, ...args: Parameters<typeof recommend>): ReturnType<typeof recommend> {
   return new Promise((resolve, reject) => {
     if (signal.aborted) { reject(Error('cancelled')); return; }
     const assistantWorker = new Worker(new URL('./studio-worker.ts', import.meta.url), { type: 'module' });

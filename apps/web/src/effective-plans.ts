@@ -12,10 +12,12 @@ const meets=(a:Polygon,b:Polygon)=>{const x=box(a),y=box(b);return x[0]<=y[2]&&x
 export function zoneDependencyKey(plan:FloorPlan,zone:TilingZone,design:ZoneDesign,surfaces:Draft['surfaces']):string {
  const rooms=plan.rooms.filter(r=>zone.roomIds.includes(r.id));
  const wallIds=new Set(rooms.flatMap(r=>r.wallBoundary?.wallIds??[]));
- const connectionIds=new Set(plan.connections.filter(c=>c.rooms.some(id=>id!==null&&zone.roomIds.includes(id))).map(c=>c.openingId));
+ const connections=plan.connections.filter(c=>c.rooms.some(id=>id!==null&&zone.roomIds.includes(id)));
+ const connectionIds=new Set(connections.map(c=>c.openingId));
+ const floors=[...rooms.map(room=>room.boundary),...connections.map(connection=>connection.threshold)];
  return JSON.stringify([plan.id,plan.frame,zone,design.tile,design.layout,design.focus,rooms,plan.walls.filter(w=>wallIds.has(w.id)),plan.openings.filter(o=>wallIds.has(o.wallId)||connectionIds.has(o.id)),
-  plan.connections.filter(c=>c.rooms.some(id=>id!==null&&zone.roomIds.includes(id))),
-  plan.elements.filter(e=>e.role==='confirmed-exclusion'&&rooms.some(r=>meets(e.footprint,r.boundary))),surfaceRevision(surfaces?{...surfaces,faces:surfaces.faces.filter(f=>f.tileId===design.tile.id&&f.widthMm===design.tile.widthMm&&f.heightMm===design.tile.heightMm)}:undefined)]);
+  connections,
+  plan.elements.filter(e=>e.role==='confirmed-exclusion'&&floors.some(floor=>meets(e.footprint,floor))),surfaceRevision(surfaces?{...surfaces,faces:surfaces.faces.filter(f=>f.tileId===design.tile.id&&f.widthMm===design.tile.widthMm&&f.heightMm===design.tile.heightMm)}:undefined)]);
 }
 export function makeAppliedPlan(draft:Draft,zone:TilingZone,design:ZoneDesign):AppliedZonePlan {
  return {sourceKey:zoneDependencyKey(draft.plan,zone,design,draft.surfaces),plan:draft.plan,zone,design,surfaces:draft.surfaces};
@@ -28,11 +30,36 @@ export function retainedResults(results:Readonly<Record<string,StudioResult>>,dr
  return Object.fromEntries(Object.entries(results).filter(([id])=>draft.zones?.some(z=>z.id===id)));
 }
 let adapterPromise:ReturnType<typeof createStudioAdapter>|undefined;
+function ownershipAdapter() {
+ return adapterPromise??=createStudioAdapter(async url=>{
+  const response=await fetch(url, {signal:AbortSignal.timeout(10000)});
+  if(!response.ok)throw Error('铺贴归属检查内核加载失败');
+  return response.arrayBuffer();
+ }).catch(error=>{adapterPromise=undefined;throw error;});
+}
+
+export async function uncoveredRooms(plan: FloorPlan, covered: readonly Polygon[]): Promise<string[]> {
+ const adapter=await ownershipAdapter();
+ const spatial=createSpatialEngine(adapter);
+ const uncovered:string[]=[];
+ for(const [index,room] of plan.rooms.entries()){
+  const domain=await spatial.buildDomain({plan,zone:{id:room.id,tileId:'coverage',roomIds:[room.id],mode:'independent'},
+   policyId:studioPolicy,designRevision:'coverage'});
+  if(!domain.ok){
+   if(domain.issues.every(issue=>issue.code==='empty-domain'))continue;
+   throw Error('无法核验整户净面，请先检查空间边界。');
+  }
+  const gap=covered.length?adapter.boolean({operation:'difference',policyId:studioPolicy,subject:domain.value.surface,clip:covered}):{ok:true as const,value:domain.value.surface};
+  if(!gap.ok)throw Error('无法计算未覆盖的房间。');
+  if(surfaceArea(gap.value)>.1)uncovered.push(room.name??`房间 ${index+1}`);
+ }
+ return uncovered;
+}
 /** Exact intersection of actual effective domains. A rejected replacement never removes its previous owner. */
 export async function assertUnownedDomain(candidate:StudioResult,draft:Draft,suppliedAdapter?:GeometryAdapter):Promise<void> {
  const other=Object.values(draft.appliedPlans??{}).filter(s=>s.zone.id!==candidate.zoneId&&appliedPlanIsCurrent(s,draft));
  if(!other.length)return;
- const adapter=suppliedAdapter??await(adapterPromise??=createStudioAdapter(async url=>{const r=await fetch(url);if(!r.ok)throw Error('铺贴归属检查内核加载失败');return r.arrayBuffer();}).catch(e=>{adapterPromise=undefined;throw e;}));
+ const adapter=suppliedAdapter??await ownershipAdapter();
  for(const snapshot of other){
   const domain=await createSpatialEngine(adapter).buildDomain({plan:snapshot.plan,zone:snapshot.zone,policyId:studioPolicy,designRevision:'ownership'});
   if(!domain.ok)throw Error('无法核验区域归属，请检查已应用区域。');

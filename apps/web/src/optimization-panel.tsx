@@ -5,7 +5,7 @@ import type { TilingZone } from '@tessora/contracts';
 import type { DesignStrategy } from '@tessora/design';
 import type { Draft, ZoneDesign } from './workspace';
 import type { StudioResult } from './studio-engine';
-import { recommendStudio } from './studio-client';
+import { recommendWithCancellation } from './studio-client';
 
 interface Props {
   readonly draft: Draft;
@@ -15,8 +15,15 @@ interface Props {
   readonly onConditionsChange?:(conditions:MaterialConditions)=>void;
   readonly onPreview: (result: StudioResult) => void;
   readonly onApply: (result: StudioResult) => void;
+  readonly baseline?: { readonly result: StudioResult; readonly stockCount?: number };
+  readonly previewedId?: string;
 }
-interface Batch { readonly version: string; readonly controls: string; readonly candidates: readonly StudioResult[] }
+interface Batch {
+  readonly version: string;
+  readonly controls: string;
+  readonly candidates: readonly StudioResult[];
+  readonly baseline?: Props['baseline'];
+}
 const strategies: readonly {value: DesignStrategy; label: string; description: string}[] = [
   {value:'material',label:'材料优先',description:'满足已确认条件后，比较实际原砖投入和材料损耗。'},
   {value:'visual',label:'美观优先',description:'比较铺贴完整性、边缘质量及有证据的花纹指标。'},
@@ -27,7 +34,7 @@ const format = (value: number | null | undefined, digits = 0) => value === null 
   ? '未核算' : value.toLocaleString('zh-CN',{maximumFractionDigits:digits});
 
 /** One non-destructive recommendation workflow, shared with the existing real geometry/material workers. */
-export function OptimizationPanel({draft,zone,design,busy,onPreview,onApply,onConditionsChange}: Props) {
+export function OptimizationPanel({draft,zone,design,busy,onPreview,onApply,onConditionsChange,baseline,previewedId}: Props) {
   const [strategy,setStrategy] = useState<DesignStrategy>('balanced');
   const [kerf,setKerf] = useState(String(materialConditionsFor(design).kerfMm));
   const [lockDirection,setLockDirection] = useState(true);
@@ -41,11 +48,11 @@ export function OptimizationPanel({draft,zone,design,busy,onPreview,onApply,onCo
   current.current = {version,controls,busy};
   const sequence = useRef(0);
   const mounted = useRef(true);
-  const stop = useRef<(() => void) | undefined>(undefined);
+  const requestAbort = useRef<AbortController | undefined>(undefined);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   function invalidate() {
     sequence.current++;
-    stop.current?.(); stop.current = undefined;
+    requestAbort.current?.abort(); requestAbort.current = undefined;
     clearTimeout(timer.current); timer.current = undefined;
   }
   useEffect(() => {
@@ -68,26 +75,27 @@ export function OptimizationPanel({draft,zone,design,busy,onPreview,onApply,onCo
     invalidate(); const request = ++sequence.current;
     const sourceVersion = version, sourceControls = controls;
     setBatch(undefined); setRunning(true); setMessage('正在比较真实铺贴、花纹和材料结果…');
-    let rejectCancellation: (reason: Error) => void = () => {};
-    const cancelled = new Promise<never>((_,reject) => { rejectCancellation = reject; });
-    stop.current = () => rejectCancellation(Error('已取消本次方案生成。'));
-    timer.current = setTimeout(() => rejectCancellation(Error('方案生成超过30秒，请缩小铺贴区域后重试。')),30000);
+    const controller = new AbortController();
+    requestAbort.current = controller;
+    let expired = false;
+    timer.current = setTimeout(() => { expired = true; controller.abort(); }, 30000);
     try {
       const faces = (draft.surfaces?.faces ?? []).map(({originalUrl:_original,imageUrl:_image,...face})=>face);
-      const computed = await Promise.race([recommendStudio(draft.plan,zone,design.tile,design.layout,design.focus,{
+      const computed = await recommendWithCancellation(controller.signal,draft.plan,zone,design.tile,design.layout,design.focus,{
         faces,strategy,kerfMm:Number(kerf),allowMaterialRotation:allowRotation,maxLayouts:8,
         allowedDirections:lockDirection?[design.layout.angleDegrees]:[design.layout.angleDegrees,0,45,90,135],
-      }),cancelled]);
+      });
       if (!mounted.current || request !== sequence.current || sourceVersion !== current.current.version || sourceControls !== current.current.controls || current.current.busy) return;
       const candidates = [...new Map([computed.current,...computed.candidates].map(candidate=>[candidate.id,candidate])).values()];
       if (!candidates.length) throw Error('当前条件没有可比较方案，请检查砖面方向和材料条件。');
-      setBatch({version:sourceVersion,controls:sourceControls,candidates});
+      setBatch({version:sourceVersion,controls:sourceControls,candidates,baseline});
       setMessage(`已生成 ${candidates.length} 个实际方案，请预览后确认应用。`);
     } catch (error) {
-      if (mounted.current && request === sequence.current) setMessage(error instanceof Error ? error.message : '方案生成失败，请重试。');
+      if (mounted.current && request === sequence.current) setMessage(expired ? '方案生成超过30秒，请缩小铺贴区域后重试。'
+        : error instanceof Error ? error.message : '方案生成失败，请重试。');
     } finally {
       if (request === sequence.current) {
-        clearTimeout(timer.current); timer.current = undefined; stop.current = undefined;
+        clearTimeout(timer.current); timer.current = undefined; requestAbort.current = undefined;
         if (mounted.current) setRunning(false);
       }
     }
@@ -97,9 +105,20 @@ export function OptimizationPanel({draft,zone,design,busy,onPreview,onApply,onCo
       || !batch.candidates.some(item=>item.id===candidate.id)) {
       setMessage('方案条件已变化，请重新生成后再操作。'); return;
     }
-    if (apply) onApply(candidate); else onPreview(candidate);
+    if (!apply) onPreview(candidate);
+    else if (candidate.id === previewedId) onApply(candidate);
   }
   const visible = batch?.version === version && batch.controls === controls ? batch.candidates : [];
+  const comparison = visible.length ? batch?.baseline : undefined;
+  const measured = (id: string) => {
+    const value = comparison?.result.evaluations.find(metric => metric.metricId === id)?.value;
+    return value?.state === 'measured' ? value.value : undefined;
+  };
+  function change(before: number | undefined, after: number | null | undefined, unit: string, factor = 1) {
+    if (before === undefined || typeof after !== 'number') return '无共同数据';
+    const delta = (after - before) * factor;
+    return `${delta > 0 ? '+' : ''}${format(delta, 1)} ${unit}`;
+  }
   return <section className="section settings-card optimization-panel" aria-labelledby="optimization-heading">
     <h2 id="optimization-heading">方案优化方向</h2>
     <label>优化方向<select aria-label="方案优化方向" value={strategy} disabled={running} onChange={event=>setStrategy(event.target.value as DesignStrategy)}>
@@ -118,11 +137,20 @@ export function OptimizationPanel({draft,zone,design,busy,onPreview,onApply,onCo
       {running&&<button onClick={()=>{invalidate();setRunning(false);setBatch(undefined);setMessage('已取消本次任务，后续返回结果不会应用。');}}>取消</button>}
     </div>
     {message&&<p role="status">{message}</p>}
+    {comparison && <p className="muted">
+      已应用基线 · 原砖 {format(comparison.stockCount)} · 整砖覆盖 {percentage(measured('focus-full-tile-coverage'))}
+      {' · 最窄切片包络 '}{format(measured('min-cut-envelope-width'), 1)} mm
+    </p>}
     {visible.map((candidate,index)=><div className="candidate" key={candidate.id}>
       <strong>方案 {index+1}</strong>
       <p>原砖 {format(candidate.pattern?.values['material-count'])} · 完整性 {percentage(candidate.pattern?.values['visual-integrity'])}</p>
       <p className="muted">铺贴方向 {candidate.layout.angleDegrees}°</p>
-      <div className="candidate-actions"><button disabled={busy||running} onClick={()=>select(candidate,false)}>预览</button><button disabled={busy||running} onClick={()=>select(candidate,true)}>确认应用</button></div>
+      {comparison && <p>
+        较已应用方案 · 原砖 {change(comparison.stockCount, candidate.pattern?.values['material-count'], '块')}
+        {' · 整砖覆盖 '}{change(measured('focus-full-tile-coverage'), candidate.pattern?.values['visual-integrity'], '个百分点', 100)}
+        {' · 最窄切片包络 '}{change(measured('min-cut-envelope-width'), candidate.pattern?.values['edge-width'], 'mm')}
+      </p>}
+      <div className="candidate-actions"><button disabled={busy||running} aria-pressed={candidate.id===previewedId} onClick={()=>select(candidate,false)}>预览</button><button disabled={busy||running||candidate.id!==previewedId} onClick={()=>select(candidate,true)}>确认应用</button></div>
       <details><summary>方案依据与限制</summary>
         <dl>{Object.entries(candidate.pattern?.values??{}).map(([id,value])=><div key={id}><dt>{({'material-count':'原砖投入（块）','material-waste':'切缝损耗（mm²）','material-offcut-area':'剩余可用材料面积（mm²）','visual-integrity':'整砖覆盖率','edge-width':'裁切包络宽度（mm）','pattern-direction-deviation':'花纹方向偏差（°）','pattern-edge-color-difference':'相邻砖面边缘色差','focus-full-tile-coverage':'重点范围整砖覆盖率','min-cut-envelope-width':'裁切包络宽度（mm）','joint-mirror-deviation':'砖缝对称偏差（mm）','reference-joint-distance':'参考线对齐偏差（mm）','pattern-adjacent-repeat-ratio':'相邻砖面重复比例','pattern-confirmed-relation-mismatch':'已确认拼接关系冲突数'} as Record<string,string>)[id]??id}</dt><dd>{format(value,4)}</dd></div>)}</dl>
         {!!candidate.pattern?.unavailableObjectives.length&&<p className="muted">部分目标缺少可比较证据，本次未计入：{candidate.pattern.unavailableObjectives.join('、')}</p>}

@@ -12,6 +12,7 @@ export { evaluateLayout, metricIds, surfaceArea } from './metrics';
 export type { EvaluationContext } from './metrics';
 export { searchZone } from './search';
 export type { CalculateLayout } from './search';
+export { doorwaySeedOffsets } from './doorway';
 
 export { evaluateGridContinuity } from './continuity';
 

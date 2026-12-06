@@ -7,7 +7,9 @@ import {assertUnownedDomain,makeAppliedPlan,appliedPlanIsCurrent,retainedResults
 import {patternSourceKey,restoreAppliedPattern} from './pattern-state';
 import { OptimizationPanel } from './optimization-panel';
 import { surfaceRevision } from './tile-surfaces';
+import { materialInputKey } from '@tessora/geometry';
 import type { MaterialEstimate } from '@tessora/geometry';
+import { materialInputFor } from './material-calculation';
 import { SurfacePanel } from './surface-panel';
 import type { AssistantHistoryEntry } from './tile-surfaces';
 import { projectRepository } from './project-repository';
@@ -15,7 +17,7 @@ import type { ProjectRecord } from './project-repository';
 import { loadProject, parseProjectFile } from './project-file';
 import type { ProjectFile } from './project-file';
 import { gridWallAlignment } from './grid-alignment';
-import { useEffect, useReducer, useRef, useState } from 'react';
+import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { validateLayoutParameters, validatePolygon, validateTileSpec } from '@tessora/contracts';
@@ -37,6 +39,7 @@ import type { Draft, ZoneDesign } from './workspace';
 import { ZonePanel } from './zone-panel';
 import { StudioIcon } from './studio-icon';
 import { MaterialEstimatePanel } from './material-estimate-panel';
+import { ProjectMaterialSummary } from './project-material-summary';
 import './styles.css';
 
 type StudioMode = 'spatial' | 'tiling';
@@ -44,6 +47,7 @@ type DrawKind = 'wall' | 'net-rect' | 'net-poly' | 'exclusion' | 'column' | 'zon
 type DrawingState = { kind: DrawKind; points: readonly Point[] };
 
 const areaFormatter = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 });
+const projectFileSizeLimit = 30 * 1024 * 1024;
 
 function newLocalId() {
   if (typeof globalThis.crypto?.randomUUID === 'function') return globalThis.crypto.randomUUID();
@@ -151,6 +155,7 @@ function Workbench() {
   const [zoneResults, setZoneResults] = useState<Readonly<Record<string, StudioResult>>>({});
   const [, setCandidates] = useState<readonly StudioResult[]>([]);
   const [previewResult, setPreviewResult] = useState<StudioResult | undefined>(undefined);
+  const [gridPreviewResult, setGridPreviewResult] = useState<StudioResult | undefined>(undefined);
   const [failedZones,setFailedZones]=useState<Readonly<Record<string,string>>>({});
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
@@ -375,6 +380,7 @@ function Workbench() {
     setBusy(false);
     setCandidates([]);
     setPreviewResult(undefined);
+    setGridPreviewResult(undefined);
   }
 
   function commitDraft(next: Draft, recomputeZoneId?: string) {
@@ -921,7 +927,7 @@ function Workbench() {
     if (active?.frame !== undefined) cancelAnimationFrame(active.frame);
     const id = ++serial.current;
     if (phase === 'cancel') {
-      if (active?.original) setZoneResults(prev => ({ ...prev, [zone.id]: active.original! }));
+      setGridPreviewResult(undefined);
       gridDrag.current = undefined;
       return;
     }
@@ -943,13 +949,19 @@ function Workbench() {
       try {
         const { current } = await runZoneStudio(nextDraft.plan, zone, design.tile, nextLayout, false, design.focus);
         if (id !== serial.current) return;
-        if(phase==='end'){await assertUnownedDomain(current,nextDraft);if(id!==serial.current)return;}
-        setZoneResults(prev => ({ ...prev, [zone.id]: current }));
-        if (phase === 'end') dispatch({ type: 'edit', draft: {...nextDraft,appliedPlans:{...nextDraft.appliedPlans,[zone.id]:makeAppliedPlan(nextDraft,zone,nextDesign)}} });
+        if (phase === 'move') {
+          setGridPreviewResult(current);
+        } else {
+          await assertUnownedDomain(current, nextDraft);
+          if (id !== serial.current) return;
+          setGridPreviewResult(undefined);
+          setZoneResults(prev => ({ ...prev, [zone.id]: current }));
+          dispatch({ type: 'edit', draft: {...nextDraft,appliedPlans:{...nextDraft.appliedPlans,[zone.id]:makeAppliedPlan(nextDraft,zone,nextDesign)}} });
+        }
         setStatus(alignment ? '砖边已对齐墙内线。' : '');
       } catch (error) {
         if (id !== serial.current) return;
-        if (drag.original) setZoneResults(prev => ({ ...prev, [zone.id]: drag.original! }));
+        setGridPreviewResult(undefined);
         setStatus(error instanceof Error ? error.message : '无法更新铺贴位置。');
       }
     }
@@ -1074,8 +1086,12 @@ function Workbench() {
   }
 
   function exportProjectJson() {
-    const payload = JSON.stringify({ ...projectFile(), exportedAt: new Date().toISOString() }, null, 2);
+    const payload = JSON.stringify({ ...projectFile(), exportedAt: new Date().toISOString() });
     const blob = new Blob([payload], { type: 'application/json' });
+    if (blob.size > projectFileSizeLimit) {
+      setStatus('项目超过 30 MB 工程文件上限。请在副本中压缩底图或减少砖面资源后再导出。');
+      return;
+    }
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -1091,7 +1107,7 @@ function Workbench() {
     if (!file) return;
     const originalId = activeProject.current?.id;
     try {
-      if (file.size > 30 * 1024 * 1024) throw Error('项目文件超过当前30 MB导入上限。');
+      if (file.size > projectFileSizeLimit) throw Error('项目文件超过当前30 MB导入上限。');
       const parsed = parseProjectFile(JSON.parse(await file.text()));
       const pendingOriginal = { ...projectFile(), draft: currentDraft.current };
       const name = file.name.replace(/(?:\.tessora)?\.json$/i, '').trim().slice(0, 120) || '导入项目';
@@ -1114,7 +1130,7 @@ function Workbench() {
         setSaveNotice('已保存到项目库');
         setStatus(`已导入项目文件「${file.name}」，并保存为独立项目。`);
       });
-      storageQueue.current = importTask;
+      storageQueue.current = importTask.catch(() => {});
       await importTask;
     } catch (error) {
       setStatus('导入失败：' + (error instanceof Error ? error.message : '文件格式无效。'));
@@ -1182,17 +1198,27 @@ function Workbench() {
 
   const fixtureName = fixtures.find(item => item.id === fixtureId)?.name ?? '本地项目';
   const focus = activeDesign.focus;
-  const currentZoneResults = Object.fromEntries(Object.entries(zoneResults).filter(([zoneId]) => {
+  const currentZoneResults = useMemo(() => Object.fromEntries(Object.entries(zoneResults).filter(([zoneId]) => {
     const saved = draft.appliedPlans?.[zoneId];
     return !saved || appliedPlanIsCurrent(saved, draft);
-  }));
-  const visibleZoneResults = previewResult?.zoneId === activeZoneId
-    ? { ...currentZoneResults, [activeZoneId]: previewResult }
+  })), [draft, zoneResults]);
+  const canvasPreview = previewResult ?? gridPreviewResult;
+  const visibleZoneResults = canvasPreview?.zoneId === activeZoneId
+    ? { ...currentZoneResults, [activeZoneId]: canvasPreview }
     : currentZoneResults;
+  const baselineResult = activeSnapshot && !lastValidReference ? currentZoneResults[activeZoneId] : undefined;
+  const baselineCache = activeZone ? materialTextures[activeZone.id] : undefined;
+  const baselineStock = useMemo(() => baselineResult && activeSnapshot && baselineCache?.layoutId === baselineResult.id
+    && baselineCache.estimate.inputKey === materialInputKey(materialInputFor(baselineResult, activeSnapshot.surfaces, materialConditionsFor(activeSnapshot.design)))
+      ? baselineCache.estimate.stockCount : undefined, [activeSnapshot, baselineCache, baselineResult]);
   const zoneTiles = Object.entries(visibleZoneResults).map(([zoneId, shown]) => {
     const cached=materialTextures[zoneId];
     const shownSurfaces=zoneId===activeZoneId&&previewResult?draft.surfaces:(draft.appliedPlans?.[zoneId]?draft.appliedPlans[zoneId].surfaces??null:draft.surfaces);
-    return {zoneId,tile:shown.tile,tiles:shown.tiles,surfaces:shownSurfaces,assignments:shown.pattern?.assignments,
+    const doorTile = previewResult === shown ? shown.evaluations.find(metric => metric.metricId === 'doorway-full-tile')
+      ?.evidence.find(ref => ref.kind === 'tile')?.objectId : undefined;
+    const narrowComponents = previewResult === shown ? shown.evaluations.find(metric => metric.metricId === 'min-cut-envelope-width')
+      ?.evidence.filter(ref => ref.kind === 'component').map(ref => ref.objectId) : undefined;
+    return {zoneId,tile:shown.tile,tiles:shown.tiles,surfaces:shownSurfaces,assignments:shown.pattern?.assignments,doorwayFullTileId:doorTile,narrowComponents,
       materialEstimate:cached?.layoutId===shown.id&&cached.surfaceKey===surfaceRevision(shownSurfaces??undefined)?cached.estimate:undefined};
   });
 
@@ -1474,8 +1500,9 @@ function Workbench() {
             <h2>设计助手</h2>
             <button onClick={() => setAiOpen(false)} aria-label="关闭设计助手">×</button>
           </div>
-          {activeZone ? <DesignCopilotPanel key={JSON.stringify([draft.plan.id, activeZone.id])}
+          {activeZone ? <DesignCopilotPanel key={JSON.stringify([activeProject.current?.id, draft.plan.id, activeZone.id])}
             draft={draft} zone={activeZone} design={activeDesign} busy={busy} active={aiOpen}
+            selectedOpeningId={selectedOpening?.id}
             onPreview={setPreviewResult} onApply={applyCandidate}
             onRecord={entry => setAssistantHistory(history => [...history, entry].slice(-20))} />
             : <p>请先选择铺贴区域。</p>}
@@ -1609,9 +1636,10 @@ function Workbench() {
                   {viewingCandidate && <p className="muted">当前为候选预览 <button className="text-action" onClick={() => setPreviewResult(undefined)}>返回已应用方案</button></p>}
                   <MaterialEstimatePanel result={activeResult} conditions={materialConditionsFor(!viewingCandidate&&activeSnapshot?activeSnapshot.design:activeDesign)} surfaces={!viewingCandidate&&activeSnapshot?activeSnapshot.surfaces:draft.surfaces} onEstimate={estimate=>setMaterialTextures(previous=>{const next={...previous};if(estimate)next[activeResult.zoneId]={layoutId:activeResult.id,surfaceKey:surfaceRevision(!viewingCandidate&&activeSnapshot?activeSnapshot.surfaces:draft.surfaces),estimate};else delete next[activeResult.zoneId];return next;})} />
                 </> : <p className="muted">设置好瓷砖后，点击下方「开始铺设」查看真实用砖量。</p>}
+                {draft.plan.rooms.length > 1 && <ProjectMaterialSummary draft={draft} results={zoneResults} />}
               </section>
 
-              {activeZone ? <OptimizationPanel key={JSON.stringify([draft.plan.revision,activeZone,activeDesign,draft.surfaces])} draft={draft} zone={activeZone} design={activeDesign} busy={busy} onPreview={setPreviewResult} onApply={applyCandidate} onConditionsChange={setMaterialConditions}/> : <section className="section settings-card"><h2>方案优化方向</h2><p className="muted">先在铺设设置中选择房间，再比较材料、美观或平衡方案。</p></section>}
+               {activeZone ? <OptimizationPanel key={JSON.stringify([draft.plan.revision,activeZone,activeDesign,draft.surfaces])} draft={draft} zone={activeZone} design={activeDesign} busy={busy} onPreview={setPreviewResult} onApply={applyCandidate} onConditionsChange={setMaterialConditions} baseline={baselineResult && {result:baselineResult,stockCount:baselineStock}} previewedId={previewResult?.id}/> : <section className="section settings-card"><h2>方案优化方向</h2><p className="muted">先在铺设设置中选择房间，再比较材料、美观或平衡方案。</p></section>}
             </>
           )}
         </aside>

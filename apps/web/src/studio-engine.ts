@@ -1,8 +1,9 @@
 import type { PatternLayoutView } from './pattern-model';
 import { createStudioAdapter, studioPolicy } from '@tessora/geometry-adapter';
 import { createStraightCoverageEngine } from '@tessora/geometry';
-import { createSpatialEngine,deriveRoomBoundary } from '@tessora/spatial';
-import { evaluateLayout, evaluateGridContinuity, metricIds, searchZone, surfaceArea } from '@tessora/design';
+import { createSpatialEngine, deriveRoomBoundary, pointInPolygon } from '@tessora/spatial';
+import type { DoorwayFloorTarget } from '@tessora/spatial';
+import { doorwaySeedOffsets, evaluateLayout, evaluateGridContinuity, metricIds, searchZone, surfaceArea } from '@tessora/design';
 import type { EvaluationContext } from '@tessora/design';
 import type {
   DesignSnapshot, EffectiveTilingDomain, EngineResult, EvaluationResult, FloorPlan, GeometryInput,
@@ -71,6 +72,7 @@ export async function runZoneStudio(
   layout: LayoutParameters,
   optimize: boolean,
   focus?: Polygon,
+  doorway?: DoorwayFloorTarget,
 ): Promise<{ current: StudioResult; candidates: readonly StudioResult[] }> {
   if(zone.tileId!==tile.id)throw Error('铺贴区域与瓷砖规格不一致，不同规格请使用独立区域。');
   if (!Number.isFinite(layout.angleDegrees)) throw new Error('铺贴角度须为有限数值。');
@@ -80,7 +82,7 @@ export async function runZoneStudio(
   const snapshot: DesignSnapshot = {
     id: JSON.stringify([plan.id, plan.revision, zone.id, tile, layout]),
     projectId: 'alpha-test-studio', planId: plan.id, spaceRevision: plan.revision,
-    designRevision: JSON.stringify([zone, tile, layout, focus]), zones: [zone], intents: [],
+    designRevision: JSON.stringify(doorway ? [zone, tile, layout, focus, doorway] : [zone, tile, layout, focus]), zones: [zone], intents: [],
   };
   const domain = requireResult(await createSpatialEngine(adapter).buildDomain({
     plan, zone, policyId: studioPolicy, designRevision: snapshot.designRevision,
@@ -142,6 +144,7 @@ export async function runZoneStudio(
     scope: { kind: 'zone', id: zone.id },
     areaToleranceMm2: 0.1,
     edgeMode: 'envelope',
+    doorway: doorway && { ...doorway, contains: pointInPolygon },
     focus: {
       surface: focus ? [focus] : domain.surface,
       intersectionArea: (subject, clip) => surfaceArea(requireResult(adapter.boolean({
@@ -153,8 +156,17 @@ export async function runZoneStudio(
     const result = requireResult(await calculate(input));
     return { current: decorate(result, evaluateLayout(snapshot, result, evaluation)), candidates: [] };
   }
+  const entryRoom = roomDomains.find(room => room.roomId === doorway?.roomId);
+  const roomOffset = entryRoom ? zone.roomOffsetsMm?.[entryRoom.roomId] ?? [0, 0] : [0, 0];
   const search = requireResult(await searchZone({
     snapshot, geometry: input, evaluation, maxCandidates: 16, samplesPerAxis: 4,
+    ...(doorway ? {
+      seedOffsets: doorwaySeedOffsets(doorway.faceCenter, doorway.inward, tile, layout.angleDegrees).map(point => [
+        point[0] - (entryRoom?.base[0] ?? 0) - roomOffset[0],
+        point[1] - (entryRoom?.base[1] ?? 0) - roomOffset[1],
+      ]),
+      constraints: [{ kind: 'hard', metricId: metricIds.doorway, relation: 'at-least', unit: 'count', value: 1 }],
+    } : {}),
     objectives: [
       { metricId: metricIds.focus, direction: 'max' },
       { metricId: metricIds.envelope, direction: 'max' },
@@ -166,6 +178,7 @@ export async function runZoneStudio(
   // A layout with no cutting has no cut-width metric. Preserve that state rather than
   // inventing an infinite/zero width or discarding the fully intact layout.
   const noCutCandidates = search.evaluated.filter(candidate => {
+    if (doorway && !hasDoorwayFullTile(candidate)) return false;
     const integrity = candidate.evaluations.find(metric => metric.metricId === metricIds.focus)?.value;
     const edge = candidate.evaluations.find(metric => metric.metricId === metricIds.envelope)?.value;
     return integrity?.state === 'measured' && integrity.value === 1
@@ -177,6 +190,11 @@ export async function runZoneStudio(
     current: decorate(recommended.layouts[0], recommended.evaluations, recommended.id),
     candidates: visible.map(candidate => decorate(candidate.layouts[0], candidate.evaluations, candidate.id)),
   };
+}
+
+export function hasDoorwayFullTile(result: Pick<StudioResult, 'evaluations'>): boolean {
+  return result.evaluations.some(metric => metric.metricId === metricIds.doorway
+    && metric.value.state === 'measured' && metric.value.value === 1);
 }
 
 export async function runStudio(

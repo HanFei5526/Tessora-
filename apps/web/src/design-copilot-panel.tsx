@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { createCopilotController } from '@tessora/ai';
+import { createCopilotController, requestsDoorway } from '@tessora/ai';
 import type { CopilotContext, CopilotIntent, CopilotRunResult } from '@tessora/ai';
+import { doorwayFloorTargets } from '@tessora/spatial';
 import type { TilingZone } from '@tessora/contracts';
 import { copilotConfigured, interpretDesign } from './copilot-client';
-import { recommendForAssistant } from './studio-client';
+import { materialConditionsFor } from './material-conditions';
+import { recommendWithCancellation } from './studio-client';
 import { surfaceRevision } from './tile-surfaces';
 import type { StudioResult } from './studio-engine';
 import type { AssistantHistoryEntry } from './tile-surfaces';
@@ -13,9 +15,11 @@ const strategies = { material: '材料优先', visual: '美观优先', balanced:
 const constraintLabels: Record<string, string> = {
   direction: '铺贴角度', 'material-count': '原砖数量上限',
   'material-spec': '沿用当前砖规格', 'full-tile': '整砖覆盖率下限', edge: '最窄切边下限',
+  'doorway-full-tile': '门洞内侧中心覆盖一块整砖',
 };
 const goalLabels: Record<string, string> = {
   'material-count': '节省原砖', 'full-tile': '改善整砖覆盖', edge: '减少细窄边砖', direction: '调整铺贴方向',
+  'doorway-full-tile': '门口整砖',
 };
 const format = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 1 });
 const percent = new Intl.NumberFormat('zh-CN', { style: 'percent', maximumFractionDigits: 1 });
@@ -27,6 +31,7 @@ interface Props {
   readonly design: ZoneDesign;
   readonly busy: boolean;
   readonly active: boolean;
+  readonly selectedOpeningId?: string;
   readonly onPreview: (result: StudioResult | undefined) => void;
   readonly onApply: (result: StudioResult) => Promise<boolean>;
   readonly onRecord: (entry: AssistantHistoryEntry) => void;
@@ -40,9 +45,9 @@ interface Outcome {
 
 export function DesignCopilotPanel(props: Props) {
   const { draft, zone, design, busy, active, onPreview } = props;
-  const [kerfOverride, setKerfOverride] = useState<string>();
   const [text, setText] = useState('');
   const [lockDirection, setLockDirection] = useState(false);
+  const [doorwayChoice, setDoorwayChoice] = useState('');
   const [configured, setConfigured] = useState<boolean>();
   const [running, setRunning] = useState(false);
   const [message, setMessage] = useState('');
@@ -52,12 +57,22 @@ export function DesignCopilotPanel(props: Props) {
   const job = useRef<AbortController | undefined>(undefined);
   const computed = useRef(new Map<string, StudioResult>());
   const ownsPreview = useRef(false);
-  const kerf = kerfOverride ?? String(design.appliedPattern?.value.materialOptions?.kerfMm ?? 0);
-  const allowMaterialRotation = design.appliedPattern?.value.materialOptions?.allowRotation ?? true;
+  const { kerfMm, allowRotation: allowMaterialRotation } = materialConditionsFor(design);
+  const kerf = String(kerfMm);
+  const doorwayOptions = useMemo(() => doorwayFloorTargets(draft.plan, zone).map(target => {
+    const doorNumber = draft.plan.openings.findIndex(item => item.id === target.openingId) + 1;
+    const roomIndex = draft.plan.rooms.findIndex(item => item.id === target.roomId);
+    const room = draft.plan.rooms[roomIndex];
+    return { target, ref: JSON.stringify([target.openingId, target.roomId]), label: `门洞 ${doorNumber} · ${room?.name || '房间 ' + (roomIndex + 1)}内侧` };
+  }), [draft.plan, zone]);
+  const selectedDoors = doorwayOptions.filter(option => option.target.openingId === props.selectedOpeningId);
+  const doorway = doorwayOptions.find(option => option.ref === doorwayChoice)
+    ?? (selectedDoors.length === 1 ? selectedDoors[0] : undefined)
+    ?? (doorwayOptions.length === 1 ? doorwayOptions[0] : undefined);
   const version = JSON.stringify([draft.plan.id, draft.plan.revision, zone, design,
-    surfaceRevision(draft.surfaces), kerf, allowMaterialRotation, lockDirection, busy]);
-  const latest = useRef({ ...props, version, kerf, lockDirection, allowMaterialRotation });
-  latest.current = { ...props, version, kerf, lockDirection, allowMaterialRotation };
+    surfaceRevision(draft.surfaces), kerf, allowMaterialRotation, lockDirection, busy, doorway?.ref]);
+  const latest = useRef({ ...props, version, kerf, lockDirection, allowMaterialRotation, doorway });
+  latest.current = { ...props, version, kerf, lockDirection, allowMaterialRotation, doorway };
 
   const controller = useMemo(() => {
     function context(): CopilotContext {
@@ -65,6 +80,7 @@ export function DesignCopilotPanel(props: Props) {
       return {
         projectId: state.draft.plan.id, spaceRevision: state.draft.plan.revision,
         designRevision: state.version, zoneId: state.zone.id, tile: state.design.tile, layout: state.design.layout,
+        doorwayRef: state.doorway?.ref,
         locks: { material: true, direction: state.lockDirection ? state.design.layout.angleDegrees : undefined },
       };
     }
@@ -85,15 +101,22 @@ export function DesignCopilotPanel(props: Props) {
           return field === 'material-count' ? Math.min(...values) : Math.max(...values);
         };
         const direction = hardNumber('direction');
+        const doorway = state.doorway?.ref === intent.scopeId ? state.doorway?.target : undefined;
         const angles = direction === undefined ? [design.layout.angleDegrees, 0, 90, 180, 270] : [direction];
+        if (doorway && direction === undefined) {
+          const normalAngle = Math.atan2(doorway.inward[1], doorway.inward[0]) * 180 / Math.PI;
+          angles.unshift(normalAngle, normalAngle + 90);
+        }
+        const directions = [...new Set(angles.map(angle => ((angle % 360) + 360) % 360))];
         const faces = (draft.surfaces?.faces ?? []).map(({ originalUrl: _original, imageUrl: _image, ...face }) => face);
-        const result = await recommendForAssistant(request.signal, draft.plan, zone, design.tile, design.layout, design.focus, {
+        const result = await recommendWithCancellation(request.signal, draft.plan, zone, design.tile, design.layout, design.focus, {
           faces,
           strategy: intent.strategy,
           kerfMm: Number(state.kerf),
           allowMaterialRotation: state.allowMaterialRotation,
-          maxLayouts: Math.min(12, Math.max(new Set(angles).size, budget.iteration * 6)),
-          allowedDirections: angles,
+          maxLayouts: Math.min(12, Math.max(directions.length, budget.iteration * 6)),
+          allowedDirections: directions,
+          doorway,
           limits: { maxStockCount: hardNumber('material-count'), minFullTileCoverage: hardNumber('full-tile'), minEdgeWidthMm: hardNumber('edge') },
         });
         if (request.signal.aborted || job.current !== request || latest.current.version !== state.version) {
@@ -171,6 +194,12 @@ export function DesignCopilotPanel(props: Props) {
     }
     const previous = clarification?.version === version ? clarification.text : '';
     const input = previous ? `原设计请求：${previous}\n用户补充：${entered}` : entered;
+    if (requestsDoorway(input) && !doorway) {
+      setMessage(doorwayOptions.length
+        ? '请选择要优化的门洞和房间侧。'
+        : '当前铺贴区没有可定位的门洞。请在空间建模中添加门洞，并确认它连接当前房间。');
+      return;
+    }
     if (input.length > 1800 || /\bsk-[a-zA-Z0-9_-]{16,}/i.test(input)) {
       setMessage('请缩短设计意图，并移除可能包含的密钥。');
       return;
@@ -231,6 +260,8 @@ export function DesignCopilotPanel(props: Props) {
 
   const current = outcome?.version === version ? outcome : undefined;
   const followingUp = clarification?.version === version;
+  const doorIntent = requestsDoorway(text) || (followingUp && requestsDoorway(clarification.text)) ||
+    current?.result.intent?.constraints.some(constraint => constraint.field === 'doorway-full-tile');
   function preview(candidate: StudioResult) {
     const id = current?.result.proposalId;
     if (!id || busy || !active || !controller.preview(id, candidate.id)) {
@@ -265,6 +296,13 @@ export function DesignCopilotPanel(props: Props) {
         <textarea aria-label="协同设计意图" rows={4} maxLength={1800} disabled={running} value={text}
           onChange={event => setText(event.target.value)} placeholder="例如：尽量省砖，最多用 30 块原砖" />
       </label>
+      {doorIntent && doorwayOptions.length > 0 && <label>目标门洞
+        <select value={doorway?.ref ?? ''} disabled={running} onChange={event => setDoorwayChoice(event.target.value)}>
+          {!doorway && <option value="">请选择门洞及房间侧</option>}
+          {doorwayOptions.map(option => <option key={option.ref} value={option.ref}>{option.label}</option>)}
+        </select>
+        <span className="muted">核验门洞进入房间一侧的中心是否落在一块未切割的砖上。</span>
+      </label>}
       {followingUp
         ? <button type="button" disabled={running} onClick={() => { setClarification(undefined); setOutcome(undefined); setMessage(''); }}>重新描述</button>
         : <div className="intent-suggestions" aria-label="设计意图示例">
@@ -272,8 +310,7 @@ export function DesignCopilotPanel(props: Props) {
           </div>}
       <details className="assistant-calculation">
         <summary>计算条件 · 切缝 {kerf || '待填写'} mm</summary>
-        <label>材料切缝（mm）<input aria-label="助手计算切缝" type="number" min="0" step="any"
-          value={kerf} disabled={running} onChange={event => setKerfOverride(event.target.value)} /></label>
+        <p className="muted">沿用设计设置的切缝 {kerf} mm，{allowMaterialRotation ? '允许' : '禁止'}余料旋转。</p>
         <label className="check-item"><input type="checkbox" disabled={running} checked={lockDirection}
           onChange={event => setLockDirection(event.target.checked)} />锁定当前铺贴方向</label>
       </details>
@@ -298,9 +335,11 @@ export function DesignCopilotPanel(props: Props) {
       const count = values?.['material-count'];
       const integrity = values?.['visual-integrity'];
       const edge = values?.['edge-width'];
+      const doorCovered = values?.['doorway-full-tile'] === 1;
       const isPreview = previewed === candidate.id;
       return <article className="candidate" key={candidate.id}>
         <strong>候选 {index + 1}</strong>
+        {doorCovered && <p>门口整砖已验证 · {doorway?.label}</p>}
         <p>角度 {format.format(candidate.layout.angleDegrees)}° · 起铺点 {candidate.layout.offsetMm.map(n => format.format(n)).join('，')} mm</p>
         <p>{design.focus ? '重点范围整砖覆盖' : '整砖覆盖'} {typeof integrity === 'number' ? percent.format(integrity) : '缺少证据'}
           {' · 最窄切片包络 '}{typeof edge === 'number' ? format.format(edge) + ' mm' : '无测量值'}

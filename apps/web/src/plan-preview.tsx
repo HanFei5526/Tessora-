@@ -102,6 +102,8 @@ export interface ZoneTileLayer {
   readonly tiles: readonly TileInstance[];
   readonly tile?: TileSpec;
   readonly materialEstimate?:MaterialEstimate;
+  readonly doorwayFullTileId?: string;
+  readonly narrowComponents?: readonly string[];
 }
 
 export type DoorDragTarget = Pick<NonNullable<ReturnType<typeof findWallHit>>, 'wallId' | 'wallLengthMm'> & {
@@ -593,7 +595,7 @@ export function PlanPreview({
           >
             {layer.tiles.flatMap(tile => tile.components.map(component => (
               <path
-                className={narrow.some(piece => piece.tileId === tile.id && piece.componentId === component.id) ? 'narrow-piece' : undefined}
+                className={layer.narrowComponents?.includes(component.id) || narrow.some(piece => piece.tileId === tile.id && piece.componentId === component.id) ? 'narrow-piece' : undefined}
                 key={layer.zoneId + ':' + tile.id + ':' + component.id}
                 d={polygonPath(component.shape)}
                 fillRule="evenodd"
@@ -601,6 +603,11 @@ export function PlanPreview({
               />
             )))}
             {layer.tile && <TileTextureLayer tiles={layer.tiles} tile={layer.tile} surfaces={layer.surfaces===undefined?surfaces:layer.surfaces??undefined} assignments={layer.assignments} estimate={layer.materialEstimate} />}
+            {layer.tiles.find(tile => tile.id === layer.doorwayFullTileId)?.components.map(component =>
+              <path key={component.id} data-doorway-full-tile="" d={polygonPath(component.shape)}
+                style={{ fill: 'none', stroke: 'var(--accent, #157063)', strokeWidth: 3, pointerEvents: 'none' }}
+                vectorEffect="non-scaling-stroke" />,
+            )}
           </g>
         );
       })}

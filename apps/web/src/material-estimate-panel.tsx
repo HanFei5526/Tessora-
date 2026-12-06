@@ -1,58 +1,31 @@
 import type {MaterialConditions} from './material-conditions';
-import { materialPatternContext } from './tile-surfaces';
 import type { SurfaceProject } from './tile-surfaces';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { materialInputKey } from '@tessora/geometry';
 import type { MaterialEstimate, MaterialInput } from '@tessora/geometry';
 import type { StudioResult } from './studio-engine';
+import { calculateZoneMaterial, materialInputFor } from './material-calculation';
 
 type Calculation = { key: string; state: 'running' } | { key: string; state: 'failed'; message: string }
   | { key: string; state: 'ready'; result: MaterialEstimate };
 
 export function MaterialEstimatePanel({ result,surfaces,onEstimate,conditions }: { result: StudioResult;conditions?:MaterialConditions;surfaces?:SurfaceProject;onEstimate?:(estimate:MaterialEstimate|undefined)=>void }) {
   const notify=useRef(onEstimate);notify.current=onEstimate;
-  const kerfMm=conditions?.kerfMm??result.pattern?.materialOptions?.kerfMm??0;
-  const allowRotation=conditions?.allowRotation??result.pattern?.materialOptions?.allowRotation??true;
   const [retry, setRetry] = useState(0);
   const [calculation, setCalculation] = useState<Calculation>();
-  const input: MaterialInput = useMemo(() => ({ tile: result.tile, tiles: result.tiles, kerfMm, allowRotation,pattern:materialPatternContext(surfaces,result.tile,result.tiles,result.pattern?.assignments) }),
-    [result.tile, result.tiles, result.pattern, kerfMm, allowRotation,surfaces]);
-  const key = useMemo(() => materialInputKey(input), [input]);
+  const key = useMemo(() => materialInputKey(materialInputFor(result, surfaces, conditions)), [result, surfaces, conditions]);
   useEffect(() => {
-    let worker: Worker | undefined;
-    let stopped = false;
-    let timeout: ReturnType<typeof setTimeout> | undefined;
+    const request = new AbortController();
     setCalculation({ key, state: 'running' });
-    const timer = setTimeout(() => {
+    const timer = setTimeout(async () => {
       try {
-        worker = new Worker(new URL('./material-worker.ts', import.meta.url), { type: 'module' });
-        timeout = setTimeout(() => {
-          worker?.terminate();
-          if (!stopped) setCalculation({ key, state: 'failed', message: '本次核算超时，请重试或缩小铺贴区域。' });
-        }, 20000);
-        worker.onmessage = (event: MessageEvent<{ ok: true; result: MaterialEstimate } | { ok: false; message: string }>) => {
-          clearTimeout(timeout); worker?.terminate();
-          if (stopped) return;
-          const response = event.data;
-          if (response.ok) {
-            if (response.result.inputKey !== key) {
-              setCalculation({ key, state: 'failed', message: '材料核算版本不一致，请重新核算。' });
-              return;
-            }
-            setCalculation({ key, state: 'ready', result: response.result });
-          } else setCalculation({ key, state: 'failed', message: response.message });
-        };
-        worker.onerror = () => {
-          clearTimeout(timeout); worker?.terminate();
-          if (!stopped) setCalculation({ key, state: 'failed', message: '材料计算线程异常，请重试。' });
-        };
-        worker.postMessage(JSON.parse(key) as MaterialInput);
-      } catch {
-        clearTimeout(timeout); worker?.terminate();
-        if (!stopped) setCalculation({ key, state: 'failed', message: '材料计算暂不可用，请重试。' });
+        const result = await calculateZoneMaterial(JSON.parse(key) as MaterialInput, request.signal);
+        if (!request.signal.aborted) setCalculation({ key, state: 'ready', result });
+      } catch (error) {
+        if (!request.signal.aborted) setCalculation({ key, state: 'failed', message: error instanceof Error ? error.message : '材料计算暂不可用，请重试。' });
       }
     }, 180);
-    return () => { stopped = true; clearTimeout(timer); clearTimeout(timeout); worker?.terminate(); };
+    return () => { clearTimeout(timer); request.abort(); };
   }, [key, retry]);
   const current = calculation?.key === key ? calculation : undefined;
   const estimate = current?.state === 'ready' ? current.result : undefined;

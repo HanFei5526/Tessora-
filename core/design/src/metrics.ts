@@ -9,6 +9,7 @@ export const metricIds = {
   focus: 'focus-full-tile-coverage',
   edge: 'min-rectangular-cut-width',
   envelope: 'min-cut-envelope-width',
+  doorway: 'doorway-full-tile',
 } as const;
 
 type Axis = 'x' | 'y';
@@ -22,6 +23,12 @@ export interface EvaluationContext {
   readonly symmetry?: { readonly normal: Axis; readonly coordinateMm: number; readonly spanMm: readonly [number, number] };
   readonly alignment?: { readonly normal: Axis; readonly coordinateMm: number; readonly spanMm: readonly [number, number] };
   readonly focus?: { readonly surface: MultiPolygon; readonly intersectionArea: IntersectionArea };
+  readonly doorway?: {
+    readonly openingId: string;
+    readonly roomId: string;
+    readonly floorPoint: Point;
+    readonly contains: (point: Point, shape: Polygon) => boolean;
+  };
 }
 
 const state = (value: Exclude<MetricValue, { state: 'measured' }>): Measure => ({ value, evidence: [] });
@@ -74,6 +81,28 @@ function ringArea(ring: Ring): number {
 export function surfaceArea(surface: MultiPolygon): number {
   return surface.reduce((sum, polygon) => sum + ringArea(polygon.outer)
     - polygon.holes.reduce((removed, hole) => removed + ringArea(hole), 0), 0);
+}
+
+function doorwayMeasure(layout: LayoutResult, doorway: NonNullable<EvaluationContext['doorway']>, tolerance: number): Measure {
+  const { floorPoint, openingId, roomId, contains } = doorway;
+  if (!layout.input.domain.surface.some(shape => contains(floorPoint, shape))) {
+    return state({ state: 'not-applicable', reason: 'Doorway floor point lies outside the effective tiling surface.' });
+  }
+  const evidence: EvidenceRef[] = [
+    { layoutId: layout.id, kind: 'opening', objectId: openingId },
+    { layoutId: layout.id, kind: 'room', objectId: roomId },
+  ];
+  // Reject a point lying on a tile joint or on the boundary of a clipped component.
+  const [x, y] = floorPoint;
+  const cross: readonly Point[] = [[x, y], [x - 0.01, y], [x + 0.01, y], [x, y - 0.01], [x, y + 0.01]];
+  const fullTile = layout.tiles.find(tile => {
+    const [component] = tile.components;
+    return tile.components.length === 1 && component.shape.holes.length === 0
+      && Math.abs(surfaceArea([tile.nominal]) - surfaceArea([component.shape])) <= tolerance
+      && cross.every(point => contains(point, component.shape));
+  });
+  if (!fullTile) return measured(0, evidence);
+  return measured(1, [...evidence, { layoutId: layout.id, kind: 'tile', objectId: fullTile.id }]);
 }
 
 function focusMeasure(layout: LayoutResult, focus: EvaluationContext['focus'], tolerance: number): Measure {
@@ -201,6 +230,7 @@ export function evaluateLayout(snapshot: DesignSnapshot, layout: LayoutResult, c
   const sameRevision = snapshot.planId === domain.planId && snapshot.spaceRevision === domain.spaceRevision
     && snapshot.designRevision === domain.designRevision && snapshot.zones.some(zone => zone.id === domain.zoneId);
   const supportedScope = context.scope.kind === 'zone' && context.scope.id === domain.zoneId;
+  const doorway = context.doorway;
   function metric(metricId: string, unit: string, calculate: () => Measure): EvaluationResult {
     const measure = sameRevision && supportedScope
       ? calculate()
@@ -214,5 +244,7 @@ export function evaluateLayout(snapshot: DesignSnapshot, layout: LayoutResult, c
     context.edgeMode === 'envelope'
       ? metric(metricIds.envelope, 'mm', () => envelopeMeasure(layout, context.areaToleranceMm2))
       : metric(metricIds.edge, 'mm', () => edgeMeasure(layout)),
+    ...(doorway ? [metric(metricIds.doorway, 'count', () =>
+      doorwayMeasure(layout, doorway, context.areaToleranceMm2))] : []),
   ];
 }

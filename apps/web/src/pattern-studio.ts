@@ -4,7 +4,7 @@ import type { GeometryAdapter } from '@tessora/geometry-adapter';
 import { evaluatePattern,selectDesignCandidates } from '@tessora/design';
 import type { PatternAdjacency,PatternRule } from '@tessora/design';
 import type { FloorPlan,LayoutParameters,Polygon,TileSpec,TilingZone,PatternEdge } from '@tessora/contracts';
-import { runZoneStudio } from './studio-engine';
+import { hasDoorwayFullTile, runZoneStudio } from './studio-engine';
 import type { StudioResult } from './studio-engine';
 import { materialPatternContext,surfaceRevision } from './tile-surfaces';
 import type { SurfaceMetadata } from './tile-surfaces';
@@ -39,8 +39,12 @@ export async function rankPatternLayouts(layouts:readonly StudioResult[],options
  if(!Number.isFinite(options.kerfMm)||options.kerfMm<0)throw Error('材料切缝无效。');
  const variants:{id:string;value:StudioResult;hardConstraintsSatisfied:boolean;metrics:Record<string,number|null>}[]=[];
  for(const layout of layouts.slice(0,options.maxLayouts??12)){
-  if(layout.tiles.length>600)throw Error('当前花纹联合推荐支持600个砖位以内，请缩小区域；自由铺贴仍可使用。');
   const faces=options.faces.filter(face=>face.tileId===layout.tile.id&&face.widthMm===layout.tile.widthMm&&face.heightMm===layout.tile.heightMm&&face.confirmed&&face.features);
+  const oversized = layout.tiles.length > 600;
+  const materialRequired = options.strategy !== 'visual' || options.limits?.maxStockCount !== undefined;
+  if(oversized && (faces.length || materialRequired)) {
+   throw Error('当前区域超过 600 个砖位。材料或砖面联合优化请缩小区域；无已确认砖面时可选美观优先比较排布。');
+  }
   const adjacency=faces.length?actualPatternAdjacency(layout):[];
   for(let phase=0;phase<Math.max(1,Math.min(faces.length,4));phase++){
    const assignment=faces.length?layout.tiles.map((tile,index)=>({tileInstanceId:tile.id,faceId:faces[(index+phase)%faces.length]?.id??''})):[];
@@ -55,10 +59,10 @@ export async function rankPatternLayouts(layouts:readonly StudioResult[],options
    for(const metric of evaluation.metrics)values[metric.id]=metric.value.state==='measured'?metric.value.value:null;
    const project:SurfaceMetadata={faces,enabled:true};
    let material;
-   if(options.strategy!=='visual'||options.limits?.maxStockCount!==undefined){
+   if(!oversized){
     try{material=createMaterialCalculator(adapter,studioPolicy).calculate({tile:layout.tile,tiles:layout.tiles,kerfMm:options.kerfMm,allowRotation:options.allowMaterialRotation,pattern:materialPatternContext(project,layout.tile,layout.tiles,assignment)});}
-    catch{continue;}
-    values['material-count']=material.stockCount;values['material-waste']=material.kerfAreaMm2;values['material-offcut-area']=material.remainingAreaMm2;
+    catch{if(materialRequired)continue;}
+    if(material){values['material-count']=material.stockCount;values['material-waste']=material.kerfAreaMm2;values['material-offcut-area']=material.remainingAreaMm2;}
    }
    const { maxStockCount, minFullTileCoverage, minEdgeWidthMm } = options.limits ?? {};
    const matches = (value: number | null, threshold: number | undefined, minimum: boolean) =>
@@ -82,10 +86,12 @@ export async function recommendStudio(plan:FloorPlan,zone:TilingZone,tile:TileSp
  if(!directions.length||directions.some(value=>!Number.isFinite(value)))throw Error('请填写有限的铺贴角度。');
  const layouts:StudioResult[]=[];
  for(const angleDegrees of directions){
-  const computed=await runZoneStudio(plan,zone,tile,{...layout,angleDegrees},true,focus);
+  const computed=await runZoneStudio(plan,zone,tile,{...layout,angleDegrees},true,focus,options.doorway);
   const unique=[...new Map([computed.current,...computed.candidates].map(candidate=>[JSON.stringify(candidate.layout),candidate])).values()];
-  layouts.push(...unique.slice(0,Math.max(1,Math.floor((options.maxLayouts??12)/directions.length))));
+  const eligible = options.doorway ? unique.filter(hasDoorwayFullTile) : unique;
+  layouts.push(...eligible.slice(0,Math.max(1,Math.floor((options.maxLayouts??12)/directions.length))));
  }
+ if (options.doorway && !layouts.length) throw Error('在本次搜索范围内，所选门洞内侧未找到覆盖入口中心的整砖。请检查门洞、铺设范围和锁定方向。');
  const adapter=await(adapterPromise??=createStudioAdapter(async url=>{const response=await fetch(url);if(!response.ok)throw Error('材料几何内核加载失败。');return response.arrayBuffer();}).catch(error=>{adapterPromise=undefined;throw error;}));
  return rankPatternLayouts(layouts,options,adapter);
 }

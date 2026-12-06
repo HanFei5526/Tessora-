@@ -80,3 +80,30 @@ it('discards responses when the project changes while the model is running', asy
   expect((await run).state).toBe('cancelled');
   expect(search).not.toHaveBeenCalled();
 });
+
+it('requires an actual doorway measurement for a request about an uncut tile at the door', async () => {
+  let current = context;
+  const interpret = vi.fn(async () => ({
+    ...decision, goals: ['full-tile'], angleDegrees: null, maxStockCount: null,
+    minEdgeWidthMm: null, minFullTileCoverage: 1,
+  }));
+  const search = vi.fn(async () => [
+    { ...candidate('wrong', 10, 70), metrics: { 'full-tile': 1, 'doorway-full-tile': 0 } },
+    { ...candidate('correct', 12, 70), metrics: { 'full-tile': 0.6, 'doorway-full-tile': 1 } },
+  ]);
+  const controller = createCopilotController({
+    getContext: () => current, interpret, search, apply: async () => {},
+  });
+  const text = '在门口，希望是一块整砖';
+  expect((await controller.run({ text })).state).toBe('clarification');
+  expect(interpret).not.toHaveBeenCalled();
+
+  current = { ...context, doorwayRef: 'opening-room' };
+  const result = await controller.run({ text, maxIterations: 1 });
+  expect(result.intent?.scopeId).toBe('opening-room');
+  expect(result.intent?.constraints).toContainEqual({
+    field: 'doorway-full-tile', kind: 'hard', value: 1, refId: 'opening-room',
+  });
+  expect(result.intent?.constraints.some(constraint => constraint.field === 'full-tile')).toBe(false);
+  expect(result.candidates.map(item => item.id)).toEqual(['correct']);
+});

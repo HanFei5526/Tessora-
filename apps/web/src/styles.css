@@ -583,3 +583,66 @@ input[type="number"], .space-facts dd, .metrics dd, .tile-overview dd,
  .ai-launch { left:12px; bottom:12px; }
  .copilot-overlay { left:12px; right:12px; bottom:64px; width:auto; max-height:65dvh; }
 }
+
+/* Approved C treatment: distinct outlines and restrained frosted surfaces. */
+:root {
+  --glass-surface: rgb(255 255 255 / 88%);
+  --glass-border: #cbd1d7;
+  --glass-divider: #dce0e5;
+  --glass-shadow: inset 0 0 0 1px var(--glass-border),
+    inset 0 1px 0 rgb(255 255 255 / 95%), 0 2px 5px rgb(28 39 49 / 4%);
+}
+.v14-app .product-header {
+  background: var(--glass-surface);
+  border-bottom-color: var(--glass-border);
+}
+.v14-app .project-bar {
+  background: var(--glass-surface);
+  border-bottom-color: var(--glass-border);
+}
+.v14-app .floating-project,
+.v14-app .floating-information,
+.v14-app .inspector,
+.v14-app .copilot-overlay {
+  background: var(--glass-surface);
+  box-shadow: var(--glass-shadow);
+  -webkit-backdrop-filter: blur(18px) saturate(105%);
+  backdrop-filter: blur(18px) saturate(105%);
+}
+.v14-app .product-header,
+.v14-app .project-bar,
+.v14-app .canvas-tools,
+.v14-app .assist-toggle,
+.v14-app .canvas-subbar,
+.v14-app .ai-launch,
+.v14-app .floating-status {
+  -webkit-backdrop-filter: blur(14px) saturate(105%);
+  backdrop-filter: blur(14px) saturate(105%);
+}
+.v14-app .canvas-tools,
+.v14-app .assist-toggle,
+.v14-app .canvas-subbar,
+.v14-app .ai-launch,
+.v14-app .floating-status {
+  background: var(--glass-surface);
+  border-color: var(--glass-border);
+  box-shadow: 0 2px 5px rgb(28 39 49 / 5%);
+}
+.v14-app .inspector .settings-card {
+  background: transparent;
+  box-shadow: inset 0 1px var(--glass-divider);
+}
+.v14-app .inspector .settings-card:first-of-type { box-shadow: none; }
+.v14-app .inspector .material-totals > div { background: transparent; }
+.v14-app .inspector input,
+.v14-app .inspector select,
+.v14-app .inspector textarea { border-color: #d1d6dc; }
+.v14-app .inspector input:focus,
+.v14-app .inspector select:focus,
+.v14-app .inspector textarea:focus { border-color: var(--accent); }
+@supports not (backdrop-filter: blur(1px)) {
+  .v14-app .floating-project,
+  .v14-app .floating-information,
+  .v14-app .inspector,
+  .v14-app .copilot-overlay { background: #fff; }
+}

@@ -67,5 +67,15 @@ export function MaterialEstimatePanel({ result,surfaces,onEstimate }: { result: 
       <div><dt>整砖直接铺</dt><dd>{estimate ? estimate.fullTileCount : '—'} <small>块</small></dd></div>
       <div><dt>需切割瓷砖</dt><dd>{estimate ? estimate.cutStockCount : '—'} <small>块原砖</small></dd></div>
     </dl>
+    {estimate && <details className="calculation-details"><summary>裁切与余料明细</summary>
+      <dl className="metrics">
+        <div><dt>裁切安装片</dt><dd>{estimate.cutPieceCount} 片</dd></div>
+        <div><dt>余料满足</dt><dd>{estimate.reusedPieceCount} 片</dd></div>
+        <div><dt>实际铺贴面积</dt><dd>{(estimate.installedAreaMm2/1e6).toLocaleString('zh-CN',{maximumFractionDigits:4})} m²</dd></div>
+        <div><dt>剩余材料面积</dt><dd>{(estimate.remainingAreaMm2/1e6).toLocaleString('zh-CN',{maximumFractionDigits:4})} m²</dd></div>
+        <div><dt>切缝损耗</dt><dd>{(estimate.kerfAreaMm2/1e6).toLocaleString('zh-CN',{maximumFractionDigits:4})} m²</dd></div>
+        <div><dt>材料利用率</dt><dd>{estimate.stockCount>0?(100*estimate.installedAreaMm2/(estimate.stockCount*result.tile.widthMm*result.tile.heightMm)).toFixed(1)+'%':'—'}</dd></div>
+      </dl><p className="muted">当前方案的理论几何利用，未含采购备料。{estimate.optimalCountProved?'用砖量已达到面积下界。':'当前为可行预估，未证明最少用砖。'}</p>
+    </details>}
   </section>;
 }

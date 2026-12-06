@@ -38,7 +38,7 @@ export function DesignCopilotPanel({draft,zone,design,busy,onPreview,onApply,onR
  <label>设计意图<textarea aria-label="协同设计意图" rows={2} value={text} onChange={e=>setText(e.target.value)} placeholder="例如：保持规格不变，尽量节省材料"/></label>
  <button disabled={busy||running||!text.trim()} onClick={()=>void run(true)}>模拟意图协同优化</button>
  <button disabled={!running} onClick={()=>{abort.current?.abort();controller.cancel();setCandidates([]);setMessage('已取消，不应用结果。');}}>取消任务</button><p role="status">{message}</p>
- {result?.intent&&<details><summary>查看识别的约束</summary><pre>{JSON.stringify(result.intent,null,2)}</pre></details>}
+ {result?.intent&&<details><summary>查看识别的约束</summary><ul>{result.intent.constraints.map((constraint,index)=><li key={index}>{constraint.field} · {String(constraint.value)} · {constraint.kind==='hard'?'必须满足':'设计偏好'}</li>)}</ul></details>}
  {candidates.map((c,i)=><div className="candidate" key={c.id}><strong>候选 {i+1}</strong><p>方向 {c.layout.angleDegrees}° · 原砖 {c.pattern?.values['material-count']??'未核算'} · 完整性 {c.pattern?.values['visual-integrity']?.toFixed(3)??'不可评价'}</p><button onClick={()=>onPreview(c)}>预览</button><button disabled={running||busy} onClick={()=>{if(result?.proposalId)void controller.confirm({proposalId:result.proposalId,candidateId:c.id,confirmed:true}).then(r=>setMessage(r.message));else if(versionRef.current===version)onApply(c);}}>确认应用</button></div>)}
  {result&&<details><summary>工具调用记录（{result.audit.length}）</summary>{result.audit.map((a,i)=><p key={i}>{a.tool} · {a.state} {a.message}</p>)}</details>}
  <p className="muted">需轴线、局部标记或厂家连纹资料而信息不足时将澄清或报告未支持，不猜测几何事实。</p></section>;

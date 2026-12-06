@@ -1,3 +1,5 @@
+import { ProductPages } from './product-pages';
+import { DesignCopilotPanel } from './design-copilot-panel';
 import {patternSourceKey,restoreAppliedPattern} from './pattern-state';
 import { OptimizationPanel } from './optimization-panel';
 import { surfaceRevision } from './tile-surfaces';
@@ -103,8 +105,19 @@ function Workbench() {
   useEffect(() => {
     if (interaction && !interactionRef.current?.open) interactionRef.current?.showModal();
   }, [interaction]);
+  const [productPage, setProductPage] = useState<'home'|'projects'|'studio'|'color'|'styling'>('home');
+  const [aiOpen, setAiOpen] = useState(false);
+  const [guideVisible, setGuideVisible] = useState(() => {
+    try { return localStorage.getItem('tessora-guide-dismissed') !== 'true'; }
+    catch { return true; }
+  });
+  function dismissGuide() {
+    setGuideVisible(false);
+    try { localStorage.setItem('tessora-guide-dismissed', 'true'); }
+    catch { /* Guide dismissal remains usable when browser storage is unavailable. */ }
+  }
   const [studioMode, setStudioMode] = useState<StudioMode>('spatial');
-  const [propertiesOpen, setPropertiesOpen] = useState(false);
+  const [propertiesOpen, setPropertiesOpen] = useState(true);
   const narrowThreshold = 50;
   const [showAssist, setShowAssist] = useState(false);
   const [quickText, setQuickText] = useState('');
@@ -160,6 +173,7 @@ function Workbench() {
     setProjects(await projectRepository.list());
   }
   function showProjectForm() {
+    setProductPage('studio');
     setProjectName('');
     setProjectFormError('');
     setProjectFormOpen(true);
@@ -209,6 +223,7 @@ function Workbench() {
         applyProject(record.file);
         savedContent.current = JSON.stringify(record.file);
         setProjectManagerOpen(false);
+        setProductPage('studio');
       } else {
         const name = action === 'rename' ? (await requestInteraction('项目名称', record.name))?.trim() : record.name;
         if (!name) return;
@@ -659,6 +674,7 @@ function Workbench() {
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
+      if (document.querySelector('.product-pages')) return;
       if (!interactionRef.current?.open && event.key === 'Escape' && (toolMode === 'opening' || toolMode === 'column')) {
         event.preventDefault();
         switchCanvasTool('select');
@@ -1109,7 +1125,7 @@ function Workbench() {
   }, { area: 0, perimeter: 0 });
 
   return (
-    <div className={'floating-app ' + studioMode + (!activeProject.current ? ' no-project' : '')}>
+    <div className={'v14-app floating-app ' + studioMode + (!activeProject.current ? ' no-project' : '')}>
       <dialog ref={interactionRef} className="interaction-dialog" aria-labelledby="interaction-title"
         onCancel={event => { event.preventDefault(); finishInteraction(); }}>
         {interaction && <form onSubmit={event => { event.preventDefault(); finishInteraction(interaction.initial === undefined ? 'confirmed' : interactionInput.current?.value.trim()); }}>
@@ -1122,6 +1138,17 @@ function Workbench() {
           </div>
         </form>}
       </dialog>
+      <input ref={importInputRef} type="file" accept=".json,.tessora.json" hidden onChange={importProjectJson} />
+      <nav className="product-header" aria-label="产品导航">
+        <button className="product-brand" onClick={()=>setProductPage('home')}><span className="product-mark" aria-hidden="true"><i/><i/><i/><i/></span>tessora <small>序格</small></button>
+        <div className="product-breadcrumb">{productPage==='studio' && <><button onClick={()=>setProductPage('projects')}>我的项目</button><span>/</span><span>{activeProject.current?.name || '新建设计'}</span></>}</div>
+        <button aria-current={productPage==='home'?'page':undefined} onClick={()=>setProductPage('home')}>首页</button>
+        <button aria-current={productPage==='projects'?'page':undefined} onClick={()=>{void projectRepository.list().then(setProjects);setProductPage('projects');}}>我的项目</button>
+        {activeProject.current && <button onClick={()=>setProductPage('studio')}>继续设计</button>}
+      </nav>
+      {productPage!=='studio' && <ProductPages page={productPage} projects={projects} onNavigate={setProductPage} onCreate={showProjectForm}
+        onManage={(action,project)=>void manageProject(action,project)} onImport={()=>{setProductPage('studio');setTimeout(()=>importInputRef.current?.click(),0);}} />}
+      <div className="workbench-shell" hidden={productPage!=='studio'}>
       <header className="project-bar">
         <div className="identity"><span className="mark" aria-hidden="true" /><div><strong>Tessora</strong><span>序格 · 混合建模与铺贴设计</span></div></div>
         <div className="mode-switch" role="tablist" aria-label="工作模式">
@@ -1149,14 +1176,14 @@ function Workbench() {
                 : <>{(['open', 'rename', 'copy', 'delete'] as const).map((action, index) => <button key={action} onClick={() => void manageProject(action, project)}>{['打开', '重命名', '复制', '删除'][index]}</button>)}</>}
               </article>)}
             </section>}
-            <input ref={importInputRef} type="file" accept=".json,.tessora.json" hidden onChange={importProjectJson} />
+
             {/失败|未保存/.test(saveNotice) && <p className="muted" role="status">{saveNotice}</p>}
             <div className="project-tree-container">
             <div className="project-row-menu" ref={projectMenuRef}>
               <button className="project-menu-trigger" aria-label="项目操作" aria-expanded={projectMenuOpen} aria-haspopup="menu" onClick={() => setProjectMenuOpen(value => !value)}>···</button>
               {projectMenuOpen && <div className="project-context-menu" role="menu" aria-label="当前项目操作"
                 onClick={event => { if ((event.target as HTMLElement).closest('button')) setProjectMenuOpen(false); }}>
-                <button role="menuitem" onClick={() => { void projectRepository.list().then(setProjects); setProjectManagerOpen(true); }}>项目库</button>
+                <button role="menuitem" onClick={() => { void projectRepository.list().then(setProjects); setProductPage('projects'); }}>项目库</button>
                 <button role="menuitem" onClick={() => { if (activeProject.current) void manageProject('rename', activeProject.current); }}>重命名</button>
                 <button role="menuitem" onClick={() => { if (activeProject.current) void manageProject('copy', activeProject.current); }}>复制</button>
                 <button role="menuitem" onClick={() => void projectAction('save')}>保存</button>
@@ -1191,6 +1218,8 @@ function Workbench() {
             className="start-tiling primary" disabled={busy} onClick={() => { switchStudioMode('tiling'); setPropertiesOpen(true); }}>
             选择铺贴区域 <StudioIcon name="arrow" />
           </button>}
+          {guideVisible && <section className="floating-project guide-card"><div className="panel-head"><h2>{studioMode==='spatial'?'从你的空间开始':'让铺贴更有秩序'}</h2><button aria-label="关闭操作引导" onClick={dismissGuide}>×</button></div><p>{studioMode==='spatial'?'绘制墙体或导入底图，核对尺寸，再开始铺贴。':'选择房间、设置瓷砖，拖动砖面探索不同的起铺位置。'}</p></section>}
+          {!guideVisible && <button onClick={()=>setGuideVisible(true)}>查看操作引导</button>}
           <section className="floating-information">
             <div className="panel-head"><h2>空间信息</h2><button aria-label="编辑空间属性" title="编辑空间属性" onClick={() => setPropertiesOpen(value => !value)}><StudioIcon name="settings" /></button></div>
             <dl className="space-facts">
@@ -1312,7 +1341,7 @@ function Workbench() {
                   ? list.filter(item => item.kind !== next.kind || item.id !== next.id) : [...list, next];
               });
               setSelection(next);
-              setPropertiesOpen(studioMode === 'tiling' || Boolean(next));
+              setPropertiesOpen(true);
               setVertex(0);
               if (next?.kind === 'zone') selectZone(next.id);
               else if (next?.kind === 'room' && studioMode === 'tiling') {
@@ -1355,6 +1384,8 @@ function Workbench() {
           </div>}
         </section>
 
+        {studioMode==='tiling' && <button className="ai-launch" aria-expanded={aiOpen} onClick={()=>setAiOpen(v=>!v)}>✦ 设计助手</button>}
+        {aiOpen && studioMode==='tiling' && <aside className="copilot-overlay" aria-label="设计助手"><button onClick={()=>setAiOpen(false)} aria-label="关闭设计助手">×</button>{activeZone ? <DesignCopilotPanel draft={draft} zone={activeZone} design={activeDesign} busy={busy} onPreview={setPreviewResult} onApply={applyCandidate} onRecord={entry=>setAssistantHistory(history=>[...history,entry])}/> : <p>请先选择铺贴区域。</p>}</aside>}
         <div className="inspector-stack" hidden={!propertiesOpen}>
         <aside className={'inspector' + (propertiesOpen ? ' is-open' : '')} aria-label="参数与设计结果" hidden={!propertiesOpen}>
           <button className="close-panel" aria-label="关闭属性" title="关闭属性" onClick={() => setPropertiesOpen(false)}>×</button>
@@ -1495,6 +1526,7 @@ function Workbench() {
           )}
         </div>
       </main>
+      </div>
     </div>
   );
 }

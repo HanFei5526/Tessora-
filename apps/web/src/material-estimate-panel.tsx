@@ -1,3 +1,4 @@
+import type {MaterialConditions} from './material-conditions';
 import { materialPatternContext } from './tile-surfaces';
 import type { SurfaceProject } from './tile-surfaces';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -8,10 +9,10 @@ import type { StudioResult } from './studio-engine';
 type Calculation = { key: string; state: 'running' } | { key: string; state: 'failed'; message: string }
   | { key: string; state: 'ready'; result: MaterialEstimate };
 
-export function MaterialEstimatePanel({ result,surfaces,onEstimate }: { result: StudioResult;surfaces?:SurfaceProject;onEstimate?:(estimate:MaterialEstimate|undefined)=>void }) {
+export function MaterialEstimatePanel({ result,surfaces,onEstimate,conditions }: { result: StudioResult;conditions?:MaterialConditions;surfaces?:SurfaceProject;onEstimate?:(estimate:MaterialEstimate|undefined)=>void }) {
   const notify=useRef(onEstimate);notify.current=onEstimate;
-  const kerfMm=result.pattern?.materialOptions?.kerfMm??0;
-  const allowRotation=result.pattern?.materialOptions?.allowRotation??true;
+  const kerfMm=conditions?.kerfMm??result.pattern?.materialOptions?.kerfMm??0;
+  const allowRotation=conditions?.allowRotation??result.pattern?.materialOptions?.allowRotation??true;
   const [retry, setRetry] = useState(0);
   const [calculation, setCalculation] = useState<Calculation>();
   const input: MaterialInput = useMemo(() => ({ tile: result.tile, tiles: result.tiles, kerfMm, allowRotation,pattern:materialPatternContext(surfaces,result.tile,result.tiles,result.pattern?.assignments) }),

@@ -1,3 +1,5 @@
+import {materialConditionsFor} from './material-conditions';
+import type {MaterialConditions} from './material-conditions';
 import { useEffect, useRef, useState } from 'react';
 import type { TilingZone } from '@tessora/contracts';
 import type { DesignStrategy } from '@tessora/design';
@@ -10,6 +12,7 @@ interface Props {
   readonly zone: TilingZone;
   readonly design: ZoneDesign;
   readonly busy: boolean;
+  readonly onConditionsChange?:(conditions:MaterialConditions)=>void;
   readonly onPreview: (result: StudioResult) => void;
   readonly onApply: (result: StudioResult) => void;
 }
@@ -24,11 +27,11 @@ const format = (value: number | null | undefined, digits = 0) => value === null 
   ? '未核算' : value.toLocaleString('zh-CN',{maximumFractionDigits:digits});
 
 /** One non-destructive recommendation workflow, shared with the existing real geometry/material workers. */
-export function OptimizationPanel({draft,zone,design,busy,onPreview,onApply}: Props) {
+export function OptimizationPanel({draft,zone,design,busy,onPreview,onApply,onConditionsChange}: Props) {
   const [strategy,setStrategy] = useState<DesignStrategy>('balanced');
-  const [kerf,setKerf] = useState('');
+  const [kerf,setKerf] = useState(String(materialConditionsFor(design).kerfMm));
   const [lockDirection,setLockDirection] = useState(true);
-  const [allowRotation,setAllowRotation] = useState(false);
+  const [allowRotation,setAllowRotation] = useState(materialConditionsFor(design).allowRotation);
   const [running,setRunning] = useState(false);
   const [message,setMessage] = useState('');
   const [batch,setBatch] = useState<Batch>();
@@ -60,6 +63,8 @@ export function OptimizationPanel({draft,zone,design,busy,onPreview,onApply}: Pr
     if (!kerf.trim() || !Number.isFinite(Number(kerf)) || Number(kerf) < 0) {
       setMessage('请在计算条件中填写本次材料切缝宽度；允许输入 0。'); return;
     }
+    const shared=materialConditionsFor(design);
+    if(Number(kerf)!==shared.kerfMm||allowRotation!==shared.allowRotation){setMessage('请先应用材料条件，核算与优化将使用同一条件。');return;}
     invalidate(); const request = ++sequence.current;
     const sourceVersion = version, sourceControls = controls;
     setBatch(undefined); setRunning(true); setMessage('正在比较真实铺贴、花纹和材料结果…');
@@ -106,7 +111,8 @@ export function OptimizationPanel({draft,zone,design,busy,onPreview,onApply}: Pr
       <label>材料切缝（mm）<input aria-label="推荐材料切缝" type="number" min="0" step="any" value={kerf} disabled={running} onChange={event=>setKerf(event.target.value)}/></label>
       <label className="check-item"><input type="checkbox" checked={lockDirection} disabled={running} onChange={event=>setLockDirection(event.target.checked)}/>保持当前铺贴方向</label>
       <label className="check-item"><input type="checkbox" checked={allowRotation} disabled={running} onChange={event=>setAllowRotation(event.target.checked)}/>允许材料复用时旋转原砖90°</label>
-      <p className="muted">材料规格保持不变。切缝为本次计算条件，不是通用施工标准。</p>
+      {onConditionsChange&&<button type="button" disabled={running||busy||kerf.trim()===''||!Number.isFinite(Number(kerf))||Number(kerf)<0} onClick={()=>onConditionsChange({kerfMm:Number(kerf),allowRotation})}>应用材料条件</button>}
+      <p className="muted">材料核算与方案优化共用此条件。材料规格保持不变，切缝不是通用施工标准。</p>
     </details>
     <div className="run-actions"><button className="primary" disabled={busy||running} onClick={()=>void generate()}>{running?'正在生成…':'生成优化方案'}</button>
       {running&&<button onClick={()=>{invalidate();setRunning(false);setBatch(undefined);setMessage('已取消本次任务，后续返回结果不会应用。');}}>取消</button>}

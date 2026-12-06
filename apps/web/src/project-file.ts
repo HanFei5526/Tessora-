@@ -1,13 +1,15 @@
+import {validMaterialConditions} from './material-conditions';
 import {validAppliedPattern} from './pattern-state';
 import { validSurfaceProject, validAssistantHistory } from './tile-surfaces';
 import type { AssistantHistoryEntry } from './tile-surfaces';
 import { validateTileSpec, validateLayoutParameters, validateTilingZone, validatePolygon } from '@tessora/contracts';
-import { createSpatialEngine, validateNetPolygon } from '@tessora/spatial';
+import { createSpatialEngine, deriveRoomBoundary, validateNetPolygon } from '@tessora/spatial';
 import type { Draft } from './workspace';
 import type { UnderlayConfig } from './plan-preview';
 
 export interface ProjectFile {
   readonly version: 3 | 4;
+  readonly mechanismVersion?:1;
   readonly assistantHistory?: readonly AssistantHistoryEntry[];
   readonly fixtureId: string;
   readonly draft: Draft;
@@ -21,6 +23,7 @@ function requireValid(ok: boolean, message: string): asserts ok { if (!ok) throw
 export function parseProjectFile(input: unknown): ProjectFile {
   requireValid(object(input) && (input.version === 2 || input.version === 3 || input.version === 4), '不支持的项目文件版本。');
   requireValid(object(input.draft), '项目缺少设计数据。');
+  requireValid(input.mechanismVersion===undefined||input.mechanismVersion===1,'不支持的铺贴机制版本。');
   const d = input.draft;
   requireValid(d.surfaces === undefined || validSurfaceProject(d.surfaces), '砖面资源或用户确认数据无效。');
   requireValid(input.assistantHistory === undefined || validAssistantHistory(input.assistantHistory), '协同调用记录无效。');
@@ -45,11 +48,24 @@ export function parseProjectFile(input: unknown): ProjectFile {
     if (design !== undefined) {
       requireValid(object(design) && validateTileSpec(design.tile).ok && validateLayoutParameters(design.layout).ok, '区域瓷砖参数无效。');
       requireValid((design.tile as {id:string}).id === z.tileId, '区域瓷砖引用不一致。');
+      requireValid(design.materialConditions===undefined||validMaterialConditions(design.materialConditions),'材料条件无效。');
       requireValid(design.appliedPattern === undefined || validAppliedPattern(design.appliedPattern),'已应用的砖面方案无效。');
       requireValid(design.focus === undefined || (validatePolygon(design.focus).ok && validateNetPolygon(design.focus as never, 'focus').length === 0), '重点区域无效。');
     }
   }
   requireValid(d.activeZoneId === undefined || d.activeZoneId === '' || ids.has(String(d.activeZoneId)), '当前区域引用失效。');
+  if(d.pendingDesigns!==undefined){
+    requireValid(object(d.pendingDesigns)&&Object.keys(d.pendingDesigns).length<=256,'待算参数无效。');
+    for(const [id,pending] of Object.entries(d.pendingDesigns))requireValid(ids.has(id)&&object(pending)&&validateTileSpec(pending.tile).ok&&validateLayoutParameters(pending.layout).ok&&(pending.materialConditions===undefined||validMaterialConditions(pending.materialConditions)),'待算参数引用或数值无效。');
+  }
+  if(d.appliedPlans!==undefined){
+    requireValid(object(d.appliedPlans)&&Object.keys(d.appliedPlans).length<=256,'有效方案快照无效。');
+    for(const [id,snapshot] of Object.entries(d.appliedPlans)){
+      requireValid(ids.has(id)&&object(snapshot)&&typeof snapshot.sourceKey==='string'&&snapshot.sourceKey.length>0&&object(snapshot.zone)&&snapshot.zone.id===id&&object(snapshot.design),'有效方案来源无效。');
+      // Reuse all authoritative project validators on frozen inputs; never import computed counts.
+      parseProjectFile({version:4,mechanismVersion:1,fixtureId:'snapshot',draft:{plan:snapshot.plan,tile:snapshot.design.tile,layout:snapshot.design.layout,zones:[snapshot.zone],zoneDesigns:{[id]:snapshot.design},activeZoneId:id,surfaces:snapshot.surfaces},calibrateDistanceMm:4000});
+    }
+  }
   const underlay = input.underlay;
   if (underlay !== undefined) {
     requireValid(object(underlay) && typeof underlay.url === 'string' && /^data:image\/(png|jpeg|webp|gif|bmp);base64,/i.test(underlay.url)
@@ -59,7 +75,12 @@ export function parseProjectFile(input: unknown): ProjectFile {
   }
   const distance = input.calibrateDistanceMm ?? 4000;
   requireValid(Number.isFinite(distance) && Number(distance) > 0, '校准长度无效。');
-  return {...input,version:input.version === 4 ? 4 : 3,fixtureId:typeof input.fixtureId === 'string' ? input.fixtureId : '',draft:d as unknown as Draft,
+  const migratedZones=input.mechanismVersion===undefined?zones.map(zone=>{
+    if(zone.mode!=='independent'||zone.roomOffsetsMm)return zone;
+    const roomOffsetsMm=Object.fromEntries(zone.roomIds.map((id:string)=>{const room=plan.value.rooms.find(r=>r.id===id)!;const boundary=deriveRoomBoundary(room,plan.value.walls);requireValid(boundary.ok,'旧项目房间净边界无效，无法迁移起铺位置。');return [id,[0-Math.min(...boundary.value.outer.map(p=>p[0])),0-Math.min(...boundary.value.outer.map(p=>p[1]))]];}));
+    return {...zone,roomOffsetsMm};
+  }):zones;
+  return {...input,mechanismVersion:1,version:input.version === 4 ? 4 : 3,fixtureId:typeof input.fixtureId === 'string' ? input.fixtureId : '',draft:{...d,zones:migratedZones} as unknown as Draft,
     ...(underlay ? {underlay:underlay as unknown as UnderlayConfig} : {}),calibrateDistanceMm:Number(distance)};
 }
 

@@ -10,13 +10,23 @@ import { inspectFixtureStub } from './fixture-stub';
 import type { FixtureSummary } from './fixture-stub';
 
 export interface ZoneDesign {
+  readonly materialConditions?: { readonly kerfMm:number; readonly allowRotation:boolean };
   readonly appliedPattern?: {readonly sourceKey:string;readonly value:PatternLayoutView};
   readonly tile: TileSpec;
   readonly layout: LayoutParameters;
   readonly focus?: Polygon;
 }
 
+export interface AppliedZonePlan {
+  readonly sourceKey:string;
+  readonly plan:FloorPlan;
+  readonly zone:TilingZone;
+  readonly design:ZoneDesign;
+  readonly surfaces?:SurfaceProject;
+}
 export interface Draft {
+  readonly appliedPlans?:Readonly<Record<string,AppliedZonePlan>>;
+  readonly pendingDesigns?:Readonly<Record<string,ZoneDesign>>;
   readonly surfaces?: SurfaceProject;
   readonly plan: FloorPlan;
   readonly tile: TileSpec;
@@ -42,6 +52,9 @@ export interface Workspace {
 
 export type WorkspaceAction =
   | { readonly type: 'open-project'; readonly draft: Draft }
+  | { readonly type: 'stage-design'; readonly zoneId:string;readonly design:ZoneDesign }
+  | { readonly type: 'activate-zone'; readonly zoneId: string }
+  | { readonly type: 'record-applied'; readonly zoneId:string;readonly snapshot:AppliedZonePlan }
   | { readonly type: 'edit'; readonly draft: Draft }
   | { readonly type: 'apply-calculated-layout'; readonly zoneId: string; readonly layout: LayoutParameters }
   | { readonly type: 'undo' }
@@ -85,6 +98,15 @@ export function workspaceReducer(state: Workspace, action: WorkspaceAction): Wor
   switch (action.type) {
     case 'open-project':
       return {...state, snapshotId: action.draft.plan.id, revision: state.revision + 1, draft: action.draft, past: [], future: [], preview: {state: 'idle'}};
+    case 'stage-design':
+      return {...state,draft:{...state.draft,pendingDesigns:{...state.draft.pendingDesigns,[action.zoneId]:action.design}}};
+    case 'activate-zone': {
+      const design = state.draft.zoneDesigns?.[action.zoneId];
+      if (!design || state.draft.activeZoneId === action.zoneId) return state;
+      return { ...state, draft: { ...state.draft, activeZoneId: action.zoneId, tile: design.tile, layout: design.layout } };
+    }
+    case 'record-applied':
+      return {...state,draft:{...state.draft,appliedPlans:{...state.draft.appliedPlans,[action.zoneId]:action.snapshot}}};
     case 'edit':
       return { ...state, revision: state.revision + 1, draft: action.draft,
         past: [...state.past, state.draft], future: [], preview: { state: 'idle' } };

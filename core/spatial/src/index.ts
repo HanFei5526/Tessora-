@@ -124,7 +124,7 @@ export function createSpatialEngine(adapter: GeometryAdapter): SpatialEngine {
       // A user-drawn boundary explicitly selects doorway floor, even for a single room.
       // Include only adjacent threshold geometry; the boundary below limits its extent.
       const thresholds = zone.boundary
-        ? plan.value.connections.filter(conn => conn.rooms.some(id => id !== null && roomSet.has(id)))
+        ? plan.value.connections.filter(conn => conn.rooms.some(id => id !== null && roomSet.has(id)) && (!allowedConns || allowedConns.has(conn.openingId)))
         : zone.mode === 'continuous' ? activeConnections : [];
       const pieces = [...derivedRooms, ...thresholds.map(conn => conn.threshold)];
       const unioned = unionSurfaces(adapter, input.policyId, pieces);

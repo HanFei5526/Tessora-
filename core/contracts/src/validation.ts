@@ -84,6 +84,10 @@ export function validateTilingZone(value: unknown): ValidationResult<TilingZone>
     ...field(record, 'roomIds', item => Array.isArray(item) && item.length > 0 && item.every(id),
       'Expected one or more room IDs.'),
     ...(record.boundary !== undefined ? prefix('boundary', validatePolygon(record.boundary)) : []),
+    ...(record.roomOffsetsMm !== undefined ? field(record,'roomOffsetsMm',item =>
+      typeof item === 'object' && item !== null && !Array.isArray(item) && Object.entries(item).every(([key,point]) =>
+        Array.isArray(record.roomIds) && record.roomIds.includes(key) && Array.isArray(point) && point.length === 2 && point.every(finite)),
+      'Expected finite per-room local offsets referencing this zone.') : []),
     ...(record.connectionIds !== undefined
       ? field(record, 'connectionIds', item => Array.isArray(item) && item.every(id), 'Expected valid connection opening IDs.')
       : []),

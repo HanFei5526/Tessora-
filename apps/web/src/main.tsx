@@ -1,6 +1,9 @@
 import { createPortal } from 'react-dom';
 import { ProductPages } from './product-pages';
 import { DesignCopilotPanel } from './design-copilot-panel';
+import {materialConditionsFor} from './material-conditions';
+import type {MaterialConditions} from './material-conditions';
+import {assertUnownedDomain,makeAppliedPlan,appliedPlanIsCurrent,retainedResults} from './effective-plans';
 import {patternSourceKey,restoreAppliedPattern} from './pattern-state';
 import { OptimizationPanel } from './optimization-panel';
 import { surfaceRevision } from './tile-surfaces';
@@ -55,6 +58,11 @@ function nextTilingRoomName(zones: readonly TilingZone[]): string {
   return `房间${index}`;
 }
 
+function withValidZoneRooms(zone:TilingZone,validIds:ReadonlySet<string>):TilingZone {
+  const roomIds=zone.roomIds.filter(id=>validIds.has(id));
+  return {...zone,roomIds,...(zone.roomOffsetsMm?{roomOffsetsMm:Object.fromEntries(Object.entries(zone.roomOffsetsMm).filter(([id])=>roomIds.includes(id)))}:{})};
+}
+
 function ensureZonesForPlan(
   plan: FloorPlan,
   zones: readonly TilingZone[],
@@ -65,7 +73,7 @@ function ensureZonesForPlan(
 ): { zones: readonly TilingZone[]; zoneDesigns: Readonly<Record<string, ZoneDesign>>; activeZoneId: string } {
   const validRoomIds = new Set(plan.rooms.map(r => r.id));
   const nextZones = zones
-    .map(z => ({ ...z, roomIds: z.roomIds.filter(id => validRoomIds.has(id)) }))
+    .map(z => withValidZoneRooms(z,validRoomIds))
     .filter(z => z.roomIds.length > 0);
   const nextDesigns: Record<string, ZoneDesign> = { ...zoneDesigns };
 
@@ -143,6 +151,7 @@ function Workbench() {
   const [zoneResults, setZoneResults] = useState<Readonly<Record<string, StudioResult>>>({});
   const [, setCandidates] = useState<readonly StudioResult[]>([]);
   const [previewResult, setPreviewResult] = useState<StudioResult | undefined>(undefined);
+  const [failedZones,setFailedZones]=useState<Readonly<Record<string,string>>>({});
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
 
@@ -169,7 +178,7 @@ function Workbench() {
     const current = activeProject.current;
     const record = current ?? {id: newLocalId(), name: '未命名项目', createdAt: now, updatedAt: now, revision: 0, file};
     const saved = await projectRepository.write({...record, file}, current?.revision);
-    activeProject.current = saved;
+    if (activeProject.current?.id === current?.id) activeProject.current = saved;
     setProjects(await projectRepository.list());
   }
   function showProjectForm() {
@@ -188,7 +197,7 @@ function Workbench() {
       if (activeProject.current || workspace.revision > 0 || underlay) await persistProject(projectFile());
       const now = new Date().toISOString();
       const empty: ProjectFile = {
-        version: 3, fixtureId: '', calibrateDistanceMm: 4000,
+        version: 3, mechanismVersion:1,fixtureId: '', calibrateDistanceMm: 4000,
         draft: {
           ...openFixture(fixtures[0]).draft,
           plan: {...draft.plan, id: newLocalId(), revision: newLocalId(),
@@ -243,19 +252,21 @@ function Workbench() {
   const storageQueue = useRef(Promise.resolve());
   const currentDraft = useRef(workspace.draft);
   currentDraft.current = workspace.draft;
-  function projectFile(): ProjectFile { return {version:4,fixtureId,draft,underlay,calibrateDistanceMm,assistantHistory}; }
+  function projectFile(): ProjectFile { return {version:4,mechanismVersion:1,fixtureId,draft,underlay,calibrateDistanceMm,assistantHistory}; }
   function applyProject(value: ProjectFile) {
     cancelPending();
     setMultiSelection([]);
     setZoneResults({});
     const recognized = recognizeWallRooms(value.draft.plan, newLocalId(), newLocalId);
     const geometryKey=(p:FloorPlan)=>JSON.stringify([p.walls,p.rooms,p.openings,p.elements]);
-    const plan = geometryKey(recognized)===geometryKey(value.draft.plan)?{...recognized,revision:value.draft.plan.revision}:recognized;
+    const plan = geometryKey(recognized)===geometryKey(value.draft.plan)?value.draft.plan:recognized;
     const validRooms = new Set(plan.rooms.map(room => room.id));
-    const restoredZones = (value.draft.zones ?? []).map(zone => ({...zone, roomIds: zone.roomIds.filter(id => validRooms.has(id))})).filter(zone => zone.roomIds.length);
+    const restoredZones = (value.draft.zones ?? []).map(zone => withValidZoneRooms(zone,validRooms)).filter(zone => zone.roomIds.length);
     const restoredDesigns = Object.fromEntries(Object.entries(value.draft.zoneDesigns ?? {}).filter(([id]) => restoredZones.some(zone => zone.id === id)));
-    dispatch({type: 'open-project', draft: {...value.draft, plan, zones: restoredZones, zoneDesigns: restoredDesigns,
-      activeZoneId: restoredZones.some(zone => zone.id === value.draft.activeZoneId) ? value.draft.activeZoneId : restoredZones[0]?.id ?? ''}});
+    const restoredDraft:Draft={...value.draft, plan, zones: restoredZones, zoneDesigns: restoredDesigns,
+      activeZoneId: restoredZones.some(zone => zone.id === value.draft.activeZoneId) ? value.draft.activeZoneId : restoredZones[0]?.id ?? ''};
+    dispatch({type: 'open-project', draft: restoredDraft});
+    if(Object.keys(restoredDraft.appliedPlans??{}).length)void restoreAppliedZones(restoredDraft);
     setFixtureId(value.fixtureId);
     setUnderlay(value.underlay);
     setAssistantHistory(value.assistantHistory??[]);
@@ -285,16 +296,23 @@ function Workbench() {
   }, []);
   useEffect(() => {
     if (!storageReady || !activeProject.current || activeProject.current.deletedAt) return;
+    const projectId = activeProject.current.id;
     const value = projectFile();
     const content = JSON.stringify(value);
     if (content === savedContent.current || (workspace.revision === 0 && !underlay)) return;
     setSaveNotice('有更改，等待自动保存…');
     const timer = setTimeout(() => {
       setSaveNotice('正在自动保存…');
-      storageQueue.current = storageQueue.current.catch(() => {}).then(() => persistProject(value)).then(() => {
-        savedContent.current = content;
-        setSaveNotice('已自动保存');
-      }).catch(() => setSaveNotice('自动保存失败，旧记录保留；请导出项目备份。'));
+      storageQueue.current = storageQueue.current.catch(() => {}).then(async () => {
+        if (activeProject.current?.id !== projectId) return;
+        await persistProject(value);
+        if (activeProject.current?.id === projectId) {
+          savedContent.current = content;
+          setSaveNotice('已自动保存');
+        }
+      }).catch(() => {
+        if (activeProject.current?.id === projectId) setSaveNotice('自动保存失败，旧记录保留；请导出项目备份。');
+      });
     }, 600);
     return () => clearTimeout(timer);
   }, [storageReady, workspace.draft, underlay, fixtureId, calibrateDistanceMm,assistantHistory]);
@@ -325,6 +343,9 @@ function Workbench() {
   const activeZone = zones.find(z => z.id === activeZoneId) ?? zones[0];
   const zoneDesigns = draft.zoneDesigns ?? {};
   const activeDesign: ZoneDesign = (activeZone && zoneDesigns[activeZone.id]) ?? { tile: draft.tile, layout: draft.layout };
+  const formDesign = (activeZone&&draft.pendingDesigns?.[activeZone.id])??activeDesign;
+  const activeSnapshot = activeZone?draft.appliedPlans?.[activeZone.id]:undefined;
+  const lastValidReference = !!activeSnapshot&&!appliedPlanIsCurrent(activeSnapshot,draft);
   const activeResult = previewResult ?? (activeZone ? zoneResults[activeZone.id] : undefined);
   const viewingCandidate = Boolean(previewResult);
 
@@ -359,7 +380,9 @@ function Workbench() {
   function commitDraft(next: Draft, recomputeZoneId?: string) {
     if (!activeProject.current) return;
     cancelPending();
-    setZoneResults({});
+    const validIds=new Set(next.zones?.map(z=>z.id));
+    next={...next,appliedPlans:Object.fromEntries(Object.entries(next.appliedPlans??{}).filter(([id])=>validIds.has(id))),pendingDesigns:Object.fromEntries(Object.entries(next.pendingDesigns??{}).filter(([id])=>validIds.has(id)))};
+    setZoneResults(previous=>retainedResults(previous,next));
     dispatch({ type: 'edit', draft: next });
     setStatus('');
     if (recomputeZoneId) {
@@ -383,7 +406,6 @@ function Workbench() {
       tile: nextDesign.tile,
       layout: nextDesign.layout,
     };
-    setZoneResults({});
     commitDraft(nextDraft);
     if (focusRoomId) setSelection({ kind: 'room', id: focusRoomId });
   }
@@ -459,7 +481,7 @@ function Workbench() {
     if (mode === 'tiling') {
       if(activeZone && activeZone.roomIds.every(id=>draft.plan.rooms.some(room=>room.id===id))){
         switchCanvasTool('select');
-        if(!zoneResults[activeZone.id])void computeZone(draft,activeZone,activeDesign,false);
+        if(!busy&&!zoneResults[activeZone.id])void computeZone(draft,activeZone,activeDesign,false);
         return;
       }
       const plan = recognizeWallRooms(draft.plan, newLocalId(), newLocalId);
@@ -544,7 +566,7 @@ function Workbench() {
       const zoneMode: TilingZone['mode'] = existing?.mode
         ?? (matchedRooms.length > 1 ? 'coordinated' : 'independent');
       const nextZone: TilingZone = existing
-        ? { ...existing, roomIds: matchedRooms, boundary: kind === 'zone-rect' ? undefined : checked.value }
+        ? { ...withValidZoneRooms({...existing,roomIds:matchedRooms},new Set(matchedRooms)), boundary: kind === 'zone-rect' ? undefined : checked.value }
         : {
           id: targetZoneId,
           name: nextTilingRoomName(zones),
@@ -651,7 +673,7 @@ function Workbench() {
     const openingIds = new Set(plan.openings.map(opening => opening.id));
     plan = {...plan, connections: plan.connections.filter(connection => openingIds.has(connection.openingId))};
     const zones = (draft.zones ?? []).filter(zone => !removed('zone', zone.id))
-      .map(zone => ({...zone, roomIds: zone.roomIds.filter(id => roomIds.has(id)),
+      .map(zone => ({...withValidZoneRooms(zone,roomIds),
         connectionIds: zone.connectionIds?.filter(id => openingIds.has(id))}))
       .filter(zone => zone.roomIds.length > 0);
     const zoneDesigns = Object.fromEntries(Object.entries(draft.zoneDesigns ?? {}).filter(([id]) => zones.some(zone => zone.id === id)));
@@ -824,7 +846,6 @@ function Workbench() {
       return;
     }
     setVertexDragDraft(undefined);
-    setZoneResults({});
     commitDraft(updated, selection?.kind === 'zone' ? selection.id : activeZoneId);
   }
 
@@ -837,31 +858,33 @@ function Workbench() {
       setStatus('该坐标无效、与其他顶点重合或当前对象为墙体派生。');
       return;
     }
-    setZoneResults({});
     commitDraft(updated, selection?.kind === 'zone' ? selection.id : activeZoneId);
   }
 
   async function computeZone(targetDraft: Draft, zone: TilingZone, design: ZoneDesign, optimize: boolean) {
     const id = ++serial.current;
-    setBusy(true);
-    setPreviewResult(undefined);
-    setStatus(optimize ? `正在优化「${zone.name ?? zone.id}」…` : `正在计算「${zone.name ?? zone.id}」真实铺贴…`);
+    setBusy(true);setPreviewResult(undefined);
+    setStatus(optimize ? `正在计算「${zone.name??zone.id}」，完成前保留最后有效方案。` : '正在恢复有效铺贴方案…');
+    const saved=!optimize?targetDraft.appliedPlans?.[zone.id]:undefined;
+    const sourcePlan=saved?.plan??targetDraft.plan,sourceZone=saved?.zone??zone,sourceDesign=saved?.design??design;
     try {
-      const computed = await runZoneStudio(targetDraft.plan, zone, design.tile, design.layout, optimize, design.focus);
-      if (id !== serial.current) return;
-      setZoneResults(prev => ({ ...prev, [zone.id]: optimize?computed.current:restoreAppliedPattern(computed.current,targetDraft.plan,zone,design,targetDraft.surfaces) }));
-      setCandidates(computed.candidates);
-      if (optimize) dispatch({ type: 'apply-calculated-layout', zoneId: zone.id, layout: computed.current.layout });
-      setStatus(optimize && !computed.candidates.length
-        ? '已生成铺贴。当前目标没有可比较的候选方案。'
-        : optimize ? '已根据房间与瓷砖尺寸自动排砖。' : '已更新铺砖方案。');
-    } catch (error) {
-      if (id === serial.current) {
-        setStatus('计算未完成。' + (error instanceof Error ? ' ' + error.message : ' 请重试。'));
-      }
-    } finally {
-      if (id === serial.current) setBusy(false);
-    }
+      const computed=await runZoneStudio(sourcePlan,sourceZone,sourceDesign.tile,sourceDesign.layout,optimize,sourceDesign.focus);
+      if(id!==serial.current)return;
+      const current=optimize?computed.current:restoreAppliedPattern(computed.current,sourcePlan,sourceZone,sourceDesign,saved?saved.surfaces:targetDraft.surfaces);
+      if(!saved)await assertUnownedDomain(current,targetDraft);
+      if(id!==serial.current)return;
+      const nextDesign={...design,layout:current.layout};
+      const effectiveDraft={...targetDraft,tile:nextDesign.tile,layout:nextDesign.layout,zoneDesigns:{...targetDraft.zoneDesigns,[zone.id]:nextDesign}};
+      const snapshot=saved??makeAppliedPlan(effectiveDraft,zone,nextDesign);
+      if(optimize){
+        const pending={...targetDraft.pendingDesigns};delete pending[zone.id];
+        dispatch({type:'edit',draft:{...effectiveDraft,pendingDesigns:pending,appliedPlans:{...targetDraft.appliedPlans,[zone.id]:snapshot}}});
+      } else if(!saved)dispatch({type:'record-applied',zoneId:zone.id,snapshot});
+      setZoneResults(prev=>({...prev,[zone.id]:current}));setCandidates(computed.candidates);
+      setFailedZones(prev=>{const next={...prev};delete next[zone.id];return next;});
+      setStatus(saved&&!appliedPlanIsCurrent(saved,targetDraft)?'已恢复最后有效方案；空间或区域已修改，当前图面仅作旧版本参考。':'已更新有效铺贴方案。');
+    } catch(error){if(id===serial.current){const message=error instanceof Error?error.message:'请检查参数后重试。';setFailedZones(prev=>({...prev,[zone.id]:message}));setStatus('重算未成功，最后有效方案及材料数量保留。 '+message);}}
+    finally{if(id===serial.current)setBusy(false);}
   }
 
   function calculateForm(event: FormEvent<HTMLFormElement>) {
@@ -878,15 +901,16 @@ function Workbench() {
     if (!tile.ok || !layout.ok) { setStatus('请检查瓷砖长宽和砖缝。'); return; }
 
     const focusShape = activeDesign.focus;
-    const nextDesign: ZoneDesign = { tile: tile.value, layout: layout.value, focus: focusShape };
+    const nextDesign: ZoneDesign = { tile: tile.value, layout: layout.value, focus: focusShape,materialConditions:materialConditionsFor(activeDesign) };
     const nextDraft: Draft = {
       ...draft,
       tile: tile.value,
       layout: layout.value,
       zoneDesigns: { ...zoneDesigns, [activeZone.id]: nextDesign },
     };
-    commitDraft(nextDraft);
-    void computeZone(nextDraft, activeZone, nextDesign, true);
+    cancelPending();
+    dispatch({type:'stage-design',zoneId:activeZone.id,design:nextDesign});
+    void computeZone({...nextDraft,pendingDesigns:{...draft.pendingDesigns,[activeZone.id]:nextDesign}}, activeZone, nextDesign, true);
   }
 
   function moveGrid(delta: Point, phase: 'move' | 'end' | 'cancel') {
@@ -919,8 +943,9 @@ function Workbench() {
       try {
         const { current } = await runZoneStudio(nextDraft.plan, zone, design.tile, nextLayout, false, design.focus);
         if (id !== serial.current) return;
+        if(phase==='end'){await assertUnownedDomain(current,nextDraft);if(id!==serial.current)return;}
         setZoneResults(prev => ({ ...prev, [zone.id]: current }));
-        if (phase === 'end') dispatch({ type: 'edit', draft: nextDraft });
+        if (phase === 'end') dispatch({ type: 'edit', draft: {...nextDraft,appliedPlans:{...nextDraft.appliedPlans,[zone.id]:makeAppliedPlan(nextDraft,zone,nextDesign)}} });
         setStatus(alignment ? '砖边已对齐墙内线。' : '');
       } catch (error) {
         if (id !== serial.current) return;
@@ -935,26 +960,41 @@ function Workbench() {
     }
   }
 
-  function selectRoomsForTiling(roomIds: string[]) {
+  function selectRoomsForTiling(roomIds: string[], changeScope = false) {
     if (!roomIds.length) return;
-    const zone: TilingZone = {
-      id: activeZone?.id ?? newLocalId(), name: roomIds.length > 1 ? '所选房间' : draft.plan.rooms.find(room => room.id === roomIds[0])?.name ?? '房间',
-      roomIds, tileId: activeDesign.tile.id, mode: 'independent',
-    };
-    const nextZones = zones.some(item => item.id === zone.id) ? zones.map(item => item.id === zone.id ? zone : item) : [...zones, zone];
-    commitDraft({...draft, zones: nextZones, activeZoneId: zone.id, zoneDesigns: {...zoneDesigns, [zone.id]: activeDesign}});
     setMultiSelection(roomIds.map(id => ({kind: 'room', id})));
     setSelection({kind: 'room', id: roomIds[0]});
     setPropertiesOpen(true);
+    if (!changeScope) {
+      const related = zones.filter(zone => zone.roomIds.includes(roomIds[0]));
+      const owner = related.find(zone => {
+        const saved = draft.appliedPlans?.[zone.id];
+        return saved && appliedPlanIsCurrent(saved, draft);
+      });
+      const zone = owner ?? related.find(zone => zone.id === activeZone?.id) ?? related[0];
+      if (zone) { selectZone(zone.id); return; }
+    }
+    const zone: TilingZone = {
+      id: (changeScope && activeZone?.id) || newLocalId(),
+      name: changeScope ? activeZone?.name ?? '所选房间' : draft.plan.rooms.find(room => room.id === roomIds[0])?.name ?? '房间',
+      roomIds, tileId: activeDesign.tile.id, mode: changeScope ? activeZone?.mode ?? 'independent' : 'independent',
+      roomOffsetsMm: changeScope ? activeZone?.roomOffsetsMm : undefined,
+    };
+    const nextZones = zones.some(item => item.id === zone.id) ? zones.map(item => item.id === zone.id ? zone : item) : [...zones, zone];
+    commitDraft({...draft, zones: nextZones, activeZoneId: zone.id,
+      zoneDesigns: {...zoneDesigns, [zone.id]: {...activeDesign, appliedPattern: undefined}}});
   }
 
   function selectZone(zoneId: string) {
+    if (zoneId === activeZoneId) return;
+    cancelPending();
     const design = zoneDesigns[zoneId] ?? activeDesign;
     const nextDraft: Draft = { ...draft, activeZoneId: zoneId, tile: design.tile, layout: design.layout };
-    dispatch({ type: 'edit', draft: nextDraft });
+    dispatch({ type: 'activate-zone', zoneId });
     setPreviewResult(undefined);
     setCandidates([]);
-
+    const selected=zones.find(z=>z.id===zoneId);
+    if(selected&&!zoneResults[zoneId]&&draft.appliedPlans?.[zoneId])void restoreAppliedZones(nextDraft);
   }
 
   function createNewZone() {
@@ -967,8 +1007,17 @@ function Workbench() {
   function updateZone(updated: TilingZone) {
     const nextZones = zones.map(z => z.id === updated.id ? updated : z);
     const nextDraft: Draft = { ...draft, zones: nextZones };
-    setZoneResults(previous => { const next = { ...previous }; delete next[updated.id]; return next; });
     commitDraft(nextDraft);
+  }
+
+  function setMaterialConditions(conditions:MaterialConditions) {
+    if(!activeZone)return;
+    cancelPending();
+    const design={...activeDesign,materialConditions:conditions,...(activeDesign.appliedPattern?{appliedPattern:{...activeDesign.appliedPattern,value:{...activeDesign.appliedPattern.value,materialOptions:conditions}}}:{})};
+    const previous=draft.appliedPlans?.[activeZone.id];
+    const snapshot=previous?{...previous,design:{...previous.design,materialConditions:conditions,...(previous.design.appliedPattern?{appliedPattern:{...previous.design.appliedPattern,value:{...previous.design.appliedPattern.value,materialOptions:conditions}}}:{})}}:undefined;
+    dispatch({type:'edit',draft:{...draft,zoneDesigns:{...zoneDesigns,[activeZone.id]:design},...(snapshot?{appliedPlans:{...draft.appliedPlans,[activeZone.id]:snapshot}}:{})}});
+    setStatus('材料核算与优化条件已统一更新。');
   }
 
   function deleteZone(zoneId: string) {
@@ -989,20 +1038,20 @@ function Workbench() {
     });
   }
 
-  function applyCandidate(candidate: StudioResult) {
-    if (!activeZone || candidate.zoneId !== activeZone.id) return;
-    ++serial.current;
-    const baseDesign: ZoneDesign = { ...activeDesign, layout: candidate.layout,appliedPattern:undefined };
-    const nextDesign: ZoneDesign = {...baseDesign,...(candidate.pattern?{appliedPattern:{sourceKey:patternSourceKey(draft.plan,activeZone,baseDesign,draft.surfaces),value:{...candidate.pattern,material:undefined}}}:{})};
-    const nextDraft: Draft = {
-      ...draft,
-      layout: candidate.layout,
-      zoneDesigns: { ...zoneDesigns, [activeZone.id]: nextDesign },
-    };
-    dispatch({ type: 'edit', draft: nextDraft });
-    setZoneResults(prev => ({ ...prev, [activeZone.id]: candidate }));
-    setPreviewResult(undefined);
-    setStatus('候选方案已应用。');
+  async function applyCandidate(candidate: StudioResult) {
+    if(!activeZone||busy)return false;
+    const id=++serial.current;setBusy(true);
+    try {
+      if(candidate.zoneId!==activeZone.id||candidate.domain.planId!==draft.plan.id||candidate.domain.spaceRevision!==draft.plan.revision)throw Error('候选来源版本已变化，请重新生成。');
+      await assertUnownedDomain(candidate,draft);if(id!==serial.current)return false;
+      const baseDesign:ZoneDesign={...activeDesign,tile:candidate.tile,layout:candidate.layout,appliedPattern:undefined,...(candidate.pattern?.materialOptions?{materialConditions:candidate.pattern.materialOptions}:{} )};
+      const nextDesign:ZoneDesign={...baseDesign,...(candidate.pattern?{appliedPattern:{sourceKey:patternSourceKey(draft.plan,activeZone,baseDesign,draft.surfaces),value:{...candidate.pattern,material:undefined}}}:{})};
+      const pending={...draft.pendingDesigns};delete pending[activeZone.id];
+      const nextDraft:Draft={...draft,tile:nextDesign.tile,layout:nextDesign.layout,pendingDesigns:pending,zoneDesigns:{...zoneDesigns,[activeZone.id]:nextDesign}};
+      dispatch({type:'edit',draft:{...nextDraft,appliedPlans:{...draft.appliedPlans,[activeZone.id]:makeAppliedPlan(nextDraft,activeZone,nextDesign)}}});
+      setZoneResults(prev=>({...prev,[activeZone.id]:candidate}));setPreviewResult(undefined);setFailedZones(prev=>{const next={...prev};delete next[activeZone.id];return next;});setStatus('候选方案已应用。');
+      return true;
+    }catch(e){if(id===serial.current)setStatus(e instanceof Error?e.message:'应用失败，原方案保留。');return false;}finally{if(id===serial.current)setBusy(false);}
   }
 
   async function projectAction(action: 'save' | 'restore') {
@@ -1040,11 +1089,33 @@ function Workbench() {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
+    const originalId = activeProject.current?.id;
     try {
       if (file.size > 30 * 1024 * 1024) throw Error('项目文件超过当前30 MB导入上限。');
       const parsed = parseProjectFile(JSON.parse(await file.text()));
-      applyProject(parsed);
-      setStatus(`已导入项目文件「${file.name}」。`);
+      const pendingOriginal = { ...projectFile(), draft: currentDraft.current };
+      const name = file.name.replace(/(?:\.tessora)?\.json$/i, '').trim().slice(0, 120) || '导入项目';
+      const importTask = storageQueue.current.catch(() => {}).then(async () => {
+        if (activeProject.current?.id !== originalId) throw Error('当前项目已切换，请重新选择导入文件。');
+        if (originalId && JSON.stringify(pendingOriginal) !== savedContent.current) {
+          await persistProject(pendingOriginal);
+        }
+        const now = new Date().toISOString();
+        const imported = await projectRepository.write({
+          id: newLocalId(), name, file: parsed, createdAt: now, updatedAt: now, revision: 0,
+        });
+        const records = await projectRepository.list();
+        setProjects(records);
+        if (activeProject.current?.id !== originalId) return;
+        activeProject.current = imported;
+        savedContent.current = JSON.stringify(imported.file);
+        applyProject(imported.file);
+        setProductPage('studio');
+        setSaveNotice('已保存到项目库');
+        setStatus(`已导入项目文件「${file.name}」，并保存为独立项目。`);
+      });
+      storageQueue.current = importTask;
+      await importTask;
     } catch (error) {
       setStatus('导入失败：' + (error instanceof Error ? error.message : '文件格式无效。'));
     }
@@ -1078,6 +1149,25 @@ function Workbench() {
     reader.readAsDataURL(file);
   }
 
+  async function restoreAppliedZones(restored:Draft) {
+    const id = ++serial.current;
+    setBusy(true);
+    const failures:string[]=[];
+    for (const zone of restored.zones ?? []) {
+      const source=restored.appliedPlans?.[zone.id];
+      if(!source)continue;
+      try {
+        const {current}=await runZoneStudio(source.plan,source.zone,source.design.tile,source.design.layout,false,source.design.focus);
+        if(id!==serial.current)return;
+        setZoneResults(previous=>({...previous,[zone.id]:restoreAppliedPattern(current,source.plan,source.zone,source.design,source.surfaces)}));
+      } catch (error) {
+        if(id!==serial.current)return;
+        failures.push(`${zone.name??zone.id}：${error instanceof Error?error.message:'请检查范围。'}`);
+      }
+    }
+    if(id===serial.current){setBusy(false);if(failures.length)setStatus('部分区域恢复失败，请重新计算：'+failures.join('；'));}
+  }
+
   function history(type: 'undo' | 'redo') {
     const restored = type === 'undo' ? workspace.past.at(-1) : workspace.future[0];
     if (!restored) return;
@@ -1087,31 +1177,23 @@ function Workbench() {
     setMultiSelection([]);
     setSelection(null);
     setStatus('');
-    const id = ++serial.current;
-    setBusy(true);
-    void (async () => {
-      try {
-        for (const zone of restored.zones ?? []) {
-          const design = restored.zoneDesigns?.[zone.id] ?? {tile:restored.tile,layout:restored.layout};
-          const {current} = await runZoneStudio(restored.plan,zone,design.tile,design.layout,false,design.focus);
-          if (id !== serial.current) return;
-          setZoneResults(previous => ({...previous,[zone.id]:restoreAppliedPattern(current,restored.plan,zone,design,restored.surfaces)}));
-        }
-      } catch (error) {
-        if (id === serial.current) setStatus('部分区域需重新计算：' + (error instanceof Error ? error.message : '请检查范围。'));
-      } finally { if (id === serial.current) setBusy(false); }
-    })();
+    void restoreAppliedZones(restored);
   }
 
   const fixtureName = fixtures.find(item => item.id === fixtureId)?.name ?? '本地项目';
   const focus = activeDesign.focus;
+  const currentZoneResults = Object.fromEntries(Object.entries(zoneResults).filter(([zoneId]) => {
+    const saved = draft.appliedPlans?.[zoneId];
+    return !saved || appliedPlanIsCurrent(saved, draft);
+  }));
   const visibleZoneResults = previewResult?.zoneId === activeZoneId
-    ? { ...zoneResults, [activeZoneId]: previewResult }
-    : zoneResults;
+    ? { ...currentZoneResults, [activeZoneId]: previewResult }
+    : currentZoneResults;
   const zoneTiles = Object.entries(visibleZoneResults).map(([zoneId, shown]) => {
     const cached=materialTextures[zoneId];
-    return {zoneId,tile:shown.tile,tiles:shown.tiles,assignments:shown.pattern?.assignments,
-      materialEstimate:cached?.layoutId===shown.id&&cached.surfaceKey===surfaceRevision(draft.surfaces)?cached.estimate:undefined};
+    const shownSurfaces=zoneId===activeZoneId&&previewResult?draft.surfaces:(draft.appliedPlans?.[zoneId]?draft.appliedPlans[zoneId].surfaces??null:draft.surfaces);
+    return {zoneId,tile:shown.tile,tiles:shown.tiles,surfaces:shownSurfaces,assignments:shown.pattern?.assignments,
+      materialEstimate:cached?.layoutId===shown.id&&cached.surfaceKey===surfaceRevision(shownSurfaces??undefined)?cached.estimate:undefined};
   });
 
   const infoRooms = selectedRoom ? [selectedRoom] : draft.plan.rooms;
@@ -1204,7 +1286,7 @@ function Workbench() {
             <details className="project-tree" open>
               <summary>{activeProject.current?.name}</summary>
 
-              {studioMode === 'tiling' && <button onClick={() => selectRoomsForTiling(draft.plan.rooms.map(room => room.id))}>选择全部房间</button>}
+              {studioMode === 'tiling' && <button onClick={() => selectRoomsForTiling(draft.plan.rooms.map(room => room.id), true)}>选择全部房间</button>}
             <nav className="space-list" aria-label="当前项目的房间">
               {draft.plan.rooms.length === 0 && <p className="muted">在当前项目中绘制户型和房间</p>}
               {false && zones.map(zone => <button key={zone.id} aria-pressed={activeZoneId === zone.id} onClick={() => selectZone(zone.id)}>{zone.name || '铺贴房间'}</button>)}
@@ -1348,8 +1430,6 @@ function Workbench() {
               setVertex(0);
               if (next?.kind === 'zone') selectZone(next.id);
               else if (next?.kind === 'room' && studioMode === 'tiling') {
-                const matchingZone = zones.find(z => z.roomIds.includes(next.id));
-                if (matchingZone) selectZone(matchingZone.id);
                 selectRoomsForTiling([next.id]);
               }
             }}
@@ -1488,12 +1568,15 @@ function Workbench() {
             <>
               <section className="section settings-card tiling-setup-card">
                 <h2>铺设设置</h2>
+                {activeZone&&draft.pendingDesigns?.[activeZone.id]&&<p role="status">表单为待算参数，尚未替换已应用方案。{failedZones[activeZone.id]?'上次重算失败，可修改后重试。':''}</p>}
                 <details className="tiling-scope">
                   <summary>铺贴范围 · {activeZone?.name || '请选择房间'}</summary>
                   <ZonePanel
                     plan={draft.plan}
                     zones={zones}
                     activeZoneId={activeZoneId}
+                    sharedOffset={activeDesign.layout.offsetMm}
+                    modeEvidence={activeResult?.modeEvidence}
                     onSelectZone={selectZone}
                     onCreateZone={createNewZone}
                     onUpdateZone={updateZone}
@@ -1504,14 +1587,14 @@ function Workbench() {
                     }}
                   />
                 </details>
-                <form id="tiling-settings" onSubmit={calculateForm} className="tiling-settings-form" key={activeZoneId + ':' + JSON.stringify([activeDesign.tile, activeDesign.layout, focus])}>
+                <form id="tiling-settings" onSubmit={calculateForm} className="tiling-settings-form" key={activeZoneId + ':' + JSON.stringify([formDesign.tile, formDesign.layout, focus])}>
                   <div className="fields">
-                    <label>砖宽（mm）<input name="width" type="number" min="0.01" step="any" required defaultValue={activeDesign.tile.widthMm} /></label>
-                    <label>砖长（mm）<input name="height" type="number" min="0.01" step="any" required defaultValue={activeDesign.tile.heightMm} /></label>
-                    <label>砖缝（mm）<input name="joint" type="number" min="0" step="any" required defaultValue={activeDesign.layout.jointMm} /></label>
-                    <label>铺贴方式<select name="pattern" defaultValue={activeDesign.layout.pattern}><option value="straight">正铺</option><option value="staggered">错缝铺设</option></select></label>
-                    <label>错缝比例（%）<input name="staggerPercent" aria-label="错缝比例（百分比）" type="number" min="0.001" max="99.999" step="any" list="stagger-presets" required defaultValue={(activeDesign.layout.staggerRatio??.5)*100}/><datalist id="stagger-presets"><option value="50">二分之一错缝</option><option value="33.33333333333333">三分之一错缝</option><option value="25">四分之一错缝</option></datalist></label>
-                    <label>铺贴角度（°）<input name="direction" aria-label="铺贴角度" type="number" step="any" required list="angle-presets" defaultValue={((activeDesign.layout.angleDegrees % 360) + 360) % 360}/><datalist id="angle-presets"><option value="0"/><option value="45"/><option value="90"/><option value="135"/></datalist></label>
+                    <label>砖宽（mm）<input name="width" type="number" min="0.01" step="any" required defaultValue={formDesign.tile.widthMm} /></label>
+                    <label>砖长（mm）<input name="height" type="number" min="0.01" step="any" required defaultValue={formDesign.tile.heightMm} /></label>
+                    <label>砖缝（mm）<input name="joint" type="number" min="0" step="any" required defaultValue={formDesign.layout.jointMm} /></label>
+                    <label>铺贴方式<select name="pattern" defaultValue={formDesign.layout.pattern}><option value="straight">正铺</option><option value="staggered">错缝铺设</option></select></label>
+                    <label>错缝比例（%）<input name="staggerPercent" aria-label="错缝比例（百分比）" type="number" min="0.001" max="99.999" step="any" list="stagger-presets" required defaultValue={(formDesign.layout.staggerRatio??.5)*100}/><datalist id="stagger-presets"><option value="50">二分之一错缝</option><option value="33.33333333333333">三分之一错缝</option><option value="25">四分之一错缝</option></datalist></label>
+                    <label>铺贴角度（°）<input name="direction" aria-label="铺贴角度" type="number" step="any" required list="angle-presets" defaultValue={((formDesign.layout.angleDegrees % 360) + 360) % 360}/><datalist id="angle-presets"><option value="0"/><option value="45"/><option value="90"/><option value="135"/></datalist></label>
 
                   </div>
                 </form>
@@ -1521,13 +1604,14 @@ function Workbench() {
 
               <section className="section settings-card results material-summary-card">
                 <h2>材料核算</h2>
+                {activeZone&&(failedZones[activeZone.id]||draft.pendingDesigns?.[activeZone.id]||lastValidReference)&&activeResult&&<p role="status">最后有效方案 · {activeResult.tile.widthMm} × {activeResult.tile.heightMm} mm · {activeResult.layout.angleDegrees}°{lastValidReference?'（旧版本参考，不显示为当前有效覆盖）':''}</p>}
                 {activeResult ? <>
                   {viewingCandidate && <p className="muted">当前为候选预览 <button className="text-action" onClick={() => setPreviewResult(undefined)}>返回已应用方案</button></p>}
-                  <MaterialEstimatePanel result={activeResult} surfaces={draft.surfaces} onEstimate={estimate=>setMaterialTextures(previous=>{const next={...previous};if(estimate)next[activeResult.zoneId]={layoutId:activeResult.id,surfaceKey:surfaceRevision(draft.surfaces),estimate};else delete next[activeResult.zoneId];return next;})} />
+                  <MaterialEstimatePanel result={activeResult} conditions={materialConditionsFor(!viewingCandidate&&activeSnapshot?activeSnapshot.design:activeDesign)} surfaces={!viewingCandidate&&activeSnapshot?activeSnapshot.surfaces:draft.surfaces} onEstimate={estimate=>setMaterialTextures(previous=>{const next={...previous};if(estimate)next[activeResult.zoneId]={layoutId:activeResult.id,surfaceKey:surfaceRevision(!viewingCandidate&&activeSnapshot?activeSnapshot.surfaces:draft.surfaces),estimate};else delete next[activeResult.zoneId];return next;})} />
                 </> : <p className="muted">设置好瓷砖后，点击下方「开始铺设」查看真实用砖量。</p>}
               </section>
 
-              {activeZone ? <OptimizationPanel key={JSON.stringify([draft.plan.revision,activeZone,activeDesign,draft.surfaces])} draft={draft} zone={activeZone} design={activeDesign} busy={busy} onPreview={setPreviewResult} onApply={applyCandidate}/> : <section className="section settings-card"><h2>方案优化方向</h2><p className="muted">先在铺设设置中选择房间，再比较材料、美观或平衡方案。</p></section>}
+              {activeZone ? <OptimizationPanel key={JSON.stringify([draft.plan.revision,activeZone,activeDesign,draft.surfaces])} draft={draft} zone={activeZone} design={activeDesign} busy={busy} onPreview={setPreviewResult} onApply={applyCandidate} onConditionsChange={setMaterialConditions}/> : <section className="section settings-card"><h2>方案优化方向</h2><p className="muted">先在铺设设置中选择房间，再比较材料、美观或平衡方案。</p></section>}
             </>
           )}
         </aside>

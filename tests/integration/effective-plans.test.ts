@@ -1,0 +1,45 @@
+import {beforeAll,it,expect} from 'vitest';
+import {createSpikeAdapter,spikePolicy} from '@tessora/geometry-adapter/experimental';
+import type {GeometryAdapter} from '@tessora/geometry-adapter';
+import {createSpatialEngine} from '@tessora/spatial';
+import {createStraightCoverageEngine} from '@tessora/geometry';
+import {fixtures} from '@tessora/fixtures';
+import {openFixture,workspaceReducer} from '../../apps/web/src/workspace';
+import {parseProjectFile} from '../../apps/web/src/project-file';
+import {makeAppliedPlan,appliedPlanIsCurrent,retainedResults,assertUnownedDomain} from '../../apps/web/src/effective-plans';
+import type {StudioResult} from '../../apps/web/src/studio-engine';
+let adapter:GeometryAdapter;beforeAll(async()=>{adapter=await createSpikeAdapter();});
+const initial=()=>openFixture(fixtures[4]);
+it('stages failing 1mm parameters independently and roundtrips the last valid input',async()=>{
+ const w=initial(),d=w.draft,z=d.zones![0],design=d.zoneDesigns![z.id],snapshot=makeAppliedPlan(d,z,design);
+ const current={...w,draft:{...d,appliedPlans:{[z.id]:snapshot}}};
+ const pending={...design,tile:{...design.tile,widthMm:1,heightMm:1}};
+ const staged=workspaceReducer(current,{type:'stage-design',zoneId:z.id,design:pending});
+ expect(staged.draft.zoneDesigns![z.id].tile).toEqual(design.tile);
+ const domain=await createSpatialEngine(adapter).buildDomain({plan:d.plan,zone:z,policyId:spikePolicy,designRevision:'d'});if(!domain.ok)throw Error('domain');
+ const failed=await createStraightCoverageEngine(adapter,4000).calculateCoverage({domain:domain.value,tile:pending.tile,layout:pending.layout});expect(failed.ok).toBe(false);
+ const reopened=parseProjectFile(JSON.parse(JSON.stringify({version:4,mechanismVersion:1,fixtureId:'F05',draft:staged.draft,calibrateDistanceMm:4000})));
+ expect(reopened.draft.pendingDesigns![z.id].tile.widthMm).toBe(1);
+ expect(reopened.draft.appliedPlans![z.id].design.tile).toEqual(design.tile);
+ expect(reopened.draft.zoneDesigns![z.id].tile).toEqual(design.tile);
+});
+it('invalidates only actual dependencies, retaining unrelated zone input/results',()=>{
+ const d=initial().draft,z=d.zones![0],design=d.zoneDesigns![z.id],snapshot=makeAppliedPlan(d,z,design);
+ const next={...d,plan:{...d.plan,revision:'unrelated-revision',walls:[...d.plan.walls,{id:'remote',axis:[[100000,0],[100000,1000]] as const,thickness:200}]}};
+ expect(appliedPlanIsCurrent(snapshot,next)).toBe(true);
+ expect(appliedPlanIsCurrent(snapshot,{...d,zones:[{...z,boundary:{outer:[[0,0],[1000,0],[1000,1000],[0,1000]],holes:[]}}]})).toBe(false);
+ const opening=d.plan.openings[0];
+ expect(opening).toBeDefined();
+ expect(appliedPlanIsCurrent(snapshot,{...d,plan:{...d.plan,openings:d.plan.openings.map(o=>o.id===opening.id?{...o,spanMm:[o.spanMm[0]+1,o.spanMm[1]]}:o)}})).toBe(false);
+ const marker={} as StudioResult;expect(retainedResults({[z.id]:marker},next)[z.id]).toBe(marker);
+});
+it('uses actual domain intersection to reject duplicate ownership without modifying either snapshot',async()=>{
+ const d=initial().draft;const room=d.plan.rooms[0];const z={...d.zones![0],id:'owner',roomIds:[room.id],mode:'independent' as const};
+ const design=d.zoneDesigns![d.zones![0].id],source={...d,zones:[z],zoneDesigns:{owner:design}};
+ const snap=makeAppliedPlan(source,z,design),withOwner={...source,appliedPlans:{owner:snap}};
+ const domain=await createSpatialEngine(adapter).buildDomain({plan:d.plan,zone:z,policyId:spikePolicy,designRevision:'ownership'});if(!domain.ok)throw Error('domain');
+ const candidate={id:'candidate',zoneId:'other',tile:design.tile,layout:design.layout,domain:domain.value,tiles:[],areaMm2:1,evaluations:[]} as StudioResult;
+ const before=JSON.stringify(withOwner);await expect(assertUnownedDomain(candidate,withOwner,adapter)).rejects.toThrow('覆盖重叠');expect(JSON.stringify(withOwner)).toBe(before);
+ const empty={...candidate,domain:{...domain.value,surface:[{outer:[[50000,50000],[51000,50000],[51000,51000],[50000,51000]] as const,holes:[]}]}};
+ await expect(assertUnownedDomain(empty,withOwner,adapter)).resolves.toBeUndefined();
+});

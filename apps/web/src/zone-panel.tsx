@@ -1,7 +1,10 @@
-import type { FloorPlan, Room, TilingZone } from '@tessora/contracts';
+import type {StudioResult} from './studio-engine';
+import type { FloorPlan, Room, TilingZone, Point } from '@tessora/contracts';
 
 interface Props {
   readonly plan: FloorPlan;
+  readonly modeEvidence?:StudioResult['modeEvidence'];
+  readonly sharedOffset?:Point;
   readonly zones: readonly TilingZone[];
   readonly activeZoneId: string;
   readonly onSelectZone: (zoneId: string) => void;
@@ -16,7 +19,7 @@ function roomLabel(room: Room, index: number): string {
 }
 
 export function ZonePanel({
-  plan, zones, activeZoneId, onSelectZone, onCreateZone, onUpdateZone, onDeleteZone, onDrawZoneBoundary,
+  plan, modeEvidence, sharedOffset=[0,0], zones, activeZoneId, onSelectZone, onCreateZone, onUpdateZone, onDeleteZone, onDrawZoneBoundary,
 }: Props) {
   const activeZone = zones.find(z => z.id === activeZoneId) ?? zones[0];
   const activeRoomSet = new Set(activeZone?.roomIds ?? []);
@@ -30,7 +33,7 @@ export function ZonePanel({
       ? activeZone.roomIds.filter(id => id !== roomId)
       : [...activeZone.roomIds, roomId];
     if (nextRoomIds.length === 0) return;
-    onUpdateZone({ ...activeZone, roomIds: nextRoomIds });
+    onUpdateZone({ ...activeZone, roomIds: nextRoomIds, roomOffsetsMm:Object.fromEntries(Object.entries(activeZone.roomOffsetsMm??{}).filter(([id])=>nextRoomIds.includes(id))) });
   }
 
   function toggleConnection(openingId: string) {
@@ -106,6 +109,14 @@ export function ZonePanel({
             })}
           </fieldset>
 
+          <details className="subform"><summary>起铺基准与协调关系</summary>
+            {modeEvidence&&<details><summary>最近有效计算证据</summary><p>{({independent:'分别铺',coordinated:'协调铺',continuous:'连续通铺'})[modeEvidence.mode]} · {modeEvidence.sharedGrid?'共享网格':'各房独立基准'}</p>{modeEvidence.roomOffsets.map(r=><p key={r.roomId}>{plan.rooms.find(room=>room.id===r.roomId)?.name??r.roomId}：X {r.offsetMm[0].toFixed(2)} / Y {r.offsetMm[1].toFixed(2)} mm</p>)}{modeEvidence.phaseDifferences.map((m,i)=><p key={i}>格网相位差：{m.value.state==='measured'?m.value.value.toFixed(4)+' mm':'不可比较'}</p>)}<p className="muted">以上为真实格网关系，不代表视觉连续性或施工验收。</p></details>}
+
+            {activeZone.mode==='independent'? <>
+              <p className="muted">各房间以净面左下角分别起铺，再叠加公共偏移和下列房间偏移；拖动砖面会统一平移各房间基准。</p>
+              {plan.rooms.filter(room=>activeZone.roomIds.includes(room.id)).map((room,index)=><div key={room.id}><h3>{roomLabel(room,index)}</h3><div className="fields">{([0,1] as const).map(axis=><label key={axis}>房间偏移{axis===0?'X':'Y'}（mm）<input aria-label={room.id+'独立偏移'+axis} type="number" step="any" value={activeZone.roomOffsetsMm?.[room.id]?.[axis]??0} onChange={event=>{const value=Number(event.target.value);if(!Number.isFinite(value))return;const point:[number,number]=[...(activeZone.roomOffsetsMm?.[room.id]??[0,0])];point[axis]=value;onUpdateZone({...activeZone,roomOffsetsMm:{...activeZone.roomOffsetsMm,[room.id]:point}});}}/></label>)}</div></div>)}
+            </>:<><p>共享网格基准 X {sharedOffset[0]} mm · Y {sharedOffset[1]} mm</p><p className="muted">拖动砖面调整此公共基准；所选房间使用相同方向、砖缝和网格相位。{activeZone.mode==='continuous'?'已确认连接的门槛参与通铺，断连时拒绝计算。':activeZone.boundary?'门槛仅在手绘范围内按确认连接纳入。':'不额外铺设门槛；这表示共享网格协调，不表示已完成最优联合设计。'}</p></>}
+          </details>
           {activeZone.mode === 'continuous' && activeZone.roomIds.length > 1 && (
             <div className="subform">
               <h3>跨门洞连续门槛</h3>

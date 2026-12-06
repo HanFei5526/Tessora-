@@ -1,15 +1,16 @@
 import type { PatternLayoutView } from './pattern-model';
 import { createStudioAdapter, studioPolicy } from '@tessora/geometry-adapter';
 import { createStraightCoverageEngine } from '@tessora/geometry';
-import { createSpatialEngine } from '@tessora/spatial';
-import { evaluateLayout, metricIds, searchZone, surfaceArea } from '@tessora/design';
+import { createSpatialEngine,deriveRoomBoundary } from '@tessora/spatial';
+import { evaluateLayout, evaluateGridContinuity, metricIds, searchZone, surfaceArea } from '@tessora/design';
 import type { EvaluationContext } from '@tessora/design';
 import type {
   DesignSnapshot, EffectiveTilingDomain, EngineResult, EvaluationResult, FloorPlan, GeometryInput,
-  LayoutParameters, LayoutResult, Polygon, TileInstance, TileSpec, TilingZone,
+  LayoutParameters, LayoutResult, Polygon, Point, TileInstance, TileSpec, TilingZone,
 } from '@tessora/contracts';
 
 export interface StudioResult {
+  readonly modeEvidence?: {readonly mode:TilingZone['mode'];readonly sharedGrid:boolean;readonly roomOffsets:readonly {readonly roomId:string;readonly offsetMm:Point}[];readonly thresholdOwners:readonly {readonly openingId:string;readonly roomId:string}[];readonly phaseDifferences:readonly EvaluationResult[]};
   readonly pattern?:PatternLayoutView;
   readonly tile: TileSpec;
   readonly id: string;
@@ -71,6 +72,7 @@ export async function runZoneStudio(
   optimize: boolean,
   focus?: Polygon,
 ): Promise<{ current: StudioResult; candidates: readonly StudioResult[] }> {
+  if(zone.tileId!==tile.id)throw Error('铺贴区域与瓷砖规格不一致，不同规格请使用独立区域。');
   if (!Number.isFinite(layout.angleDegrees)) throw new Error('铺贴角度须为有限数值。');
   layout = { ...layout, angleDegrees: ((layout.angleDegrees % 360) + 360) % 360 };
   const adapter = await studioAdapter();
@@ -84,10 +86,57 @@ export async function runZoneStudio(
     plan, zone, policyId: studioPolicy, designRevision: snapshot.designRevision,
   }));
   const input = { domain, tile, layout };
+  const roomDomains: {roomId:string;surface:readonly Polygon[];base:Point}[]=[];
+  const thresholdOwners: {openingId:string;roomId:string}[]=[];
+  const boolean=(operation:'intersection'|'difference'|'union',subject:readonly Polygon[],clip:readonly Polygon[])=>requireResult(adapter.boolean({policyId:studioPolicy,operation,subject,clip}));
+  if(zone.mode==='independent'){
+    for(const roomId of zone.roomIds){
+      const room=plan.rooms.find(r=>r.id===roomId)!;
+      const boundary=deriveRoomBoundary(room,plan.walls);if(!boundary.ok)throw Error(boundary.issues.map(i=>i.message).join(' / '));
+      const surface=boolean('intersection',domain.surface,[boundary.value]);
+      const x=Math.min(...boundary.value.outer.map(p=>p[0])),y=Math.min(...boundary.value.outer.map(p=>p[1]));
+      roomDomains.push({roomId,surface,base:[x,y]});
+    }
+    const occupied=roomDomains.flatMap(r=>r.surface);
+    if(occupied.length){const union=boolean('union',occupied,[]);if(surfaceArea(occupied)-surfaceArea(union)>.1)throw Error('房间净面互相重叠，无法明确独立铺贴归属，请先修正空间边界。');}
+    let unassigned=boolean('difference',domain.surface,occupied);
+    for(const connection of plan.connections){
+      const owner=zone.roomIds.find(id=>connection.rooms.includes(id));if(!owner)continue;
+      const extra=boolean('intersection',unassigned,[connection.threshold]);
+      if(surfaceArea(extra)<=.1)continue;
+      const room=roomDomains.find(r=>r.roomId===owner)!;
+      room.surface=boolean('union',room.surface,extra);
+      unassigned=boolean('difference',unassigned,extra);thresholdOwners.push({openingId:connection.openingId,roomId:owner});
+    }
+    if(surfaceArea(unassigned)>.1)throw Error('独立铺贴存在无法归属房间的地面，请检查门槛与边界。');
+  }
+  const layoutForRoom=(req:GeometryInput,roomId:string,base:Point):LayoutParameters=>{
+    const local=zone.roomOffsetsMm?.[roomId]??[0,0];
+    return {...req.layout,offsetMm:[base[0]+req.layout.offsetMm[0]+local[0],base[1]+req.layout.offsetMm[1]+local[1]]};
+  };
   const calculate = async (req: GeometryInput): Promise<EngineResult<LayoutResult>> => {
-    const coverage = await geometry.calculateCoverage(req);
-    if (!coverage.ok) return coverage;
-    return { ok: true, value: { ...coverage.value, joints: [] } };
+    if(zone.mode!=='independent'){
+      const coverage=await geometry.calculateCoverage(req);if(!coverage.ok)return coverage;
+      return {ok:true,value:{...coverage.value,joints:[]}};
+    }
+    const tiles:TileInstance[]=[];let installedAreaMm2=0;let engineVersion='';const identities:string[]=[];
+    for(const room of roomDomains){
+      if(surfaceArea(room.surface)<=.1)continue;
+      const result=await geometry.calculateCoverage({...req,domain:{...req.domain,surface:room.surface},layout:layoutForRoom(req,room.roomId,room.base)});
+      if(!result.ok)return result;if(tiles.length+result.value.tiles.length>4000)return {ok:false,kind:'unsupported',issues:[{code:'coverage-limit',path:'zone',message:'独立铺贴合计超过4000砖位，请缩小区域或调整规格。'}]};installedAreaMm2+=result.value.installedAreaMm2;engineVersion=result.value.engineVersion;identities.push(result.value.id);
+      tiles.push(...result.value.tiles.map(t=>({...t,id:JSON.stringify([room.roomId,t.id]),components:t.components.map(c=>({...c,id:JSON.stringify([room.roomId,c.id])}))})));
+    }
+    return {ok:true,value:{id:JSON.stringify(['independent',zone,identities]),input:req,engineVersion,tiles,installedAreaMm2,joints:[]}};
+  };
+  const decorate=(result:LayoutResult,evaluations:readonly EvaluationResult[],id=result.id):StudioResult=>{
+    const roomOffsets=zone.roomIds.map(roomId=>({roomId,offsetMm:zone.mode==='independent'?layoutForRoom(result.input,roomId,roomDomains.find(r=>r.roomId===roomId)!.base).offsetMm:result.input.layout.offsetMm}));
+    const phaseDifferences:EvaluationResult[]=[];
+    for(let i=1;i<roomOffsets.length;i++){
+      const subset=(index:number):LayoutResult=>({...result,id:result.id+':room:'+roomOffsets[index].roomId,input:{...result.input,layout:{...result.input.layout,offsetMm:roomOffsets[index].offsetMm}},tiles:result.tiles.filter(t=>zone.mode!=='independent'||t.id.startsWith(JSON.stringify([roomOffsets[index].roomId]).slice(0,-1)))});
+      const left=subset(0),right=subset(i),measurement=evaluateGridContinuity(left,right);
+      phaseDifferences.push({...measurement,layoutId:result.id,evidence:measurement.value.state==='measured'?[left,right].flatMap(r=>r.tiles[0]?[{layoutId:result.id,kind:'tile' as const,objectId:r.tiles[0].id}]:[]):[]});
+    }
+    return {...present(result,[...evaluations,...phaseDifferences],id),modeEvidence:{mode:zone.mode,sharedGrid:zone.mode!=='independent',roomOffsets,thresholdOwners,phaseDifferences}};
   };
   const evaluation: EvaluationContext = {
     scope: { kind: 'zone', id: zone.id },
@@ -102,7 +151,7 @@ export async function runZoneStudio(
   };
   if (!optimize) {
     const result = requireResult(await calculate(input));
-    return { current: present(result, evaluateLayout(snapshot, result, evaluation)), candidates: [] };
+    return { current: decorate(result, evaluateLayout(snapshot, result, evaluation)), candidates: [] };
   }
   const search = requireResult(await searchZone({
     snapshot, geometry: input, evaluation, maxCandidates: 16, samplesPerAxis: 4,
@@ -125,8 +174,8 @@ export async function runZoneStudio(
   const recommended = noCutCandidates[0] ?? search.frontier[0] ?? initial;
   const visible = [...noCutCandidates, ...search.frontier];
   return {
-    current: present(recommended.layouts[0], recommended.evaluations, recommended.id),
-    candidates: visible.map(candidate => present(candidate.layouts[0], candidate.evaluations, candidate.id)),
+    current: decorate(recommended.layouts[0], recommended.evaluations, recommended.id),
+    candidates: visible.map(candidate => decorate(candidate.layouts[0], candidate.evaluations, candidate.id)),
   };
 }
 

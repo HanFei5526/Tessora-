@@ -54,6 +54,8 @@ export interface Project { readonly id: Id; readonly plans: readonly FloorPlan[]
 
 export interface TileSpec { readonly id: Id; readonly widthMm: number; readonly heightMm: number }
 export interface TilingZone {
+  /** Independent mode only: local delta from each room's net lower-left plus layout.offsetMm (world mm). */
+  readonly roomOffsetsMm?: Readonly<Record<Id, Point>>;
   readonly id: Id;
   readonly name?: string;
   readonly roomIds: readonly Id[];

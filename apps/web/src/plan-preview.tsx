@@ -96,6 +96,7 @@ export interface UnderlayConfig {
 }
 
 export interface ZoneTileLayer {
+  readonly surfaces?:SurfaceProject|null;
   readonly assignments?:readonly {readonly tileInstanceId:string;readonly faceId:string}[];
   readonly zoneId: string;
   readonly tiles: readonly TileInstance[];
@@ -599,7 +600,7 @@ export function PlanPreview({
                 vectorEffect="non-scaling-stroke"
               />
             )))}
-            {layer.tile && <TileTextureLayer tiles={layer.tiles} tile={layer.tile} surfaces={surfaces} assignments={layer.assignments} estimate={layer.materialEstimate} />}
+            {layer.tile && <TileTextureLayer tiles={layer.tiles} tile={layer.tile} surfaces={layer.surfaces===undefined?surfaces:layer.surfaces??undefined} assignments={layer.assignments} estimate={layer.materialEstimate} />}
           </g>
         );
       })}

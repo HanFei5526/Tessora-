@@ -28,7 +28,7 @@ interface Props {
   readonly busy: boolean;
   readonly active: boolean;
   readonly onPreview: (result: StudioResult | undefined) => void;
-  readonly onApply: (result: StudioResult) => void;
+  readonly onApply: (result: StudioResult) => Promise<boolean>;
   readonly onRecord: (entry: AssistantHistoryEntry) => void;
 }
 
@@ -117,7 +117,7 @@ export function DesignCopilotPanel(props: Props) {
         const actual = computed.current.get(candidate.id);
         const state = latest.current;
         if (!actual || actual.zoneId !== state.zone.id || state.busy || !state.active) throw Error('候选已失效');
-        state.onApply(actual);
+        if (!await state.onApply(actual)) throw Error('候选应用未完成');
       },
     });
   }, []);

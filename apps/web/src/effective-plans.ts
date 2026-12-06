@@ -1,0 +1,43 @@
+import type {GeometryAdapter} from '@tessora/geometry-adapter';
+import {createStudioAdapter,studioPolicy} from '@tessora/geometry-adapter';
+import {createSpatialEngine} from '@tessora/spatial';
+import {surfaceArea} from '@tessora/design';
+import type {FloorPlan,Polygon,TilingZone} from '@tessora/contracts';
+import type {AppliedZonePlan,Draft,ZoneDesign} from './workspace';
+import type {StudioResult} from './studio-engine';
+import {surfaceRevision} from './tile-surfaces';
+const box=(p:Polygon)=>[Math.min(...p.outer.map(v=>v[0])),Math.min(...p.outer.map(v=>v[1])),Math.max(...p.outer.map(v=>v[0])),Math.max(...p.outer.map(v=>v[1]))];
+const meets=(a:Polygon,b:Polygon)=>{const x=box(a),y=box(b);return x[0]<=y[2]&&x[2]>=y[0]&&x[1]<=y[3]&&x[3]>=y[1];};
+/** Semantic dependency identity: an unrelated wall or another zone's input cannot invalidate this zone. */
+export function zoneDependencyKey(plan:FloorPlan,zone:TilingZone,design:ZoneDesign,surfaces:Draft['surfaces']):string {
+ const rooms=plan.rooms.filter(r=>zone.roomIds.includes(r.id));
+ const wallIds=new Set(rooms.flatMap(r=>r.wallBoundary?.wallIds??[]));
+ const connectionIds=new Set(plan.connections.filter(c=>c.rooms.some(id=>id!==null&&zone.roomIds.includes(id))).map(c=>c.openingId));
+ return JSON.stringify([plan.id,plan.frame,zone,design.tile,design.layout,design.focus,rooms,plan.walls.filter(w=>wallIds.has(w.id)),plan.openings.filter(o=>wallIds.has(o.wallId)||connectionIds.has(o.id)),
+  plan.connections.filter(c=>c.rooms.some(id=>id!==null&&zone.roomIds.includes(id))),
+  plan.elements.filter(e=>e.role==='confirmed-exclusion'&&rooms.some(r=>meets(e.footprint,r.boundary))),surfaceRevision(surfaces?{...surfaces,faces:surfaces.faces.filter(f=>f.tileId===design.tile.id&&f.widthMm===design.tile.widthMm&&f.heightMm===design.tile.heightMm)}:undefined)]);
+}
+export function makeAppliedPlan(draft:Draft,zone:TilingZone,design:ZoneDesign):AppliedZonePlan {
+ return {sourceKey:zoneDependencyKey(draft.plan,zone,design,draft.surfaces),plan:draft.plan,zone,design,surfaces:draft.surfaces};
+}
+export function appliedPlanIsCurrent(snapshot:AppliedZonePlan,draft:Draft):boolean {
+ const zone=draft.zones?.find(z=>z.id===snapshot.zone.id),design=draft.zoneDesigns?.[snapshot.zone.id];
+ return !!zone&&!!design&&snapshot.sourceKey===zoneDependencyKey(draft.plan,zone,design,draft.surfaces);
+}
+export function retainedResults(results:Readonly<Record<string,StudioResult>>,draft:Draft):Readonly<Record<string,StudioResult>> {
+ return Object.fromEntries(Object.entries(results).filter(([id])=>draft.zones?.some(z=>z.id===id)));
+}
+let adapterPromise:ReturnType<typeof createStudioAdapter>|undefined;
+/** Exact intersection of actual effective domains. A rejected replacement never removes its previous owner. */
+export async function assertUnownedDomain(candidate:StudioResult,draft:Draft,suppliedAdapter?:GeometryAdapter):Promise<void> {
+ const other=Object.values(draft.appliedPlans??{}).filter(s=>s.zone.id!==candidate.zoneId&&appliedPlanIsCurrent(s,draft));
+ if(!other.length)return;
+ const adapter=suppliedAdapter??await(adapterPromise??=createStudioAdapter(async url=>{const r=await fetch(url);if(!r.ok)throw Error('铺贴归属检查内核加载失败');return r.arrayBuffer();}).catch(e=>{adapterPromise=undefined;throw e;}));
+ for(const snapshot of other){
+  const domain=await createSpatialEngine(adapter).buildDomain({plan:snapshot.plan,zone:snapshot.zone,policyId:studioPolicy,designRevision:'ownership'});
+  if(!domain.ok)throw Error('无法核验区域归属，请检查已应用区域。');
+  const intersection=adapter.boolean({operation:'intersection',subject:candidate.domain.surface,clip:domain.value.surface,policyId:studioPolicy});
+  if(!intersection.ok)throw Error('区域归属计算失败，请重试。');
+  if(surfaceArea(intersection.value)>.1)throw Error(`与已应用区域「${snapshot.zone.name??snapshot.zone.id}」覆盖重叠。请先修改范围或删除该区域；本次未应用，原方案保留。`);
+ }
+}

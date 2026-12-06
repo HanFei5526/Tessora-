@@ -41,7 +41,7 @@ it('finds matching doorway grid phases and rejects cuts and excluded doorway flo
   };
   const evaluation = {
     scope: { kind: 'zone' as const, id: zone.id }, areaToleranceMm2: 0.1,
-    doorway: { ...doorway, contains: pointInPolygon },
+    doorways: { targets: [doorway], contains: pointInPolygon },
   };
   const { tile, layout } = fixture;
   const [seed] = doorwaySeedOffsets(doorway.faceCenter, doorway.inward, tile, layout.angleDegrees);

@@ -3,7 +3,7 @@ import { createSpikeAdapter, spikePolicy } from '@tessora/geometry-adapter/exper
 import type { GeometryAdapter } from '@tessora/geometry-adapter';
 import type { EngineResult, Polygon } from '@tessora/contracts';
 import { fixtures } from '@tessora/fixtures';
-import { createSpatialEngine, polygonArea } from '@tessora/spatial';
+import { createSpatialEngine, pointInPolygon, polygonArea } from '@tessora/spatial';
 let adapter: GeometryAdapter;
 beforeAll(async () => { adapter = await createSpikeAdapter(); });
 const value = <T>(result: EngineResult<T>): T => {
@@ -11,6 +11,19 @@ const value = <T>(result: EngineResult<T>): T => {
   return result.value;
 };
 const area = (surface: readonly Polygon[]) => surface.reduce((sum, polygon) => sum + polygonArea(polygon), 0);
+
+it('deducts an open-ended interior wall and preserves the opening through it', async () => {
+  const fixture = fixtures[0].input;
+  const plan = {
+    ...fixture.plan,
+    walls: [{ id: 'partial', axis: [[1000, 1500], [3000, 1500]] as const, thickness: 200 }],
+    openings: [{ id: 'gap', wallId: 'partial', spanMm: [800, 1200] as const }],
+  };
+  const domain = value(await createSpatialEngine(adapter).buildDomain({ ...fixture, plan, policyId: spikePolicy }));
+  expect(area(domain.surface)).toBe(12000000 - (2200 - 400) * 200);
+  expect(domain.surface.some(polygon => pointInPolygon([1400, 1500], polygon))).toBe(false);
+  expect(domain.surface.some(polygon => pointInPolygon([1950, 1500], polygon))).toBe(true);
+});
 
 it('keeps column references in the floor plan and excludes only confirmed footprints', async () => {
   const fixture = fixtures[3].input;

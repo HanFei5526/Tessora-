@@ -11,7 +11,7 @@ export interface CopilotContext {
   readonly focusRef?: string;
   readonly referenceAxes?: readonly {readonly id: string; readonly angleDegrees: number}[];
   readonly roomLongAxisDegrees?: number;
-  readonly doorwayRef?: string;
+  readonly doorwayCount?: number;
   readonly tile: {readonly id: string; readonly widthMm: number; readonly heightMm: number};
   readonly layout: {readonly angleDegrees: number; readonly offsetMm: readonly [number,number]; readonly jointMm: number};
   readonly locks?: {readonly material?: boolean; readonly direction?: number; readonly layout?: boolean};
@@ -131,7 +131,7 @@ export function parseCopilotIntent(text: string, context: CopilotContext): {inte
 }
 
 export function requestsDoorway(text: string): boolean {
-  return /门口|门洞|门槛|门内|门前|门边|入口|入户|进门/.test(text);
+  return /门口|门洞|门槛|门内|门前|门边|入口|入户|进门|每个门|所有门/.test(text);
 }
 
 function modelIntent(value: unknown, text: string, context: CopilotContext): { intent?: CopilotIntent; question?: string } {
@@ -149,8 +149,8 @@ function modelIntent(value: unknown, text: string, context: CopilotContext): { i
   const constraints: CopilotConstraint[] = [...locks, { field: 'material-spec', kind: 'hard', value: context.tile.id }];
   const selectedDirection = direction ?? proposed;
   if (selectedDirection !== null) constraints.push({ field: 'direction', kind: 'hard', value: angle(selectedDirection) });
-  const doorway = requestsDoorway(text) ? context.doorwayRef : undefined;
-  if (doorway) constraints.push({ field: 'doorway-full-tile', kind: 'hard', value: 1, refId: doorway });
+  const doorway = requestsDoorway(text) ? context.doorwayCount : undefined;
+  if (doorway) constraints.push({ field: 'doorway-full-tile', kind: 'hard', value: doorway });
   if (decision.maxStockCount !== null) constraints.push({ field: 'material-count', kind: 'hard', value: decision.maxStockCount });
   if (decision.minFullTileCoverage !== null && (!doorway || /覆盖率|百分之|[%％]/.test(text))) {
     constraints.push({ field: 'full-tile', kind: 'hard', value: decision.minFullTileCoverage });
@@ -161,7 +161,7 @@ function modelIntent(value: unknown, text: string, context: CopilotContext): { i
     return { question: '指定方向与已确认的方向冲突。请确认应采用哪个方向。' };
   }
   const objectives = doorway ? ['doorway-full-tile', ...decision.goals.filter(goal => goal !== 'full-tile')] : decision.goals;
-  return { intent: { text, strategy: decision.strategy, scopeId: doorway ?? context.zoneId, constraints, objectives } };
+  return { intent: { text, strategy: decision.strategy, scopeId: context.zoneId, constraints, objectives } };
 }
 /** Bridge the copilot draft into the existing shared intent model; solver locks remain explicit references. */
 export function toDesignIntent(draft:CopilotIntent,context:CopilotContext):{intent:DesignIntent;solverConstraints:readonly CopilotConstraint[]}{
@@ -197,7 +197,7 @@ function satisfied(candidate:CopilotCandidate,intent:CopilotIntent,context:Copil
     if(c.field==='grid-position')return !!p?.offsetMm&&JSON.stringify(p.offsetMm)===c.value&&finite(p.angleDegrees)&&angle(p.angleDegrees)===angle(context.layout.angleDegrees)&&p.jointMm===context.layout.jointMm;
     const value=candidate.metrics[c.field];
     if(!finite(value)||!finite(c.value))return false;
-    if (c.field === 'doorway-full-tile') return c.refId === context.doorwayRef && value === 1;
+    if (c.field === 'doorway-full-tile') return c.value === context.doorwayCount && value === c.value;
     if(c.field==='material-count'&&(!Number.isSafeInteger(value)||value<0))return false;
     return c.field==='full-tile'||c.field==='edge'?value>=c.value:value<=c.value;
   });
@@ -271,11 +271,11 @@ export function createCopilotController(ports:CopilotPorts) {
         if (/\bsk-[a-zA-Z0-9_-]{16,}/i.test(input.text)) return finish('clarification', { question: '请移除输入中的密钥后再发送。' });
         if (requestsDoorway(input.text)) {
           if (!/整砖|整块(?:砖|瓷砖)|完整(?:砖|瓷砖)/.test(input.text) ||
-            /(?:不要|不用|禁止|不铺|不希望|不想).{0,12}(?:整砖|整块砖)|门槛|整(?:个|条|幅)门(?:洞|口)|所有门|每个门/.test(input.text)) {
-            return finish('clarification', { question: '当前门洞优化可验证单个门洞内侧中心的一块整砖。请确认这是否符合你的目标。' });
+            /(?:不要|不用|禁止|不铺|不希望|不想).{0,12}(?:整砖|整块砖)|门槛|整(?:个|条|幅)门(?:洞|口)/.test(input.text)) {
+            return finish('clarification', { question: '当前可核验各门洞房间侧的入口中心是否落在整砖上。请确认这是否符合你的目标。' });
           }
-          if (!context.doorwayRef) {
-            return finish('clarification', { question: '请在助手中选择门洞及房间侧。如果没有可选门洞，请先在空间建模里添加门洞。' });
+          if (!context.doorwayCount) {
+            return finish('clarification', { question: '当前房间没有可定位的门洞。请先在空间建模中添加门洞。' });
           }
         }
         audit.push({tool:'design.interpret-intent',iteration:0,state:'started',sourceVersion:version});

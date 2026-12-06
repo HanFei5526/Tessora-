@@ -1214,11 +1214,11 @@ function Workbench() {
   const zoneTiles = Object.entries(visibleZoneResults).map(([zoneId, shown]) => {
     const cached=materialTextures[zoneId];
     const shownSurfaces=zoneId===activeZoneId&&previewResult?draft.surfaces:(draft.appliedPlans?.[zoneId]?draft.appliedPlans[zoneId].surfaces??null:draft.surfaces);
-    const doorTile = previewResult === shown ? shown.evaluations.find(metric => metric.metricId === 'doorway-full-tile')
-      ?.evidence.find(ref => ref.kind === 'tile')?.objectId : undefined;
+    const doorTiles = previewResult === shown ? shown.evaluations.find(metric => metric.metricId === 'doorway-full-tile')
+      ?.evidence.filter(ref => ref.kind === 'tile').map(ref => ref.objectId) : undefined;
     const narrowComponents = previewResult === shown ? shown.evaluations.find(metric => metric.metricId === 'min-cut-envelope-width')
       ?.evidence.filter(ref => ref.kind === 'component').map(ref => ref.objectId) : undefined;
-    return {zoneId,tile:shown.tile,tiles:shown.tiles,surfaces:shownSurfaces,assignments:shown.pattern?.assignments,doorwayFullTileId:doorTile,narrowComponents,
+    return {zoneId,tile:shown.tile,tiles:shown.tiles,surfaces:shownSurfaces,assignments:shown.pattern?.assignments,doorwayFullTileIds:doorTiles,narrowComponents,
       materialEstimate:cached?.layoutId===shown.id&&cached.surfaceKey===surfaceRevision(shownSurfaces??undefined)?cached.estimate:undefined};
   });
 
@@ -1505,7 +1505,6 @@ function Workbench() {
           </div>
           {activeZone ? <DesignCopilotPanel key={JSON.stringify([activeProject.current?.id, draft.plan.id, activeZone.id])}
             draft={draft} zone={activeZone} design={activeDesign} busy={busy} active={aiOpen}
-            selectedOpeningId={selectedOpening?.id}
             onPreview={setPreviewResult} onApply={applyCandidate}
             onRecord={entry => setAssistantHistory(history => [...history, entry].slice(-20))} />
             : <p>请先选择铺贴区域。</p>}

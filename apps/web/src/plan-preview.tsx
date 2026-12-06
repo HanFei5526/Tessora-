@@ -5,8 +5,8 @@ import { gridWallAlignment } from './grid-alignment';
 import { summarizeTiles } from './tile-summary';
 import { useEffect, useRef, useState } from 'react';
 import type { MouseEvent, PointerEvent, WheelEvent } from 'react';
-import type { FloorPlan, Point, Polygon, TileInstance, TileSpec, TilingZone, Wall } from '@tessora/contracts';
-import { openingFootprint } from '@tessora/spatial';
+import type { FloorPlan, Point, Polygon, TileInstance, TileSpec, TilingZone } from '@tessora/contracts';
+import { openingFootprint, wallPieces } from '@tessora/spatial';
 import { findWallHit, snapPoint } from './snap';
 import type { SnapGuide, SnapOptions } from './snap';
 
@@ -40,30 +40,6 @@ export function previewBox(polygons: readonly Polygon[]): string {
 function parseViewBox(box: string): [number, number, number, number] {
   const parts = box.split(' ').map(Number);
   return parts.length === 4 && parts.every(Number.isFinite) ? [parts[0], parts[1], parts[2], parts[3]] : [0, -4500, 6000, 4500];
-}
-
-function wallPieces(wall: Wall, plan: FloorPlan): Polygon[] {
-  const [start, end] = wall.axis;
-  const length = Math.hypot(end[0] - start[0], end[1] - start[1]);
-  if (!(length > 0)) return [];
-  const dx = (end[0] - start[0]) / length;
-  const dy = (end[1] - start[1]) / length;
-  const half = wall.thickness / 2;
-  const openings = plan.openings.filter(opening => opening.wallId === wall.id)
-    .map(opening => opening.spanMm).sort((a, b) => a[0] - b[0]);
-  const pieces: Polygon[] = [];
-  const point = (along: number, normal: number): Point =>
-    [start[0] + along * dx - normal * dy, start[1] + along * dy + normal * dx];
-  function append(from: number, to: number) {
-    if (to > from) pieces.push({ outer: [point(from, -half), point(to, -half), point(to, half), point(from, half)], holes: [] });
-  }
-  let from = -half;
-  for (const [openingStart, openingEnd] of openings) {
-    append(from, openingStart);
-    from = Math.max(from, openingEnd);
-  }
-  append(from, length + half);
-  return pieces;
 }
 
 export type ShapeSelection =
@@ -102,7 +78,7 @@ export interface ZoneTileLayer {
   readonly tiles: readonly TileInstance[];
   readonly tile?: TileSpec;
   readonly materialEstimate?:MaterialEstimate;
-  readonly doorwayFullTileId?: string;
+  readonly doorwayFullTileIds?: readonly string[];
   readonly narrowComponents?: readonly string[];
 }
 
@@ -603,11 +579,11 @@ export function PlanPreview({
               />
             )))}
             {layer.tile && <TileTextureLayer tiles={layer.tiles} tile={layer.tile} surfaces={layer.surfaces===undefined?surfaces:layer.surfaces??undefined} assignments={layer.assignments} estimate={layer.materialEstimate} />}
-            {layer.tiles.find(tile => tile.id === layer.doorwayFullTileId)?.components.map(component =>
+            {layer.tiles.filter(tile => layer.doorwayFullTileIds?.includes(tile.id)).flatMap(tile => tile.components.map(component =>
               <path key={component.id} data-doorway-full-tile="" d={polygonPath(component.shape)}
                 style={{ fill: 'none', stroke: 'var(--accent, #157063)', strokeWidth: 3, pointerEvents: 'none' }}
                 vectorEffect="non-scaling-stroke" />,
-            )}
+            ))}
           </g>
         );
       })}

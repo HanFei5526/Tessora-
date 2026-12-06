@@ -5,6 +5,8 @@ import type { GeometryAdapter } from '@tessora/geometry-adapter';
 import { validateNetFloorPlan } from './validation';
 import { validateNetPolygon } from './polygon';
 import { deriveRoomBoundary } from './hybrid';
+import { wallPieces } from './wall-footprints';
+export { wallPieces } from './wall-footprints';
 
 export interface SpatialEngine {
   validatePlan(input: unknown): ValidationResult<FloorPlan>;
@@ -144,9 +146,10 @@ export function createSpatialEngine(adapter: GeometryAdapter): SpatialEngine {
         surface = clipped.value;
       }
 
-      const exclusions = plan.value.elements
-        .filter(({ role }) => role === 'confirmed-exclusion')
-        .map(({ footprint }) => footprint);
+      const exclusions = [
+        ...plan.value.walls.flatMap(wall => wallPieces(wall, plan.value)),
+        ...plan.value.elements.filter(({ role }) => role === 'confirmed-exclusion').map(({ footprint }) => footprint),
+      ];
       const result = exclusions.length > 0
         ? adapter.boolean({ policyId: input.policyId, operation: 'difference', subject: surface, clip: exclusions })
         : { ok: true as const, value: surface };

@@ -23,10 +23,8 @@ export interface EvaluationContext {
   readonly symmetry?: { readonly normal: Axis; readonly coordinateMm: number; readonly spanMm: readonly [number, number] };
   readonly alignment?: { readonly normal: Axis; readonly coordinateMm: number; readonly spanMm: readonly [number, number] };
   readonly focus?: { readonly surface: MultiPolygon; readonly intersectionArea: IntersectionArea };
-  readonly doorway?: {
-    readonly openingId: string;
-    readonly roomId: string;
-    readonly floorPoint: Point;
+  readonly doorways?: {
+    readonly targets: readonly { readonly openingId: string; readonly roomId: string; readonly floorPoint: Point }[];
     readonly contains: (point: Point, shape: Polygon) => boolean;
   };
 }
@@ -83,11 +81,20 @@ export function surfaceArea(surface: MultiPolygon): number {
     - polygon.holes.reduce((removed, hole) => removed + ringArea(hole), 0), 0);
 }
 
-function doorwayMeasure(layout: LayoutResult, doorway: NonNullable<EvaluationContext['doorway']>, tolerance: number): Measure {
-  const { floorPoint, openingId, roomId, contains } = doorway;
-  if (!layout.input.domain.surface.some(shape => contains(floorPoint, shape))) {
-    return state({ state: 'not-applicable', reason: 'Doorway floor point lies outside the effective tiling surface.' });
+function doorwayMeasure(layout: LayoutResult, doorways: NonNullable<EvaluationContext['doorways']>, tolerance: number): Measure {
+  const { targets, contains } = doorways;
+  if (targets.some(target => !layout.input.domain.surface.some(shape => contains(target.floorPoint, shape)))) {
+    return state({ state: 'not-applicable', reason: 'A doorway floor point lies outside the effective tiling surface.' });
   }
+  const evidence = targets.flatMap(target => doorwayEvidence(layout, target, contains, tolerance));
+  return measured(evidence.filter(ref => ref.kind === 'tile').length, evidence);
+}
+
+function doorwayEvidence(
+  layout: LayoutResult, target: NonNullable<EvaluationContext['doorways']>['targets'][number],
+  contains: NonNullable<EvaluationContext['doorways']>['contains'], tolerance: number,
+): EvidenceRef[] {
+  const { floorPoint, openingId, roomId } = target;
   const evidence: EvidenceRef[] = [
     { layoutId: layout.id, kind: 'opening', objectId: openingId },
     { layoutId: layout.id, kind: 'room', objectId: roomId },
@@ -101,8 +108,8 @@ function doorwayMeasure(layout: LayoutResult, doorway: NonNullable<EvaluationCon
       && Math.abs(surfaceArea([tile.nominal]) - surfaceArea([component.shape])) <= tolerance
       && cross.every(point => contains(point, component.shape));
   });
-  if (!fullTile) return measured(0, evidence);
-  return measured(1, [...evidence, { layoutId: layout.id, kind: 'tile', objectId: fullTile.id }]);
+  if (fullTile) evidence.push({ layoutId: layout.id, kind: 'tile', objectId: fullTile.id });
+  return evidence;
 }
 
 function focusMeasure(layout: LayoutResult, focus: EvaluationContext['focus'], tolerance: number): Measure {
@@ -230,7 +237,7 @@ export function evaluateLayout(snapshot: DesignSnapshot, layout: LayoutResult, c
   const sameRevision = snapshot.planId === domain.planId && snapshot.spaceRevision === domain.spaceRevision
     && snapshot.designRevision === domain.designRevision && snapshot.zones.some(zone => zone.id === domain.zoneId);
   const supportedScope = context.scope.kind === 'zone' && context.scope.id === domain.zoneId;
-  const doorway = context.doorway;
+  const doorways = context.doorways;
   function metric(metricId: string, unit: string, calculate: () => Measure): EvaluationResult {
     const measure = sameRevision && supportedScope
       ? calculate()
@@ -244,7 +251,7 @@ export function evaluateLayout(snapshot: DesignSnapshot, layout: LayoutResult, c
     context.edgeMode === 'envelope'
       ? metric(metricIds.envelope, 'mm', () => envelopeMeasure(layout, context.areaToleranceMm2))
       : metric(metricIds.edge, 'mm', () => edgeMeasure(layout)),
-    ...(doorway ? [metric(metricIds.doorway, 'count', () =>
-      doorwayMeasure(layout, doorway, context.areaToleranceMm2))] : []),
+    ...(doorways?.targets.length ? [metric(metricIds.doorway, 'count', () =>
+      doorwayMeasure(layout, doorways, context.areaToleranceMm2))] : []),
   ];
 }

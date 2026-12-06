@@ -6,7 +6,7 @@ export interface PatternSearchInput {
  readonly faces:readonly Omit<TileSurface,'originalUrl'|'imageUrl'>[];
  readonly strategy:DesignStrategy;readonly kerfMm:number;readonly allowMaterialRotation:boolean;
  readonly referenceDirectionDeg?:number;readonly allowedDirections?:readonly number[];readonly maxLayouts?:number;
- readonly doorway?: DoorwayFloorTarget;
+ readonly doorways?: readonly DoorwayFloorTarget[];
  readonly limits?: {
    readonly maxStockCount?: number;
    readonly minFullTileCoverage?: number;

@@ -4,7 +4,7 @@ import type { GeometryAdapter } from '@tessora/geometry-adapter';
 import { evaluatePattern,selectDesignCandidates } from '@tessora/design';
 import type { PatternAdjacency,PatternRule } from '@tessora/design';
 import type { FloorPlan,LayoutParameters,Polygon,TileSpec,TilingZone,PatternEdge } from '@tessora/contracts';
-import { hasDoorwayFullTile, runZoneStudio } from './studio-engine';
+import { hasDoorwayFullTiles, runZoneStudio } from './studio-engine';
 import type { StudioResult } from './studio-engine';
 import { materialPatternContext,surfaceRevision } from './tile-surfaces';
 import type { SurfaceMetadata } from './tile-surfaces';
@@ -86,12 +86,13 @@ export async function recommendStudio(plan:FloorPlan,zone:TilingZone,tile:TileSp
  if(!directions.length||directions.some(value=>!Number.isFinite(value)))throw Error('请填写有限的铺贴角度。');
  const layouts:StudioResult[]=[];
  for(const angleDegrees of directions){
-  const computed=await runZoneStudio(plan,zone,tile,{...layout,angleDegrees},true,focus,options.doorway);
+  const computed=await runZoneStudio(plan,zone,tile,{...layout,angleDegrees},true,focus,options.doorways);
   const unique=[...new Map([computed.current,...computed.candidates].map(candidate=>[JSON.stringify(candidate.layout),candidate])).values()];
-  const eligible = options.doorway ? unique.filter(hasDoorwayFullTile) : unique;
+  const required = options.doorways?.length ?? 0;
+  const eligible = required ? unique.filter(candidate => hasDoorwayFullTiles(candidate, required)) : unique;
   layouts.push(...eligible.slice(0,Math.max(1,Math.floor((options.maxLayouts??12)/directions.length))));
  }
- if (options.doorway && !layouts.length) throw Error('在本次搜索范围内，所选门洞内侧未找到覆盖入口中心的整砖。请检查门洞、铺设范围和锁定方向。');
+ if (options.doorways?.length && !layouts.length) throw Error('本次搜索没有找到同时满足所有门洞整砖要求的方案。请检查铺设范围、瓷砖规格和锁定方向。');
  const adapter=await(adapterPromise??=createStudioAdapter(async url=>{const response=await fetch(url);if(!response.ok)throw Error('材料几何内核加载失败。');return response.arrayBuffer();}).catch(error=>{adapterPromise=undefined;throw error;}));
  return rankPatternLayouts(layouts,options,adapter);
 }

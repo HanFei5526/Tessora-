@@ -1,6 +1,6 @@
 import type {GeometryAdapter} from '@tessora/geometry-adapter';
 import {createStudioAdapter,studioPolicy} from '@tessora/geometry-adapter';
-import {createSpatialEngine} from '@tessora/spatial';
+import {createSpatialEngine,wallPieces} from '@tessora/spatial';
 import {surfaceArea} from '@tessora/design';
 import type {FloorPlan,Polygon,TilingZone} from '@tessora/contracts';
 import type {AppliedZonePlan,Draft,ZoneDesign} from './workspace';
@@ -15,6 +15,9 @@ export function zoneDependencyKey(plan:FloorPlan,zone:TilingZone,design:ZoneDesi
  const connections=plan.connections.filter(c=>c.rooms.some(id=>id!==null&&zone.roomIds.includes(id)));
  const connectionIds=new Set(connections.map(c=>c.openingId));
  const floors=[...rooms.map(room=>room.boundary),...connections.map(connection=>connection.threshold)];
+ for(const wall of plan.walls){
+  if(wallPieces(wall,plan).some(piece=>floors.some(floor=>meets(piece,floor))))wallIds.add(wall.id);
+ }
  return JSON.stringify([plan.id,plan.frame,zone,design.tile,design.layout,design.focus,rooms,plan.walls.filter(w=>wallIds.has(w.id)),plan.openings.filter(o=>wallIds.has(o.wallId)||connectionIds.has(o.id)),
   connections,
   plan.elements.filter(e=>e.role==='confirmed-exclusion'&&floors.some(floor=>meets(e.footprint,floor))),surfaceRevision(surfaces?{...surfaces,faces:surfaces.faces.filter(f=>f.tileId===design.tile.id&&f.widthMm===design.tile.widthMm&&f.heightMm===design.tile.heightMm)}:undefined)]);

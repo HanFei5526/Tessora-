@@ -88,8 +88,8 @@ it('requires an actual doorway measurement for a request about an uncut tile at 
     minEdgeWidthMm: null, minFullTileCoverage: 1,
   }));
   const search = vi.fn(async () => [
-    { ...candidate('wrong', 10, 70), metrics: { 'full-tile': 1, 'doorway-full-tile': 0 } },
-    { ...candidate('correct', 12, 70), metrics: { 'full-tile': 0.6, 'doorway-full-tile': 1 } },
+    { ...candidate('wrong', 10, 70), metrics: { 'full-tile': 1, 'doorway-full-tile': 1 } },
+    { ...candidate('correct', 12, 70), metrics: { 'full-tile': 0.6, 'doorway-full-tile': 2 } },
   ]);
   const controller = createCopilotController({
     getContext: () => current, interpret, search, apply: async () => {},
@@ -98,11 +98,11 @@ it('requires an actual doorway measurement for a request about an uncut tile at 
   expect((await controller.run({ text })).state).toBe('clarification');
   expect(interpret).not.toHaveBeenCalled();
 
-  current = { ...context, doorwayRef: 'opening-room' };
+  current = { ...context, doorwayCount: 2 };
   const result = await controller.run({ text, maxIterations: 1 });
-  expect(result.intent?.scopeId).toBe('opening-room');
+  expect(result.intent?.scopeId).toBe(context.zoneId);
   expect(result.intent?.constraints).toContainEqual({
-    field: 'doorway-full-tile', kind: 'hard', value: 1, refId: 'opening-room',
+    field: 'doorway-full-tile', kind: 'hard', value: 2,
   });
   expect(result.intent?.constraints.some(constraint => constraint.field === 'full-tile')).toBe(false);
   expect(result.candidates.map(item => item.id)).toEqual(['correct']);

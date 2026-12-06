@@ -1353,69 +1353,72 @@ function Workbench() {
               {projectFormError && <p role="alert">{projectFormError}</p>}
             </form>}
           </div>}
-          <div className="canvas-tools" aria-label="绘制工具">
-            {studioMode === 'spatial' ? (
-              <>
-                <button aria-pressed={toolMode === 'select'} onClick={() => switchCanvasTool('select')} aria-label="选取" title="选取"><StudioIcon name="select" /></button>
-                <button aria-pressed={toolMode === 'pan'} onClick={() => switchCanvasTool('pan')} aria-label="平移" title="平移"><StudioIcon name="pan" /></button>
-                <button aria-pressed={toolMode === 'wall'} onClick={() => switchCanvasTool('wall')} aria-label="画墙体" title="画墙体"><StudioIcon name="wall" /></button>
-                <button aria-pressed={toolMode === 'opening'} onClick={() => switchCanvasTool('opening')} aria-label="放门洞" title="放门洞"><StudioIcon name="door" /></button>
-                <button aria-pressed={toolMode === 'column'} onClick={() => switchCanvasTool('column')} aria-label="放柱子" title="放柱子"><StudioIcon name="column" /></button>
-                <button aria-pressed={toolMode === 'exclusion'} onClick={() => switchCanvasTool('exclusion')} aria-label="排除区" title="排除区"><StudioIcon name="exclude" /></button>
-              </>
-            ) : (
-              <>
-                <button aria-pressed={toolMode === 'select'} onClick={() => switchCanvasTool('select')} aria-label="选房间" title="选房间"><StudioIcon name="select" /></button>
-                <button aria-pressed={toolMode === 'pan'} onClick={() => switchCanvasTool('pan')} aria-label="平移" title="平移"><StudioIcon name="pan" /></button>
-                <button aria-pressed={toolMode === 'zone-rect'} onClick={() => { setRedrawZoneId(null); switchCanvasTool('zone-rect'); }} aria-label="画铺贴矩形" title="画铺贴矩形"><StudioIcon name="rectangle" /></button>
-                <button aria-pressed={toolMode === 'zone-poly'} onClick={() => { setRedrawZoneId(null); switchCanvasTool('zone-poly'); }} aria-label="画铺贴多边形" title="画铺贴多边形"><StudioIcon name="polygon" /></button>
-              </>
-            )}
-            <button aria-pressed={marqueeMode} onClick={() => { switchCanvasTool('select'); setMarqueeMode(true); }}>框选</button>
-            <button disabled={!selection && !multiSelection.length} onClick={() => void deleteSelectedObjects()}>删除所选</button>
-            <button onClick={() => setFitTrigger(v => v + 1)} aria-label="适配视图" title="适配视图"><StudioIcon name="fit" /></button>
-            {drawing && drawing.kind === 'wall' && drawing.points.length >= 2 && (
-              <button className="primary" onClick={() => finishDrawing(drawing)}>结束当前墙链</button>
-            )}
-            {drawing && (drawing.kind === 'net-poly' || drawing.kind === 'exclusion' || drawing.kind === 'zone-poly') && (
-              <button className="primary" disabled={busy || drawing.points.length < 3} onClick={() => finishDrawing(drawing)}>{drawing.kind === 'zone-poly' ? '确认房间边界' : '完成绘制'}</button>
-            )}
-            {drawing && drawing.points.length > 0 && (
-              <button onClick={() => { setDrawing({ kind: drawing.kind, points: [] }); setLengthInput(''); }}>清空草稿</button>
-            )}
-          </div>
-
-          <datalist id="wall-thickness-options">
-            {[100, 120, 150, 180, 200, 240, 300].map(value => <option key={value} value={value}>{value} 毫米</option>)}
-          </datalist>
-          <div className="assist-container">
-            <button className="assist-toggle" aria-pressed={showAssist} onClick={() => setShowAssist(value => !value)} title="绘图辅助"><StudioIcon name="settings" /><span>辅助</span></button>
-          <div className={'canvas-subbar' + (showAssist ? ' expanded' : '')}>
-            <label className="chip"><input type="checkbox" checked={snapOptions.endpoint} onChange={e => setSnapOptions(s => ({ ...s, endpoint: e.target.checked }))} />端点捕捉</label>
-            <label className="chip"><input type="checkbox" checked={snapOptions.edge} onChange={e => setSnapOptions(s => ({ ...s, edge: e.target.checked }))} />边线捕捉</label>
-            <label className="chip"><input aria-label="自动识别垂直" type="checkbox" checked={snapOptions.perpendicular ?? true} onChange={e => setSnapOptions(s => ({ ...s, perpendicular: e.target.checked }))} />垂直识别</label>
-            <label className="chip"><input type="checkbox" checked={snapOptions.ortho} onChange={e => setSnapOptions(s => ({ ...s, ortho: e.target.checked }))} />对齐辅助</label>
-            {studioMode === 'spatial' && toolMode === 'wall' && (
-              <label className="chip wall-thickness-choice">墙厚 <input aria-label="绘制墙厚（毫米）" list="wall-thickness-options" className="mini-num" type="number" min="1" step="any" value={defaultWallThickness} onChange={e => {
-                const value = Number(e.target.value);
-                if (Number.isFinite(value) && value > 0) setDefaultWallThickness(value);
-              }} /> 毫米</label>
-            )}
-            {studioMode === 'spatial' && toolMode === 'opening' && (
-              <label className="chip">门洞宽 <input className="mini-num" type="number" min="100" value={defaultDoorWidth} onChange={e => setDefaultDoorWidth(Number(e.target.value) || 900)} /> mm</label>
-            )}
-            {drawing && drawing.points.length > 0 && drawing.kind !== 'calibrate' && (
-              <form className="length-entry" onSubmit={submitNumericLength}>
-                <input
-                  className="mini-num"
-                  placeholder="输入边长 mm"
-                  value={lengthInput}
-                  onChange={e => setLengthInput(e.target.value)}
-                />
-                <button type="submit">按长度落点</button>
-              </form>
-            )}
-          </div>
+          <div className="canvas-tools" role="group" aria-label="绘制工具">
+            <div className="canvas-tool-row">
+              {studioMode === 'spatial' ? (
+                <>
+                  <button aria-pressed={toolMode === 'select'} onClick={() => switchCanvasTool('select')} aria-label="选取" title="选取"><StudioIcon name="select" /></button>
+                  <button aria-pressed={toolMode === 'pan'} onClick={() => switchCanvasTool('pan')} aria-label="平移" title="平移"><StudioIcon name="pan" /></button>
+                  <button aria-pressed={toolMode === 'wall'} onClick={() => switchCanvasTool('wall')} aria-label="画墙体" title="画墙体"><StudioIcon name="wall" /></button>
+                  <button aria-pressed={toolMode === 'opening'} onClick={() => switchCanvasTool('opening')} aria-label="放门洞" title="放门洞"><StudioIcon name="door" /></button>
+                  <button aria-pressed={toolMode === 'column'} onClick={() => switchCanvasTool('column')} aria-label="放柱子" title="放柱子"><StudioIcon name="column" /></button>
+                  <button aria-pressed={toolMode === 'exclusion'} onClick={() => switchCanvasTool('exclusion')} aria-label="排除区" title="排除区"><StudioIcon name="exclude" /></button>
+                </>
+              ) : (
+                <>
+                  <button aria-pressed={toolMode === 'select'} onClick={() => switchCanvasTool('select')} aria-label="选房间" title="选房间"><StudioIcon name="select" /></button>
+                  <button aria-pressed={toolMode === 'pan'} onClick={() => switchCanvasTool('pan')} aria-label="平移" title="平移"><StudioIcon name="pan" /></button>
+                  <button aria-pressed={toolMode === 'zone-rect'} onClick={() => { setRedrawZoneId(null); switchCanvasTool('zone-rect'); }} aria-label="画铺贴矩形" title="画铺贴矩形"><StudioIcon name="rectangle" /></button>
+                  <button aria-pressed={toolMode === 'zone-poly'} onClick={() => { setRedrawZoneId(null); switchCanvasTool('zone-poly'); }} aria-label="画铺贴多边形" title="画铺贴多边形"><StudioIcon name="polygon" /></button>
+                </>
+              )}
+              <button aria-pressed={marqueeMode} onClick={() => { switchCanvasTool('select'); setMarqueeMode(true); }}>框选</button>
+              <button disabled={!selection && !multiSelection.length} onClick={() => void deleteSelectedObjects()}>删除所选</button>
+              <button onClick={() => setFitTrigger(v => v + 1)} aria-label="适配视图" title="适配视图"><StudioIcon name="fit" /></button>
+              {drawing && drawing.kind === 'wall' && drawing.points.length >= 2 && (
+                <button className="primary" onClick={() => finishDrawing(drawing)}>结束当前墙链</button>
+              )}
+              {drawing && (drawing.kind === 'net-poly' || drawing.kind === 'exclusion' || drawing.kind === 'zone-poly') && (
+                <button className="primary" disabled={busy || drawing.points.length < 3} onClick={() => finishDrawing(drawing)}>{drawing.kind === 'zone-poly' ? '确认房间边界' : '完成绘制'}</button>
+              )}
+              {drawing && drawing.points.length > 0 && (
+                <button onClick={() => { setDrawing({ kind: drawing.kind, points: [] }); setLengthInput(''); }}>清空草稿</button>
+              )}
+              {drawing && drawing.points.length > 0 && drawing.kind !== 'calibrate' && (
+                <form className="length-entry" onSubmit={submitNumericLength}>
+                  <input
+                    className="mini-num"
+                    aria-label="输入边长（毫米）"
+                    placeholder="输入边长 mm"
+                    value={lengthInput}
+                    onChange={e => setLengthInput(e.target.value)}
+                  />
+                  <button type="submit">按长度落点</button>
+                </form>
+              )}
+            </div>
+            <button className="assist-toggle" aria-expanded={showAssist} aria-controls="drawing-assist-options"
+              onClick={() => setShowAssist(value => !value)} title="绘图辅助">
+              <StudioIcon name="settings" /><span>辅助</span>
+            </button>
+            <div className="canvas-subbar" id="drawing-assist-options" hidden={!showAssist}>
+              <datalist id="wall-thickness-options">
+                {[100, 120, 150, 180, 200, 240, 300].map(value => <option key={value} value={value}>{value} 毫米</option>)}
+              </datalist>
+              <label className="chip"><input type="checkbox" checked={snapOptions.endpoint} onChange={e => setSnapOptions(s => ({ ...s, endpoint: e.target.checked }))} />端点捕捉</label>
+              <label className="chip"><input type="checkbox" checked={snapOptions.edge} onChange={e => setSnapOptions(s => ({ ...s, edge: e.target.checked }))} />边线捕捉</label>
+              <label className="chip"><input aria-label="自动识别垂直" type="checkbox" checked={snapOptions.perpendicular ?? true} onChange={e => setSnapOptions(s => ({ ...s, perpendicular: e.target.checked }))} />垂直识别</label>
+              <label className="chip"><input type="checkbox" checked={snapOptions.ortho} onChange={e => setSnapOptions(s => ({ ...s, ortho: e.target.checked }))} />对齐辅助</label>
+              {studioMode === 'spatial' && toolMode === 'wall' && (
+                <label className="chip wall-thickness-choice">墙厚 <input aria-label="绘制墙厚（毫米）" list="wall-thickness-options" className="mini-num" type="number" min="1" step="any" value={defaultWallThickness} onChange={e => {
+                  const value = Number(e.target.value);
+                  if (Number.isFinite(value) && value > 0) setDefaultWallThickness(value);
+                }} /> 毫米</label>
+              )}
+              {studioMode === 'spatial' && toolMode === 'opening' && (
+                <label className="chip">门洞宽 <input className="mini-num" type="number" min="100" value={defaultDoorWidth} onChange={e => setDefaultDoorWidth(Number(e.target.value) || 900)} /> mm</label>
+              )}
+            </div>
 
           </div>
           <PlanPreview

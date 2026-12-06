@@ -1158,6 +1158,8 @@ function Workbench() {
           <button type="button" role="tab" aria-selected={studioMode === 'tiling'} aria-pressed={studioMode === 'tiling'} onClick={() => switchStudioMode('tiling')}>
             铺贴设计
           </button>
+          <button type="button" title="空间色彩 · 规划中" onClick={()=>setProductPage('color')}>色彩 <small>规划中</small></button>
+          <button type="button" title="室内软装 · 规划中" onClick={()=>setProductPage('styling')}>软装 <small>规划中</small></button>
         </div>
         <button className="header-undo" title="撤销" aria-label="撤销" disabled={!workspace.past.length} onClick={() => history('undo')}><StudioIcon name="undo" /></button>
         <button className="header-redo" title="重做" aria-label="重做" disabled={!workspace.future.length} onClick={() => history('redo')}><StudioIcon name="redo" /></button>
@@ -1387,6 +1389,7 @@ function Workbench() {
         {studioMode==='tiling' && <button className="ai-launch" aria-expanded={aiOpen} onClick={()=>setAiOpen(v=>!v)}>✦ 设计助手</button>}
         {aiOpen && studioMode==='tiling' && <aside className="copilot-overlay" aria-label="设计助手"><button onClick={()=>setAiOpen(false)} aria-label="关闭设计助手">×</button>{activeZone ? <DesignCopilotPanel draft={draft} zone={activeZone} design={activeDesign} busy={busy} onPreview={setPreviewResult} onApply={applyCandidate} onRecord={entry=>setAssistantHistory(history=>[...history,entry])}/> : <p>请先选择铺贴区域。</p>}</aside>}
         <div className="inspector-stack" hidden={!propertiesOpen}>
+        <div className="inspector-frame">
         <aside className={'inspector' + (propertiesOpen ? ' is-open' : '')} aria-label="参数与设计结果" hidden={!propertiesOpen}>
           <button className="close-panel" aria-label="关闭属性" title="关闭属性" onClick={() => setPropertiesOpen(false)}>×</button>
           <h1>{studioMode === 'spatial' ? '画户型、填尺寸' : '铺贴设置与结果'}</h1>
@@ -1515,6 +1518,7 @@ function Workbench() {
             </>
           )}
         </aside>
+        </div>
           {studioMode === 'tiling' && (
               <div className="tiling-submit">
                 <p>{activeZone?.name || '当前铺设区域'} · {activeZone?.roomIds.length ?? 0} 个房间</p>

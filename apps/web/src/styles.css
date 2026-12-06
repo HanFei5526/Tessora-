@@ -692,3 +692,81 @@ input[type="number"], .space-facts dd, .metrics dd, .tile-overview dd,
   .v14-app .inspector-stack { top: auto; max-height: none; }
   .v14-app .left-stack { max-height: 220px; }
 }
+
+/* Centered mode capsule and softly frosted scroll frames. */
+.v14-app {
+  --glass-surface: rgb(255 255 255 / 82%);
+  --glass-border: rgb(215 221 226 / 90%);
+  --glass-shadow: inset 0 0 0 1px rgb(255 255 255 / 96%),
+    0 0 0 1px rgb(220 225 230 / 60%), 0 5px 18px rgb(29 43 56 / 5%);
+}
+.v14-app .project-bar {
+  left: 0; right: 0; width: auto; top: 84px;
+}
+.v14-app .project-bar .mode-switch {
+  position: fixed; left: 50%; top: 84px; transform: translateX(-50%);
+  padding: 5px; border-radius: 26px; gap: 4px;
+  border: 1px solid rgb(255 255 255 / 95%);
+  background: rgb(255 255 255 / 82%);
+  box-shadow: var(--glass-shadow);
+  -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px);
+}
+.v14-app .mode-switch button { border-radius: 20px; padding: 7px 14px; }
+.v14-app .mode-switch small { font-size: 10px; color: var(--text-secondary); margin-left: 3px; }
+.v14-app .project-bar .header-undo { position: fixed; top: 88px; right: 72px; margin: 0; }
+.v14-app .project-bar .header-redo { position: fixed; top: 88px; right: 28px; }
+.v14-app .left-stack { top: 84px; max-height: calc(100dvh - 108px); padding: 2px; }
+.v14-app .floating-project,
+.v14-app .floating-information {
+  border-radius: 24px; padding: 20px; overflow: hidden;
+  background: var(--glass-surface); box-shadow: var(--glass-shadow);
+  -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px);
+}
+.v14-app .inspector-frame {
+  flex: 0 1 auto; min-height: 0; padding: 8px; overflow: hidden;
+  border-radius: 24px; background: var(--glass-surface); box-shadow: var(--glass-shadow);
+  -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px);
+}
+.v14-app .inspector-frame > .inspector {
+  position: relative; width: 100%; height: 100%; max-height: none;
+  padding: 12px; border-radius: 17px; box-shadow: none; background: transparent;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+.v14-app .inspector-stack { padding: 2px; }
+.v14-app .inspector,
+.v14-app .left-stack,
+.v14-app .space-list,
+.v14-app .copilot-overlay { scrollbar-width: none; -ms-overflow-style: none; }
+.v14-app .inspector::-webkit-scrollbar,
+.v14-app .left-stack::-webkit-scrollbar,
+.v14-app .space-list::-webkit-scrollbar,
+.v14-app .copilot-overlay::-webkit-scrollbar { display: none; width: 0; height: 0; }
+.v14-app .canvas-tools { top: 80px; border-radius: 18px; }
+.v14-app .assist-container { top: 144px; }
+@media (max-width: 720px) {
+  .v14-app .project-bar .mode-switch { top: 80px; max-width: calc(100vw - 24px); gap: 0; }
+  .v14-app .mode-switch button { min-width: 0; padding: 7px 10px; }
+  .v14-app .mode-switch small { display: none; }
+  .v14-app .left-stack { top: auto; }
+  .v14-app .canvas-tools { top: 16px; }
+  .v14-app .assist-container { top: 120px; }
+  .v14-app .inspector-frame { max-height: 520px; }
+}
+
+.v14-app .project-bar .header-undo { left: 24px; right: auto; }
+.v14-app .project-bar .header-redo { left: 68px; right: auto; }
+.v14-app .left-stack,
+.v14-app .inspector-stack { top: 144px; max-height: calc(100dvh - 168px); }
+@media (max-width: 720px) {
+  .v14-app .left-stack,
+  .v14-app .inspector-stack { top: auto; max-height: none; }
+  .v14-app .left-stack { max-height: 220px; }
+}
+
+.v14-app .inspector-frame { display: flex; flex-direction: column; }
+.v14-app .inspector-frame > .inspector {
+  inset: auto; height: auto; flex: 1 1 auto; min-height: 0;
+}
+.v14-app .project-room-row > button:first-child {
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}

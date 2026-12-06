@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { ProductPages } from './product-pages';
 import { DesignCopilotPanel } from './design-copilot-panel';
 import {patternSourceKey,restoreAppliedPattern} from './pattern-state';
@@ -107,15 +108,6 @@ function Workbench() {
   }, [interaction]);
   const [productPage, setProductPage] = useState<'home'|'projects'|'studio'|'color'|'styling'>('home');
   const [aiOpen, setAiOpen] = useState(false);
-  const [guideVisible, setGuideVisible] = useState(() => {
-    try { return localStorage.getItem('tessora-guide-dismissed') !== 'true'; }
-    catch { return true; }
-  });
-  function dismissGuide() {
-    setGuideVisible(false);
-    try { localStorage.setItem('tessora-guide-dismissed', 'true'); }
-    catch { /* Guide dismissal remains usable when browser storage is unavailable. */ }
-  }
   const [studioMode, setStudioMode] = useState<StudioMode>('spatial');
   const [propertiesOpen, setPropertiesOpen] = useState(true);
   const narrowThreshold = 50;
@@ -154,10 +146,11 @@ function Workbench() {
   const [creatingProject, setCreatingProject] = useState(false);
   const [projectFormError, setProjectFormError] = useState('');
   const [projectMenuOpen, setProjectMenuOpen] = useState(false);
+  const [projectMenuPosition, setProjectMenuPosition] = useState({top: 0, left: 0});
   const projectMenuRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!projectMenuOpen) return;
-    const dismiss = (event: globalThis.PointerEvent) => { if (!projectMenuRef.current?.contains(event.target as Node)) setProjectMenuOpen(false); };
+    const dismiss = (event: globalThis.PointerEvent) => { if (!projectMenuRef.current?.contains(event.target as Node) && !(event.target as Element).closest('.project-context-menu')) setProjectMenuOpen(false); };
     const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') setProjectMenuOpen(false); };
     document.addEventListener('pointerdown', dismiss);
     document.addEventListener('keydown', escape);
@@ -1125,7 +1118,7 @@ function Workbench() {
   }, { area: 0, perimeter: 0 });
 
   return (
-    <div className={'v14-app floating-app ' + studioMode + (!activeProject.current ? ' no-project' : '')}>
+    <div className={'v14-app floating-app ' + (aiOpen && studioMode==='tiling' ? ' assistant-open ' : '') + studioMode + (!activeProject.current ? ' no-project' : '')}>
       <dialog ref={interactionRef} className="interaction-dialog" aria-labelledby="interaction-title"
         onCancel={event => { event.preventDefault(); finishInteraction(); }}>
         {interaction && <form onSubmit={event => { event.preventDefault(); finishInteraction(interaction.initial === undefined ? 'confirmed' : interactionInput.current?.value.trim()); }}>
@@ -1182,8 +1175,13 @@ function Workbench() {
             {/失败|未保存/.test(saveNotice) && <p className="muted" role="status">{saveNotice}</p>}
             <div className="project-tree-container">
             <div className="project-row-menu" ref={projectMenuRef}>
-              <button className="project-menu-trigger" aria-label="项目操作" aria-expanded={projectMenuOpen} aria-haspopup="menu" onClick={() => setProjectMenuOpen(value => !value)}>···</button>
-              {projectMenuOpen && <div className="project-context-menu" role="menu" aria-label="当前项目操作"
+              <button className="project-menu-trigger" aria-label="项目操作" aria-expanded={projectMenuOpen} aria-haspopup="menu" onClick={event => {
+                const rect = event.currentTarget.getBoundingClientRect();
+                setProjectMenuPosition({top: Math.min(rect.bottom + 8, window.innerHeight - 120), left: Math.max(12, Math.min(rect.right - 190, window.innerWidth - 202))});
+                setProjectMenuOpen(value => !value);
+              }}><span className="menu-dots" aria-hidden="true"><i/><i/><i/></span></button>
+              {projectMenuOpen && createPortal(<div className="project-context-menu" role="menu" aria-label="当前项目操作"
+                style={{top:projectMenuPosition.top,left:projectMenuPosition.left,maxHeight:window.innerHeight-projectMenuPosition.top-16}}
                 onClick={event => { if ((event.target as HTMLElement).closest('button')) setProjectMenuOpen(false); }}>
                 <button role="menuitem" onClick={() => { void projectRepository.list().then(setProjects); setProductPage('projects'); }}>项目库</button>
                 <button role="menuitem" onClick={() => { if (activeProject.current) void manageProject('rename', activeProject.current); }}>重命名</button>
@@ -1192,7 +1190,7 @@ function Workbench() {
                 <button role="menuitem" onClick={exportProjectJson}>导出</button>
                 <button role="menuitem" onClick={() => importInputRef.current?.click()}>导入</button>
                 <button role="menuitem" className="project-delete-action" onClick={() => { if (activeProject.current) void manageProject('delete', activeProject.current); }}>删除项目</button>
-              </div>}
+              </div>, document.body)}
             </div>
             <details className="project-tree" open>
               <summary>{activeProject.current?.name}</summary>
@@ -1216,12 +1214,6 @@ function Workbench() {
             </details>
             </div>
           </section>
-          {studioMode === 'spatial' && draft.plan.rooms.length > 0 && <button
-            className="start-tiling primary" disabled={busy} onClick={() => { switchStudioMode('tiling'); setPropertiesOpen(true); }}>
-            选择铺贴区域 <StudioIcon name="arrow" />
-          </button>}
-          {guideVisible && <section className="floating-project guide-card"><div className="panel-head"><h2>{studioMode==='spatial'?'从你的空间开始':'让铺贴更有秩序'}</h2><button aria-label="关闭操作引导" onClick={dismissGuide}>×</button></div><p>{studioMode==='spatial'?'绘制墙体或导入底图，核对尺寸，再开始铺贴。':'选择房间、设置瓷砖，拖动砖面探索不同的起铺位置。'}</p></section>}
-          {!guideVisible && <button onClick={()=>setGuideVisible(true)}>查看操作引导</button>}
           <section className="floating-information">
             <div className="panel-head"><h2>空间信息</h2><button aria-label="编辑空间属性" title="编辑空间属性" onClick={() => setPropertiesOpen(value => !value)}><StudioIcon name="settings" /></button></div>
             <dl className="space-facts">
@@ -1387,8 +1379,8 @@ function Workbench() {
         </section>
 
         {studioMode==='tiling' && <button className="ai-launch" aria-expanded={aiOpen} onClick={()=>setAiOpen(v=>!v)}>✦ 设计助手</button>}
-        {aiOpen && studioMode==='tiling' && <aside className="copilot-overlay" aria-label="设计助手"><button onClick={()=>setAiOpen(false)} aria-label="关闭设计助手">×</button>{activeZone ? <DesignCopilotPanel draft={draft} zone={activeZone} design={activeDesign} busy={busy} onPreview={setPreviewResult} onApply={applyCandidate} onRecord={entry=>setAssistantHistory(history=>[...history,entry])}/> : <p>请先选择铺贴区域。</p>}</aside>}
-        <div className="inspector-stack" hidden={!propertiesOpen}>
+        {aiOpen && studioMode==='tiling' && <aside className="copilot-overlay" aria-label="设计助手"><div className="assistant-heading"><div><h2>设计助手</h2><p>围绕当前空间，探索并比较设计方案</p></div><button onClick={()=>setAiOpen(false)} aria-label="关闭设计助手">×</button></div>{activeZone ? <DesignCopilotPanel draft={draft} zone={activeZone} design={activeDesign} busy={busy} onPreview={setPreviewResult} onApply={applyCandidate} onRecord={entry=>setAssistantHistory(history=>[...history,entry])}/> : <p>请先选择铺贴区域。</p>}</aside>}
+        <div className="inspector-stack" hidden={!propertiesOpen || (aiOpen && studioMode==='tiling')}>
         <div className="inspector-frame">
         <aside className={'inspector' + (propertiesOpen ? ' is-open' : '')} aria-label="参数与设计结果" hidden={!propertiesOpen}>
           <button className="close-panel" aria-label="关闭属性" title="关闭属性" onClick={() => setPropertiesOpen(false)}>×</button>

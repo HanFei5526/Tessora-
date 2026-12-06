@@ -770,3 +770,54 @@ input[type="number"], .space-facts dd, .metrics dd, .tile-overview dd,
 .v14-app .project-room-row > button:first-child {
   flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+
+/* Project actions float above scroll containers and retain their own scrolling. */
+.project-context-menu {
+  position: fixed; right: auto; width: 190px; min-width: 0;
+  z-index: 100; overflow-y: auto; overscroll-behavior: contain;
+  padding: 6px; background: rgb(255 255 255 / 96%);
+  border: 1px solid #dce1e6; border-radius: 14px;
+  box-shadow: 0 5px 20px rgb(28 39 49 / 8%);
+  -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
+  font: 13px/1.5 var(--font-sans); scrollbar-width: thin;
+}
+.project-context-menu button { min-height: 38px; flex: 0 0 auto; }
+.v14-app .project-menu-trigger {
+  min-width: 28px; min-height: 28px; width: 28px; height: 28px;
+  padding: 0; display: grid; place-items: center; border-radius: 8px;
+}
+.menu-dots { display: flex; align-items: center; gap: 3px; }
+.menu-dots i { width: 3px; height: 3px; border-radius: 50%; background: currentColor; }
+.v14-app .project-row-menu { top: 4px; }
+.v14-app .project-bar .header-undo { left: auto; right: 72px; }
+.v14-app .project-bar .header-redo { left: auto; right: 28px; }
+/* Both navigation levels use the same viewport center line. */
+.v14-app .canvas-tools {
+  position: fixed; top: 148px; left: 50%; transform: translateX(-50%);
+  max-width: calc(100vw - 620px); border-radius: 10px;
+  background: rgb(255 255 255 / 96%); box-shadow: 0 1px 3px rgb(28 39 49 / 4%);
+}
+.v14-app .canvas-tools button { border-radius: 6px; }
+.v14-app .project-bar .mode-switch { border-radius: 28px; padding: 6px; }
+.v14-app .copilot-overlay {
+  top: 144px; bottom: 24px; right: 24px; left: auto;
+  width: 380px; max-height: none; padding: 20px;
+  border-radius: 24px; overflow-y: auto;
+}
+.assistant-heading { display: flex; align-items: start; justify-content: space-between; gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--border); }
+.assistant-heading h2 { margin: 0; font-size: 21px; font-weight: 500; }
+.assistant-heading p { color: var(--text-secondary); font-size: 12px; margin: 6px 0 0; }
+.v14-app.assistant-open .canvas-area { right: 426px; }
+.v14-app .copilot-overlay textarea { min-height: 100px; resize: vertical; }
+.v14-app .copilot-overlay .candidate { padding: 16px 0; border-bottom: 1px solid var(--border); }
+.v14-app .copilot-overlay > .settings-card { padding-top: 16px; }
+@media (max-width: 1350px) and (min-width: 721px) {
+ .v14-app .copilot-overlay { width: 350px; right: 16px; }
+ .v14-app.assistant-open .canvas-area { right: 382px; }
+ .v14-app .canvas-tools { max-width: calc(100vw - 540px); }
+}
+@media (max-width: 720px) {
+ .v14-app .canvas-tools { position: absolute; top: 16px; max-width: calc(100% - 16px); }
+ .v14-app .copilot-overlay { top: 144px; left: 12px; right: 12px; bottom: 64px; width: auto; }
+ .v14-app.assistant-open .canvas-area { right: auto; }
+}

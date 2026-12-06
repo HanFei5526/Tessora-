@@ -83,8 +83,9 @@ export function surfaceArea(surface: MultiPolygon): number {
 
 function doorwayMeasure(layout: LayoutResult, doorways: NonNullable<EvaluationContext['doorways']>, tolerance: number): Measure {
   const { targets, contains } = doorways;
-  if (targets.some(target => !layout.input.domain.surface.some(shape => contains(target.floorPoint, shape)))) {
-    return state({ state: 'not-applicable', reason: 'A doorway floor point lies outside the effective tiling surface.' });
+  if (!targets.some(target => layout.input.domain.surface.some(shape => contains(target.floorPoint, shape)))) {
+    return { value: { state: 'not-applicable', reason: 'Doorway floor points lie outside the effective tiling surface.' },
+      evidence: targets.flatMap(target => doorwayEvidence(layout, target, contains, tolerance)) };
   }
   const evidence = targets.flatMap(target => doorwayEvidence(layout, target, contains, tolerance));
   return measured(evidence.filter(ref => ref.kind === 'tile').length, evidence);

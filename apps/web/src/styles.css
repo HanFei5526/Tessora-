@@ -842,6 +842,19 @@ input[type="number"], .space-facts dd, .metrics dd, .tile-overview dd,
 .assistant-calculation { border-top: 1px solid var(--glass-divider); margin-top: 16px; padding-top: 8px; }
 .assistant-run-actions { display: flex; gap: 8px; margin: 16px 0; }
 .assistant-run-actions > .primary { flex: 1; }
+.assistant-calculation-progress {
+  display: flex; align-items: center; gap: 10px; padding: 10px 12px; margin-block: 8px;
+  background: var(--accent-soft); color: var(--accent-ink); border-radius: var(--radius-control);
+}
+.assistant-calculation-spinner {
+  flex: none; width: 18px; height: 18px; border: 2px solid currentColor;
+  border-right-color: transparent; border-radius: 50%; animation: assistant-calculation-spin 750ms linear infinite;
+}
+@keyframes assistant-calculation-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .assistant-calculation-spinner { animation: none; }
+}
+.candidate-doorway-tradeoff { color: var(--text-secondary); }
 .canvas-plan-source {
   position: absolute; z-index: 10; left: 12px; bottom: 36px;
   padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius-control);

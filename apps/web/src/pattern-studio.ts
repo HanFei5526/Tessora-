@@ -4,7 +4,7 @@ import type { GeometryAdapter } from '@tessora/geometry-adapter';
 import { evaluatePattern,selectDesignCandidates } from '@tessora/design';
 import type { PatternAdjacency,PatternRule } from '@tessora/design';
 import type { FloorPlan,LayoutParameters,Polygon,TileSpec,TilingZone,PatternEdge } from '@tessora/contracts';
-import { hasDoorwayFullTiles, runZoneStudio } from './studio-engine';
+import { doorwayScore, runZoneStudio } from './studio-engine';
 import type { StudioResult } from './studio-engine';
 import { materialPatternContext,selectedSurfaces,surfaceRevision } from './tile-surfaces';
 import type { SurfaceMetadata } from './tile-surfaces';
@@ -54,7 +54,8 @@ export async function rankPatternLayouts(layouts:readonly StudioResult[],options
     referenceDirectionDeg:options.referenceDirectionDeg,materialDirections:Object.fromEntries(faces.map(face=>[face.id,face.confirmed?.primaryDirectionDegrees??patternDirectionInMaterial(face.features!,layout.tile)]))}):{feasible:true,violations:[],metrics:[]};
    if(!evaluation.feasible)continue;
    const values:Record<string,number|null>={};
-   for(const metric of layout.evaluations)values[metric.metricId]=metric.value.state==='measured'?metric.value.value:null;
+   for(const metric of layout.evaluations)values[metric.metricId]=metric.value.state==='measured'?metric.value.value
+    : metric.metricId==='doorway-full-tile' && metric.value.state==='not-applicable' ? 0 : null;
    values['visual-integrity']=values['focus-full-tile-coverage']??null;values['edge-width']=values['min-cut-envelope-width']??null;
    for(const metric of evaluation.metrics)values[metric.id]=metric.value.state==='measured'?metric.value.value:null;
    const project:SurfaceMetadata={faces,enabled:true};
@@ -81,12 +82,13 @@ export async function rankPatternLayouts(layouts:readonly StudioResult[],options
  const choices = [...compared.frontier];
  if (options.includeAlternatives) {
   const byLayout = new Map<string, typeof choices[number]>();
-  for (const candidate of [...choices, ...variants]) {
+ for (const candidate of [...choices, ...variants]) {
    const key = JSON.stringify(candidate.value.layout);
    if (!byLayout.has(key)) byLayout.set(key, candidate);
   }
   choices.splice(0, choices.length, ...byLayout.values());
  }
+ if (options.doorways?.length) choices.sort((left, right) => doorwayScore(right.value) - doorwayScore(left.value));
  const candidates=choices.slice(0,8).map(candidate=>({...candidate.value,pattern:{...candidate.value.pattern!,unavailableObjectives:compared.unavailableObjectives}}));
  return {current:candidates[0],candidates};
 }
@@ -98,11 +100,8 @@ export async function recommendStudio(plan:FloorPlan,zone:TilingZone,tile:TileSp
  for(const angleDegrees of directions){
   const computed=await runZoneStudio(plan,zone,tile,{...layout,angleDegrees},true,focus,options.doorways,options.includeAlternatives);
   const unique=[...new Map([computed.current,...computed.candidates].map(candidate=>[JSON.stringify(candidate.layout),candidate])).values()];
-  const required = options.doorways?.length ?? 0;
-  const eligible = required ? unique.filter(candidate => hasDoorwayFullTiles(candidate, required)) : unique;
-  layouts.push(...eligible.slice(0,Math.max(1,Math.floor((options.maxLayouts??12)/directions.length))));
+  layouts.push(...unique.slice(0,Math.max(1,Math.floor((options.maxLayouts??12)/directions.length))));
  }
- if (options.doorways?.length && !layouts.length) throw Error('本次搜索没有找到同时满足所有门洞整砖要求的方案。请检查铺设范围、瓷砖规格和锁定方向。');
  const adapter=await(adapterPromise??=createStudioAdapter(async url=>{const response=await fetch(url);if(!response.ok)throw Error('材料几何内核加载失败。');return response.arrayBuffer();}).catch(error=>{adapterPromise=undefined;throw error;}));
  return rankPatternLayouts(layouts,options,adapter);
 }

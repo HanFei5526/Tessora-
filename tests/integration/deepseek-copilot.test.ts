@@ -81,7 +81,7 @@ it('discards responses when the project changes while the model is running', asy
   expect(search).not.toHaveBeenCalled();
 });
 
-it('requires an actual doorway measurement for a request about an uncut tile at the door', async () => {
+it('ranks full doorway coverage first and keeps a verified partial alternative', async () => {
   let current = context;
   const interpret = vi.fn(async () => ({
     ...decision, goals: ['full-tile'], angleDegrees: null, maxStockCount: null,
@@ -102,10 +102,10 @@ it('requires an actual doorway measurement for a request about an uncut tile at 
   const result = await controller.run({ text: '门口希望留一块完整的瓷砖', maxIterations: 1 });
   expect(result.intent?.scopeId).toBe(context.zoneId);
   expect(result.intent?.constraints).toContainEqual({
-    field: 'doorway-full-tile', kind: 'hard', value: 2,
+    field: 'doorway-full-tile', kind: 'preference', value: 2,
   });
   expect(result.intent?.constraints.some(constraint => constraint.field === 'full-tile')).toBe(false);
-  expect(result.candidates.map(item => item.id)).toEqual(['correct']);
+  expect(result.candidates.map(item => item.id)).toEqual(['correct', 'wrong']);
   const ambiguous = '门口想调整一下';
   const clarification = await controller.run({ text: ambiguous });
   expect(clarification.confirmDoorway).toBe(true);

@@ -136,6 +136,12 @@ export function requestsDoorway(text: string): boolean {
 }
 
 const wholeTileWording = /整砖|(?:完整|整)(?:的|一块|块|张|片|的整块)*\s*(?:瓷砖|地砖|砖)|不(?:用|需(?:要)?)?(?:切割|裁切|切砖|切开)/;
+function chosenDirectionLock(text: string, context: CopilotContext): number | undefined {
+  if (context.locks?.direction !== undefined) return context.locks.direction;
+  const keepsDirection = /(?:保持|锁定|沿用)(?:目前|现在|当前|原来|原有)?(?:的)?(?:铺贴)?(?:方向|角度)|(?:别|不要|不)(?:改|变|调整)(?:动|变|整)?(?:现在|当前|原来)?(?:的)?(?:铺贴)?(?:方向|角度)/.test(text);
+  const removesLock = /(?:不用|不必|无需)(?:保持|锁定)(?:目前|当前)?(?:铺贴)?(?:方向|角度)/.test(text);
+  return keepsDirection && !removesLock ? context.layout.angleDegrees : undefined;
+}
 
 function modelIntent(value: unknown, text: string, context: CopilotContext): { intent?: CopilotIntent; question?: string } {
   const decision = validateModelDecision(value);
@@ -144,7 +150,7 @@ function modelIntent(value: unknown, text: string, context: CopilotContext): { i
   if (!context.zoneId) return { question: '请先选择铺贴区域。' };
   if (context.locks?.layout) return { question: '当前起铺点已锁定，请先在铺设设置中确认能否调整。' };
   const locks = context.confirmedConstraints ?? [];
-  const direction = context.locks?.direction;
+  const direction = chosenDirectionLock(text, context);
   const proposed = decision.angleDegrees;
   if (direction !== undefined && proposed !== null && angle(direction) !== angle(proposed)) {
     return { question: '建议角度与已锁定方向冲突。请在计算条件中确认方向后再试。' };
@@ -153,7 +159,7 @@ function modelIntent(value: unknown, text: string, context: CopilotContext): { i
   const selectedDirection = direction ?? proposed;
   if (selectedDirection !== null) constraints.push({ field: 'direction', kind: 'hard', value: angle(selectedDirection) });
   const doorway = requestsDoorway(text) ? context.doorwayCount : undefined;
-  if (doorway) constraints.push({ field: 'doorway-full-tile', kind: 'hard', value: doorway });
+  if (doorway) constraints.push({ field: 'doorway-full-tile', kind: 'preference', value: doorway });
   if (decision.maxStockCount !== null) constraints.push({ field: 'material-count', kind: 'hard', value: decision.maxStockCount });
   if (decision.minFullTileCoverage !== null && (!doorway || /覆盖率|百分之|[%％]/.test(text))) {
     constraints.push({ field: 'full-tile', kind: 'hard', value: decision.minFullTileCoverage });
@@ -193,6 +199,9 @@ export function toDesignIntent(draft:CopilotIntent,context:CopilotContext):{inte
 }
 function satisfied(candidate:CopilotCandidate,intent:CopilotIntent,context:CopilotContext):boolean {
   if(candidate.version.spaceRevision!==context.spaceRevision || candidate.version.designRevision!==context.designRevision)return false;
+  const doorway = intent.constraints.find(constraint => constraint.field === 'doorway-full-tile');
+  const count = candidate.metrics['doorway-full-tile'];
+  if (doorway && (!finite(count) || !Number.isInteger(count) || count < 0 || !finite(doorway.value) || count > doorway.value)) return false;
   const p=candidate.parameters;
   return intent.constraints.filter(c=>c.kind==='hard').every(c=>{
     if(c.field==='material-spec')return p?.tileId===context.tile.id && p.widthMm===context.tile.widthMm && p.heightMm===context.tile.heightMm;
@@ -286,7 +295,7 @@ export function createCopilotController(ports:CopilotPorts) {
         audit.push({tool:'design.interpret-intent',iteration:0,state:'started',sourceVersion:version});
         try {
           input.onStage?.('interpret');
-          const lockedDirection = context.locks?.direction;
+          const lockedDirection = chosenDirectionLock(input.text, context);
           const confirmedText = input.confirmDoorway ? input.text + '\n已确认按全部门洞内侧入口中心整砖计算。' : input.text;
           const value = await bounded(ports.interpret(confirmedText, lockedDirection === undefined ? null : angle(lockedDirection), signal), deadline-Date.now(), signal);
           if (signal.aborted || key(ports.getContext()) !== version) {
@@ -326,7 +335,11 @@ export function createCopilotController(ports:CopilotPorts) {
         }
         if(results.size===0)return finish('failed',{intent,question:'真实工具没有返回可证明满足约束的方案；请补充参考或调整明确条件。'});
         const proposalId='proposal-'+job;
-        const candidates=[...results.values()].slice(0,maxCandidates);
+        const candidates=[...results.values()];
+        if (intent.objectives.includes('doorway-full-tile')) {
+          candidates.sort((left, right) => (right.metrics['doorway-full-tile'] ?? 0) - (left.metrics['doorway-full-tile'] ?? 0));
+        }
+        candidates.splice(maxCandidates);
         proposals.set(proposalId,{context,intent,candidates});
         return finish('ready',{intent,proposalId,candidates});
       }catch(error){

@@ -167,13 +167,11 @@ export async function runZoneStudio(
   });
   const search = requireResult(await searchZone({
     snapshot, geometry: input, evaluation, maxCandidates: 16 + Math.min(entrySeeds.length, 24), samplesPerAxis: 4,
-    ...(doorways.length ? {
-      seedOffsets: entrySeeds.slice(0, 24),
-      constraints: [{ kind: 'hard', metricId: metricIds.doorway, relation: 'at-least', unit: 'count', value: doorways.length }],
-    } : {}),
+    seedOffsets: entrySeeds.slice(0, 24),
     objectives: [
       { metricId: metricIds.focus, direction: 'max' },
       { metricId: metricIds.envelope, direction: 'max' },
+      ...(doorways.length ? [{ metricId: metricIds.doorway, direction: 'max' as const }] : []),
     ],
     objectiveSetId: focus ? 'studio-focus-edge-pareto-v1' : 'studio-integrity-edge-pareto-v1',
   }, calculate));
@@ -182,25 +180,25 @@ export async function runZoneStudio(
   // A layout with no cutting has no cut-width metric. Preserve that state rather than
   // inventing an infinite/zero width or discarding the fully intact layout.
   const noCutCandidates = search.evaluated.filter(candidate => {
-    if (doorways.length && !hasDoorwayFullTiles(candidate, doorways.length)) return false;
     const integrity = candidate.evaluations.find(metric => metric.metricId === metricIds.focus)?.value;
     const edge = candidate.evaluations.find(metric => metric.metricId === metricIds.envelope)?.value;
     return integrity?.state === 'measured' && integrity.value === 1
       && edge?.state === 'not-applicable' && edge.reason === 'No cut component to measure.';
   });
-  const recommended = noCutCandidates[0] ?? search.frontier[0] ?? initial;
   const alternatives = includeAlternatives ? search.evaluated.filter(candidate =>
-    !doorways.length || hasDoorwayFullTiles(candidate, doorways.length)) : [];
+    !doorways.length || candidate.evaluations.some(metric => metric.metricId === metricIds.doorway)) : [];
   const visible = [...new Map([...noCutCandidates, ...search.frontier, ...alternatives].map(candidate => [candidate.id, candidate])).values()];
+  if (doorways.length) visible.sort((left, right) => doorwayScore(right) - doorwayScore(left));
+  const recommended = visible[0] ?? initial;
   return {
     current: decorate(recommended.layouts[0], recommended.evaluations, recommended.id),
     candidates: visible.map(candidate => decorate(candidate.layouts[0], candidate.evaluations, candidate.id)),
   };
 }
 
-export function hasDoorwayFullTiles(result: Pick<StudioResult, 'evaluations'>, required: number): boolean {
-  return result.evaluations.some(metric => metric.metricId === metricIds.doorway
-    && metric.value.state === 'measured' && metric.value.value === required);
+export function doorwayScore(result: Pick<StudioResult, 'evaluations'>): number {
+  const value = result.evaluations.find(metric => metric.metricId === metricIds.doorway)?.value;
+  return value?.state === 'measured' ? value.value : 0;
 }
 
 export async function runStudio(

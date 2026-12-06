@@ -904,3 +904,16 @@ input[type="number"], .space-facts dd, .metrics dd, .tile-overview dd,
 @media (prefers-reduced-motion: reduce) {
   .home-page [data-reveal] { opacity: 1; transform: none; transition: none; }
 }
+
+.home-start { margin-top: 20px; padding: 10px 20px; }
+.pending-parameters { padding: 10px 12px; border: 1px solid var(--glass-border); border-radius: 8px; font-size: 12px; line-height: 1.6; color: var(--text-primary); background: var(--accent-soft); }
+.assistant-shared-conditions { font-size: 12px; color: var(--text-secondary); line-height: 1.6; }
+.v14-app .inspector-frame { position: relative; }
+.v14-app .inspector-frame::after {
+  content: ''; position: absolute; left: 8px; right: 8px; bottom: 8px;
+  height: 12px; pointer-events: none; border-radius: 0 0 17px 17px;
+  background: rgb(255 255 255 / 75%);
+  -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px);
+}
+.v14-app .inspector-frame::after { opacity: 0; }
+.v14-app .inspector-frame[data-scroll-more="true"]::after { opacity: 1; }

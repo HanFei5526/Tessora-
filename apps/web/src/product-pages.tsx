@@ -56,7 +56,7 @@ export function ProductPages({page,projects,onNavigate,onCreate,onManage,onImpor
   const future=page==='color'||page==='styling';
   return <main ref={pageRef} tabIndex={-1} className={'product-pages '+(future?'future-page':page==='home'?'home-page':'')}>
     {page==='home' ? <>
-      <div className="home-heading"><div><p className="eyebrow">TESSORA / EVERYDAY MODERN</p><h1>把喜欢的生活，<br/>设计进你的家。</h1><p>从铺贴构成到色彩与软装，亲手设计属于你的空间。</p></div><div className="home-aside"><strong>A studio for living.</strong><p>空间、材料、色彩，以及日常的美。</p></div></div>
+      <div className="home-heading"><div><p className="eyebrow">TESSORA / EVERYDAY MODERN</p><h1>把喜欢的生活，<br/>设计进你的家。</h1><p>从铺贴构成到色彩与软装，亲手设计属于你的空间。</p><button className="primary home-start" onClick={onCreate}>开始设计 →</button></div><div className="home-aside"><strong>A studio for living.</strong><p>空间、材料、色彩，以及日常的美。</p></div></div>
       <div className="product-cards">{(['composition','color','styling'] as const).map((key,index)=><article className="product-card" key={key}>
         <img src={'/design/'+key+'.svg'} alt={['瓷砖铺贴构成示意','空间色彩方向示意','软装搭配方向示意'][index]}/>
         <p className="eyebrow">{['01 / COMPOSITION','02 / COLOR','03 / STYLING'][index]}</p>

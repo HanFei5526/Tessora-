@@ -309,6 +309,7 @@ export function DesignCopilotPanel(props: Props) {
     <p className="muted">{configured === false
       ? 'DeepSeek 暂不可用。可在设计设置中手动计算和优化。'
       : '发送时，DeepSeek 读取你的描述及已锁定角度。户型、底图和计算结果留在本地。'}</p>
+    <p className="assistant-shared-conditions">沿用设计设置 · 材料切缝 {kerfMm} mm · 余料旋转{allowMaterialRotation ? '允许' : '不允许'}。可切回「设计设置」调整。</p>
     <form aria-busy={running} onSubmit={event => { event.preventDefault(); void run(); }}>
       <label>{followingUp ? '补充设计条件' : '你希望怎样改善这个空间？'}
         <textarea aria-label="协同设计意图" rows={4} maxLength={1800} disabled={running} value={text}

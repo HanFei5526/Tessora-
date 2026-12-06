@@ -1,3 +1,5 @@
+import { ScrollFrame } from './scroll-frame';
+import { useProductNavigation } from './product-navigation';
 import { createPortal } from 'react-dom';
 import { ProductPages } from './product-pages';
 import { DesignCopilotPanel } from './design-copilot-panel';
@@ -125,7 +127,7 @@ function Workbench() {
   useEffect(() => {
     if (interaction && !interactionRef.current?.open) interactionRef.current?.showModal();
   }, [interaction]);
-  const [productPage, setProductPage] = useState<'home'|'projects'|'studio'|'color'|'styling'>('home');
+  const [productPage, setProductPage] = useProductNavigation();
   const [aiOpen, setAiOpen] = useState(false);
   const [studioMode, setStudioMode] = useState<StudioMode>('spatial');
   const [propertiesOpen, setPropertiesOpen] = useState(true);
@@ -356,6 +358,25 @@ function Workbench() {
   const zoneDesigns = draft.zoneDesigns ?? {};
   const activeDesign: ZoneDesign = (activeZone && zoneDesigns[activeZone.id]) ?? { tile: draft.tile, layout: draft.layout };
   const formDesign = (activeZone&&draft.pendingDesigns?.[activeZone.id])??activeDesign;
+  const formKey = activeZoneId + ':' + JSON.stringify([formDesign.tile, formDesign.layout, activeDesign.focus]);
+  const [formEdits, setFormEdits] = useState({key: '', dirty: false, pattern: 'straight'});
+  const formChanged = formEdits.key === formKey && formEdits.dirty;
+  const selectedPattern = formEdits.key === formKey ? formEdits.pattern : formDesign.layout.pattern;
+  const parametersPending = formChanged || Boolean(activeZone && draft.pendingDesigns?.[activeZone.id]);
+  function trackParameterEdits(form: HTMLFormElement) {
+    const values = new FormData(form);
+    const pattern = String(values.get('pattern'));
+    const pairs: [string, number][] = [
+      ['width', formDesign.tile.widthMm], ['height', formDesign.tile.heightMm],
+      ['joint', formDesign.layout.jointMm],
+      ['direction', ((formDesign.layout.angleDegrees % 360) + 360) % 360],
+    ];
+    if (pattern === 'staggered') pairs.push(['staggerPercent', (formDesign.layout.staggerRatio ?? .5) * 100]);
+    const dirty = pattern !== formDesign.layout.pattern ||
+      pairs.some(([field, original]) => values.get(field) === '' || Number(values.get(field)) !== original);
+    setFormEdits({key: formKey, dirty, pattern});
+  }
+
   const activeSnapshot = activeZone?draft.appliedPlans?.[activeZone.id]:undefined;
   const lastValidReference = !!activeSnapshot&&!appliedPlanIsCurrent(activeSnapshot,draft);
   const activeResult = previewResult ?? (activeZone ? zoneResults[activeZone.id] : undefined);
@@ -926,7 +947,7 @@ function Workbench() {
     const layout = validateLayoutParameters({
       ...activeDesign.layout, jointMm: read('joint'), angleDegrees: read('direction'),
       pattern: data.get('pattern') === 'staggered' ? 'staggered' : 'straight',
-      staggerRatio: read('staggerPercent') / 100,
+      staggerRatio: data.get('pattern') === 'staggered' ? read('staggerPercent') / 100 : formDesign.layout.staggerRatio,
     });
     if (!tile.ok || !layout.ok) { setStatus('请检查瓷砖长宽和砖缝。'); return; }
 
@@ -944,7 +965,7 @@ function Workbench() {
   }
 
   function moveGrid(delta: Point, phase: 'move' | 'end' | 'cancel') {
-    if (studioMode !== 'tiling' || !activeZone || viewingCandidate || busy) return;
+    if (studioMode !== 'tiling' || !activeZone || viewingCandidate || busy || formChanged) return;
     const zone = activeZone;
     const design = activeDesign;
     const active = gridDrag.current;
@@ -1221,7 +1242,6 @@ function Workbench() {
   }
 
   const fixtureName = fixtures.find(item => item.id === fixtureId)?.name ?? '本地项目';
-  const focus = activeDesign.focus;
   const currentZoneResults = useMemo(() => Object.fromEntries(Object.entries(zoneResults).filter(([zoneId]) => {
     const saved = draft.appliedPlans?.[zoneId];
     return !saved || appliedPlanIsCurrent(saved, draft);
@@ -1542,7 +1562,7 @@ function Workbench() {
             : <p>请先选择铺贴区域。</p>}
         </aside>}
         <div className="inspector-stack" hidden={!propertiesOpen || (aiOpen && studioMode==='tiling')}>
-        <div className="inspector-frame">
+        <ScrollFrame>
         {studioMode==='tiling' && <DesignSidebarTabs assistant={false} onChange={setAiOpen}/>}
         <aside className={'inspector' + (propertiesOpen ? ' is-open' : '')} aria-label="参数与设计结果" hidden={!propertiesOpen}>
           <button className="close-panel" aria-label="关闭属性" title="关闭属性" onClick={() => setPropertiesOpen(false)}>×</button>
@@ -1648,13 +1668,14 @@ function Workbench() {
                     }}
                   />
                 </details>
-                <form id="tiling-settings" onSubmit={calculateForm} className="tiling-settings-form" key={activeZoneId + ':' + JSON.stringify([formDesign.tile, formDesign.layout, focus])}>
+                {parametersPending && <p className="pending-parameters" role="status">参数已修改，尚未应用。请重新计算；图面和材料数量仍对应此前的已应用方案。</p>}
+                <form id="tiling-settings" onSubmit={calculateForm} className="tiling-settings-form" key={formKey} onChange={event => trackParameterEdits(event.currentTarget)}>
                   <div className="fields">
                     <label>砖宽（mm）<input name="width" type="number" min="0.01" step="any" required defaultValue={formDesign.tile.widthMm} /></label>
                     <label>砖长（mm）<input name="height" type="number" min="0.01" step="any" required defaultValue={formDesign.tile.heightMm} /></label>
                     <label>砖缝（mm）<input name="joint" type="number" min="0" step="any" required defaultValue={formDesign.layout.jointMm} /></label>
                     <label>铺贴方式<select name="pattern" defaultValue={formDesign.layout.pattern}><option value="straight">正铺</option><option value="staggered">错缝铺设</option></select></label>
-                    <label>错缝比例（%）<input name="staggerPercent" aria-label="错缝比例（百分比）" type="number" min="0.001" max="99.999" step="any" list="stagger-presets" required defaultValue={(formDesign.layout.staggerRatio??.5)*100}/><datalist id="stagger-presets"><option value="50">二分之一错缝</option><option value="33.33333333333333">三分之一错缝</option><option value="25">四分之一错缝</option></datalist></label>
+                    <label hidden={selectedPattern !== 'staggered'}>错缝比例（%）<input name="staggerPercent" aria-label="错缝比例（百分比）" type="number" min="0.001" max="99.999" step="any" list="stagger-presets" required={selectedPattern === 'staggered'} disabled={selectedPattern !== 'staggered'} defaultValue={(formDesign.layout.staggerRatio??.5)*100}/><datalist id="stagger-presets"><option value="50">二分之一错缝</option><option value="33.33333333333333">三分之一错缝</option><option value="25">四分之一错缝</option></datalist></label>
                     <label>铺贴角度（°）<input name="direction" aria-label="铺贴角度" type="number" step="any" required list="angle-presets" defaultValue={((formDesign.layout.angleDegrees % 360) + 360) % 360}/><datalist id="angle-presets"><option value="0"/><option value="45"/><option value="90"/><option value="135"/></datalist></label>
 
                   </div>
@@ -1666,6 +1687,7 @@ function Workbench() {
               <section className="section settings-card results material-summary-card">
                 <h2>材料核算</h2>
                 {activeZone&&(failedZones[activeZone.id]||draft.pendingDesigns?.[activeZone.id]||lastValidReference)&&activeResult&&<p role="status">最后有效方案 · {activeResult.tile.widthMm} × {activeResult.tile.heightMm} mm · {activeResult.layout.angleDegrees}°{lastValidReference?'（旧版本参考，不显示为当前有效覆盖）':''}</p>}
+                {parametersPending && activeResult && <p className="pending-parameters">以下为修改前结果 · 瓷砖 {activeResult.tile.widthMm} × {activeResult.tile.heightMm} mm</p>}
                 {activeResult ? <>
                   {viewingCandidate && <p className="muted">当前为候选预览 <button className="text-action" onClick={() => setPreviewResult(undefined)}>返回已应用方案</button></p>}
                   <MaterialEstimatePanel result={activeResult} conditions={materialConditionsFor(!viewingCandidate&&activeSnapshot?activeSnapshot.design:activeDesign)} surfaces={!viewingCandidate&&activeSnapshot?activeSnapshot.surfaces:draft.surfaces} onEstimate={estimate=>setMaterialTextures(previous=>{const next={...previous};if(estimate)next[activeResult.zoneId]={layoutId:activeResult.id,surfaceKey:surfaceRevision(!viewingCandidate&&activeSnapshot?activeSnapshot.surfaces:draft.surfaces),estimate};else delete next[activeResult.zoneId];return next;})} />
@@ -1677,12 +1699,12 @@ function Workbench() {
             </>
           )}
         </aside>
-        </div>
+        </ScrollFrame>
           {studioMode === 'tiling' && (
               <div className="tiling-submit">
                 <p>{activeZone?.name || '当前铺设区域'} · {activeZone?.roomIds.length ?? 0} 个房间</p>
                 <button className="primary" form="tiling-settings" type="submit" disabled={busy || !activeZone}>
-                  {busy ? '正在计算…' : '开始铺设'}
+                  {busy ? '正在计算…' : parametersPending ? '重新计算' : '开始铺设'}
                 </button>
               </div>
 

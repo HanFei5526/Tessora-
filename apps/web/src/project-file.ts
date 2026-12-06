@@ -62,6 +62,7 @@ export function parseProjectFile(input: unknown): ProjectFile {
     requireValid(object(d.appliedPlans)&&Object.keys(d.appliedPlans).length<=256,'有效方案快照无效。');
     for(const [id,snapshot] of Object.entries(d.appliedPlans)){
       requireValid(ids.has(id)&&object(snapshot)&&typeof snapshot.sourceKey==='string'&&snapshot.sourceKey.length>0&&object(snapshot.zone)&&snapshot.zone.id===id&&object(snapshot.design),'有效方案来源无效。');
+      requireValid(snapshot.origin === undefined || snapshot.origin === 'manual' || snapshot.origin === 'optimization' || snapshot.origin === 'assistant', '方案来源标记无效。');
       // Reuse all authoritative project validators on frozen inputs; never import computed counts.
       parseProjectFile({version:4,mechanismVersion:1,fixtureId:'snapshot',draft:{plan:snapshot.plan,tile:snapshot.design.tile,layout:snapshot.design.layout,zones:[snapshot.zone],zoneDesigns:{[id]:snapshot.design},activeZoneId:id,surfaces:snapshot.surfaces},calibrateDistanceMm:4000});
     }

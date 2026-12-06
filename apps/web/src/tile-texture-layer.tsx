@@ -6,9 +6,9 @@ import { matchingSurfaces } from './tile-surfaces';
 import type { SurfaceProject } from './tile-surfaces';
 export interface TextureAssignment {readonly tileInstanceId:string;readonly faceId:string}
 const shapePath=(shape:Polygon)=>[shape.outer,...shape.holes].map(ring=>'M '+ring.map(([x,y])=>`${x},${-y}`).join(' L ')+' Z').join(' ');
-export function TileTextureLayer({tiles,tile,surfaces,assignments,estimate}:{readonly tiles:readonly TileInstance[];readonly tile:TileSpec;readonly surfaces:SurfaceProject|undefined;readonly assignments?:readonly TextureAssignment[];readonly estimate?:MaterialEstimate}){
+export function TileTextureLayer({zoneId,tiles,tile,surfaces,assignments,estimate}:{readonly zoneId:string;readonly tiles:readonly TileInstance[];readonly tile:TileSpec;readonly surfaces:SurfaceProject|undefined;readonly assignments?:readonly TextureAssignment[];readonly estimate?:MaterialEstimate}){
   const prefix=useId().replace(/:/g,'');
-  const faces=matchingSurfaces(surfaces,tile);
+  const faces=matchingSurfaces(surfaces,tile,zoneId);
   if(!surfaces?.enabled||!faces.length)return null;
   return <g className="tile-texture-layer" pointerEvents="none" aria-hidden="true">
     {tiles.map((instance,index)=>{

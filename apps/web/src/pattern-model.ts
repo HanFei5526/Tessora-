@@ -7,6 +7,7 @@ export interface PatternSearchInput {
  readonly strategy:DesignStrategy;readonly kerfMm:number;readonly allowMaterialRotation:boolean;
  readonly referenceDirectionDeg?:number;readonly allowedDirections?:readonly number[];readonly maxLayouts?:number;
  readonly doorways?: readonly DoorwayFloorTarget[];
+ readonly includeAlternatives?: boolean;
  readonly limits?: {
    readonly maxStockCount?: number;
    readonly minFullTileCoverage?: number;

@@ -55,6 +55,7 @@ export interface CopilotRunResult {
   readonly state: 'clarification' | 'ready' | 'failed' | 'cancelled';
   readonly intent?: CopilotIntent;
   readonly question?: string;
+  readonly confirmDoorway?: boolean;
   readonly proposalId?: string;
   readonly candidates: readonly CopilotCandidate[];
   readonly audit: readonly CopilotAudit[];
@@ -133,6 +134,8 @@ export function parseCopilotIntent(text: string, context: CopilotContext): {inte
 export function requestsDoorway(text: string): boolean {
   return /门口|门洞|门槛|门内|门前|门边|入口|入户|进门|每个门|所有门/.test(text);
 }
+
+const wholeTileWording = /整砖|(?:完整|整)(?:的|一块|块|张|片|的整块)*\s*(?:瓷砖|地砖|砖)|不(?:用|需(?:要)?)?(?:切割|裁切|切砖|切开)/;
 
 function modelIntent(value: unknown, text: string, context: CopilotContext): { intent?: CopilotIntent; question?: string } {
   const decision = validateModelDecision(value);
@@ -239,7 +242,7 @@ export function createCopilotController(ports:CopilotPorts) {
     execute:async input=>{const v=input as {candidate:CopilotCandidate;context:CopilotContext};await ports.apply(v.candidate,v.context);return null;}});
   return {
     tools:registry.list,
-    async run(input:{text:string;maxIterations?:number;maxCandidates?:number;timeBudgetMs?:number;signal?:CopilotSignal}):Promise<CopilotRunResult>{
+    async run(input:{text:string;maxIterations?:number;maxCandidates?:number;timeBudgetMs?:number;signal?:CopilotSignal;confirmDoorway?:boolean;onStage?:(stage:'interpret'|'solve')=>void}):Promise<CopilotRunResult>{
       activeCancel?.();
       const job=++serial;
       const listeners=new Set<()=>void>();
@@ -270,18 +273,22 @@ export function createCopilotController(ports:CopilotPorts) {
       if (ports.interpret) {
         if (/\bsk-[a-zA-Z0-9_-]{16,}/i.test(input.text)) return finish('clarification', { question: '请移除输入中的密钥后再发送。' });
         if (requestsDoorway(input.text)) {
-          if (!/整砖|整块(?:砖|瓷砖)|完整(?:砖|瓷砖)/.test(input.text) ||
-            /(?:不要|不用|禁止|不铺|不希望|不想).{0,12}(?:整砖|整块砖)|门槛|整(?:个|条|幅)门(?:洞|口)/.test(input.text)) {
-            return finish('clarification', { question: '当前可核验各门洞房间侧的入口中心是否落在整砖上。请确认这是否符合你的目标。' });
+          if (/(?:不要|不用|禁止|不铺|不希望|不想).{0,12}(?:整砖|整块砖)|门槛本体|整(?:个|条|幅)门(?:洞|口|槛)/.test(input.text)) {
+            return finish('clarification', { question: '目前支持核验各门洞房间侧的入口中心整砖。请重新描述这次要计算的范围。' });
           }
           if (!context.doorwayCount) {
             return finish('clarification', { question: '当前房间没有可定位的门洞。请先在空间建模中添加门洞。' });
           }
+          if (!wholeTileWording.test(input.text) && !input.confirmDoorway) {
+            return finish('clarification', { confirmDoorway: true, question: '需要让所有门洞的入口中心落在一块整砖上吗？确认后就会开始计算。' });
+          }
         }
         audit.push({tool:'design.interpret-intent',iteration:0,state:'started',sourceVersion:version});
         try {
+          input.onStage?.('interpret');
           const lockedDirection = context.locks?.direction;
-          const value = await bounded(ports.interpret(input.text, lockedDirection === undefined ? null : angle(lockedDirection), signal), deadline-Date.now(), signal);
+          const confirmedText = input.confirmDoorway ? input.text + '\n已确认按全部门洞内侧入口中心整砖计算。' : input.text;
+          const value = await bounded(ports.interpret(confirmedText, lockedDirection === undefined ? null : angle(lockedDirection), signal), deadline-Date.now(), signal);
           if (signal.aborted || key(ports.getContext()) !== version) {
             return finish('cancelled', { question: '设计条件已变化，请重新发送。' });
           }
@@ -297,6 +304,7 @@ export function createCopilotController(ports:CopilotPorts) {
       }
       if(!parsed.intent)return finish('clarification',{question:parsed.question});
       const intent=parsed.intent;
+      input.onStage?.('solve');
       const results=new Map<string,CopilotCandidate>();
       let previousIds='';
       try {

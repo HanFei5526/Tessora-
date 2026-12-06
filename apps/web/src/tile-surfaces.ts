@@ -24,6 +24,8 @@ export interface TileSurface {
   readonly imageHeight:number;
   readonly features?:SurfaceFeatures;
   readonly confirmed?:ConfirmedSurfaceProperties;
+  readonly preferred?: boolean;
+  readonly zoneId?: string;
 }
 export interface SurfaceMetadata {readonly faces:readonly Omit<TileSurface,'originalUrl'|'imageUrl'>[];readonly enabled:boolean}
 export interface SurfaceProject {readonly faces:readonly TileSurface[];readonly enabled:boolean}
@@ -40,6 +42,8 @@ export function validSurfaceProject(value:unknown):value is SurfaceProject {
     if(!object(face)||typeof face.id!=='string'||!face.id||ids.has(face.id)||typeof face.name!=='string'||typeof face.tileId!=='string'
       ||![face.widthMm,face.heightMm,face.imageWidth,face.imageHeight].every(n=>typeof n==='number'&&Number.isFinite(n)&&n>0)
       ||!image(face.originalUrl)||!image(face.imageUrl)||![0,90,180,270].includes(Number(face.rotationDegrees))||!object(face.crop))return false;
+    if (face.preferred !== undefined && typeof face.preferred !== 'boolean') return false;
+    if (face.zoneId !== undefined && (typeof face.zoneId !== 'string' || !face.zoneId)) return false;
     ids.add(face.id);
     const c=face.crop;
     if(![c.x,c.y,c.width,c.height].every(n=>typeof n==='number'&&Number.isFinite(n))||Number(c.x)<0||Number(c.y)<0||Number(c.width)<=0||Number(c.height)<=0||Number(c.x)+Number(c.width)>1.0000001||Number(c.y)+Number(c.height)>1.0000001)return false;
@@ -59,12 +63,20 @@ export function validSurfaceProject(value:unknown):value is SurfaceProject {
     return true;
   });
 }
-export function matchingSurfaces(project:SurfaceProject|undefined,tile:TileSpec):readonly TileSurface[]{
-  return project?.faces.filter(face=>face.tileId===tile.id&&face.widthMm===tile.widthMm&&face.heightMm===tile.heightMm&&face.confirmed)??[];
+export function matchingSurfaces(project:SurfaceProject|undefined,tile:TileSpec,zoneId?:string):readonly TileSurface[]{
+  return selectedSurfaces(project?.faces ?? [], tile, zoneId);
 }
-export function surfaceRevision(project:SurfaceMetadata|undefined):string{return JSON.stringify(project?.faces.map(face=>[face.id,face.tileId,face.widthMm,face.heightMm,face.crop,face.rotationDegrees,face.features?.analysisVersion,face.confirmed])??[]);}
-export function materialPatternContext(project:SurfaceMetadata|undefined,tile:TileSpec,tiles:readonly TileInstance[],assignments?:readonly {tileInstanceId:string;faceId:string}[]):MaterialPatternContext|undefined{
-  const faces=project?.faces.filter(face=>face.tileId===tile.id&&face.widthMm===tile.widthMm&&face.heightMm===tile.heightMm&&face.confirmed)??[];if(!faces.length)return;
+export function sameSurfaceSpec(face: Pick<TileSurface, 'tileId'|'widthMm'|'heightMm'>, tile: TileSpec): boolean {
+  return face.tileId === tile.id && face.widthMm === tile.widthMm && face.heightMm === tile.heightMm;
+}
+export function selectedSurfaces<T extends SurfaceMetadata['faces'][number]>(faces: readonly T[], tile: TileSpec, zoneId?: string): readonly T[] {
+  const matching = faces.filter(face => sameSurfaceSpec(face, tile) && face.confirmed && (face.zoneId === undefined || face.zoneId === zoneId));
+  const preferred = matching.find(face => face.preferred);
+  return preferred ? [preferred] : matching;
+}
+export function surfaceRevision(project:SurfaceMetadata|undefined):string{return JSON.stringify(project?.faces.map(face=>[face.id,face.tileId,face.widthMm,face.heightMm,face.crop,face.rotationDegrees,face.features?.analysisVersion,face.confirmed,...(face.preferred||face.zoneId?[face.preferred,face.zoneId]:[])])??[]);}
+export function materialPatternContext(project:SurfaceMetadata|undefined,tile:TileSpec,tiles:readonly TileInstance[],assignments?:readonly {tileInstanceId:string;faceId:string}[],zoneId?:string):MaterialPatternContext|undefined{
+  const faces=selectedSurfaces(project?.faces??[],tile,zoneId);if(!faces.length)return;
   const assigned=tiles.map((instance,index)=>({tileInstanceId:instance.id,faceId:assignments?.find(item=>item.tileInstanceId===instance.id)?.faceId??faces[index%faces.length].id}));
   return {revision:JSON.stringify(faces.map(face=>[face.id,face.features?.analysisVersion,face.crop,face.rotationDegrees,face.confirmed])),defaultFaceId:faces[0].id,assignments:assigned,
     faces:faces.map(face=>({faceId:face.id,tileSpecId:tile.id,resourceId:face.id,features:face.features,

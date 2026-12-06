@@ -9,7 +9,7 @@ export function materialInputFor(result: StudioResult, surfaces?: SurfaceProject
   const options = conditions ?? result.pattern?.materialOptions ?? { kerfMm: 0, allowRotation: true };
   return {
     tile: result.tile, tiles: result.tiles, kerfMm: options.kerfMm, allowRotation: options.allowRotation,
-    pattern: materialPatternContext(surfaces, result.tile, result.tiles, result.pattern?.assignments),
+    pattern: materialPatternContext(surfaces, result.tile, result.tiles, result.pattern?.assignments, result.zoneId),
   };
 }
 

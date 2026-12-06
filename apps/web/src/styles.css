@@ -842,6 +842,12 @@ input[type="number"], .space-facts dd, .metrics dd, .tile-overview dd,
 .assistant-calculation { border-top: 1px solid var(--glass-divider); margin-top: 16px; padding-top: 8px; }
 .assistant-run-actions { display: flex; gap: 8px; margin: 16px 0; }
 .assistant-run-actions > .primary { flex: 1; }
+.canvas-plan-source {
+  position: absolute; z-index: 10; left: 12px; bottom: 36px;
+  padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius-control);
+  background: var(--surface); color: var(--text-primary); font-size: var(--font-detail);
+  pointer-events: none;
+}
 
 /* Editorial home pacing, with native wheel and touch scrolling. */
 .product-pages {

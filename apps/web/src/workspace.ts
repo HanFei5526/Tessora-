@@ -17,7 +17,10 @@ export interface ZoneDesign {
   readonly focus?: Polygon;
 }
 
+export type PlanOrigin = 'manual' | 'optimization' | 'assistant';
+
 export interface AppliedZonePlan {
+  readonly origin?: PlanOrigin;
   readonly sourceKey:string;
   readonly plan:FloorPlan;
   readonly zone:TilingZone;

@@ -3,7 +3,7 @@ import {createStudioAdapter,studioPolicy} from '@tessora/geometry-adapter';
 import {createSpatialEngine,wallPieces} from '@tessora/spatial';
 import {surfaceArea} from '@tessora/design';
 import type {FloorPlan,Polygon,TilingZone} from '@tessora/contracts';
-import type {AppliedZonePlan,Draft,ZoneDesign} from './workspace';
+import type {AppliedZonePlan,Draft,PlanOrigin,ZoneDesign} from './workspace';
 import type {StudioResult} from './studio-engine';
 import {surfaceRevision} from './tile-surfaces';
 const box=(p:Polygon)=>[Math.min(...p.outer.map(v=>v[0])),Math.min(...p.outer.map(v=>v[1])),Math.max(...p.outer.map(v=>v[0])),Math.max(...p.outer.map(v=>v[1]))];
@@ -20,10 +20,10 @@ export function zoneDependencyKey(plan:FloorPlan,zone:TilingZone,design:ZoneDesi
  }
  return JSON.stringify([plan.id,plan.frame,zone,design.tile,design.layout,design.focus,rooms,plan.walls.filter(w=>wallIds.has(w.id)),plan.openings.filter(o=>wallIds.has(o.wallId)||connectionIds.has(o.id)),
   connections,
-  plan.elements.filter(e=>e.role==='confirmed-exclusion'&&floors.some(floor=>meets(e.footprint,floor))),surfaceRevision(surfaces?{...surfaces,faces:surfaces.faces.filter(f=>f.tileId===design.tile.id&&f.widthMm===design.tile.widthMm&&f.heightMm===design.tile.heightMm)}:undefined)]);
+  plan.elements.filter(e=>e.role==='confirmed-exclusion'&&floors.some(floor=>meets(e.footprint,floor))),surfaceRevision(surfaces?{...surfaces,faces:surfaces.faces.filter(f=>f.tileId===design.tile.id&&f.widthMm===design.tile.widthMm&&f.heightMm===design.tile.heightMm&&(f.zoneId===undefined||f.zoneId===zone.id))}:undefined)]);
 }
-export function makeAppliedPlan(draft:Draft,zone:TilingZone,design:ZoneDesign):AppliedZonePlan {
- return {sourceKey:zoneDependencyKey(draft.plan,zone,design,draft.surfaces),plan:draft.plan,zone,design,surfaces:draft.surfaces};
+export function makeAppliedPlan(draft:Draft,zone:TilingZone,design:ZoneDesign,origin?:PlanOrigin):AppliedZonePlan {
+ return {sourceKey:zoneDependencyKey(draft.plan,zone,design,draft.surfaces),plan:draft.plan,zone,design,surfaces:draft.surfaces,origin};
 }
 export function appliedPlanIsCurrent(snapshot:AppliedZonePlan,draft:Draft):boolean {
  const zone=draft.zones?.find(z=>z.id===snapshot.zone.id),design=draft.zoneDesigns?.[snapshot.zone.id];

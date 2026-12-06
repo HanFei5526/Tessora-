@@ -6,7 +6,7 @@ import type { PatternAdjacency,PatternRule } from '@tessora/design';
 import type { FloorPlan,LayoutParameters,Polygon,TileSpec,TilingZone,PatternEdge } from '@tessora/contracts';
 import { hasDoorwayFullTiles, runZoneStudio } from './studio-engine';
 import type { StudioResult } from './studio-engine';
-import { materialPatternContext,surfaceRevision } from './tile-surfaces';
+import { materialPatternContext,selectedSurfaces,surfaceRevision } from './tile-surfaces';
 import type { SurfaceMetadata } from './tile-surfaces';
 import type { PatternSearchInput } from './pattern-model';
 
@@ -39,7 +39,7 @@ export async function rankPatternLayouts(layouts:readonly StudioResult[],options
  if(!Number.isFinite(options.kerfMm)||options.kerfMm<0)throw Error('材料切缝无效。');
  const variants:{id:string;value:StudioResult;hardConstraintsSatisfied:boolean;metrics:Record<string,number|null>}[]=[];
  for(const layout of layouts.slice(0,options.maxLayouts??12)){
-  const faces=options.faces.filter(face=>face.tileId===layout.tile.id&&face.widthMm===layout.tile.widthMm&&face.heightMm===layout.tile.heightMm&&face.confirmed&&face.features);
+  const faces=selectedSurfaces(options.faces,layout.tile,layout.zoneId).filter(face=>face.features);
   const oversized = layout.tiles.length > 600;
   const materialRequired = options.strategy !== 'visual' || options.limits?.maxStockCount !== undefined;
   if(oversized && (faces.length || materialRequired)) {
@@ -60,7 +60,7 @@ export async function rankPatternLayouts(layouts:readonly StudioResult[],options
    const project:SurfaceMetadata={faces,enabled:true};
    let material;
    if(!oversized){
-    try{material=createMaterialCalculator(adapter,studioPolicy).calculate({tile:layout.tile,tiles:layout.tiles,kerfMm:options.kerfMm,allowRotation:options.allowMaterialRotation,pattern:materialPatternContext(project,layout.tile,layout.tiles,assignment)});}
+    try{material=createMaterialCalculator(adapter,studioPolicy).calculate({tile:layout.tile,tiles:layout.tiles,kerfMm:options.kerfMm,allowRotation:options.allowMaterialRotation,pattern:materialPatternContext(project,layout.tile,layout.tiles,assignment,layout.zoneId)});}
     catch{if(materialRequired)continue;}
     if(material){values['material-count']=material.stockCount;values['material-waste']=material.kerfAreaMm2;values['material-offcut-area']=material.remainingAreaMm2;}
    }
@@ -75,9 +75,19 @@ export async function rankPatternLayouts(layouts:readonly StudioResult[],options
    variants.push({id,value,hardConstraintsSatisfied:true,metrics:values});
   }
  }
- const compared=selectDesignCandidates({candidates:variants,strategy:options.strategy,patternActive:options.faces.some(face=>face.confirmed)});
+ const compared=selectDesignCandidates({candidates:variants,strategy:options.strategy,
+  patternActive:selectedSurfaces(options.faces,layouts[0].tile,layouts[0].zoneId).length>0});
  if(!compared.frontier.length)throw Error('在本次搜索范围内没有找到满足已确认条件的候选。请检查砖面方向、材料条件及数值限制。');
- const candidates=compared.frontier.slice(0,8).map(candidate=>({...candidate.value,pattern:{...candidate.value.pattern!,unavailableObjectives:compared.unavailableObjectives}}));
+ const choices = [...compared.frontier];
+ if (options.includeAlternatives) {
+  const byLayout = new Map<string, typeof choices[number]>();
+  for (const candidate of [...choices, ...variants]) {
+   const key = JSON.stringify(candidate.value.layout);
+   if (!byLayout.has(key)) byLayout.set(key, candidate);
+  }
+  choices.splice(0, choices.length, ...byLayout.values());
+ }
+ const candidates=choices.slice(0,8).map(candidate=>({...candidate.value,pattern:{...candidate.value.pattern!,unavailableObjectives:compared.unavailableObjectives}}));
  return {current:candidates[0],candidates};
 }
 export async function recommendStudio(plan:FloorPlan,zone:TilingZone,tile:TileSpec,layout:LayoutParameters,focus:Polygon|undefined,options:PatternSearchInput){
@@ -86,7 +96,7 @@ export async function recommendStudio(plan:FloorPlan,zone:TilingZone,tile:TileSp
  if(!directions.length||directions.some(value=>!Number.isFinite(value)))throw Error('请填写有限的铺贴角度。');
  const layouts:StudioResult[]=[];
  for(const angleDegrees of directions){
-  const computed=await runZoneStudio(plan,zone,tile,{...layout,angleDegrees},true,focus,options.doorways);
+  const computed=await runZoneStudio(plan,zone,tile,{...layout,angleDegrees},true,focus,options.doorways,options.includeAlternatives);
   const unique=[...new Map([computed.current,...computed.candidates].map(candidate=>[JSON.stringify(candidate.layout),candidate])).values()];
   const required = options.doorways?.length ?? 0;
   const eligible = required ? unique.filter(candidate => hasDoorwayFullTiles(candidate, required)) : unique;

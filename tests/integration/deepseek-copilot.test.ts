@@ -99,11 +99,16 @@ it('requires an actual doorway measurement for a request about an uncut tile at 
   expect(interpret).not.toHaveBeenCalled();
 
   current = { ...context, doorwayCount: 2 };
-  const result = await controller.run({ text, maxIterations: 1 });
+  const result = await controller.run({ text: '门口希望留一块完整的瓷砖', maxIterations: 1 });
   expect(result.intent?.scopeId).toBe(context.zoneId);
   expect(result.intent?.constraints).toContainEqual({
     field: 'doorway-full-tile', kind: 'hard', value: 2,
   });
   expect(result.intent?.constraints.some(constraint => constraint.field === 'full-tile')).toBe(false);
   expect(result.candidates.map(item => item.id)).toEqual(['correct']);
+  const ambiguous = '门口想调整一下';
+  const clarification = await controller.run({ text: ambiguous });
+  expect(clarification.confirmDoorway).toBe(true);
+  expect(clarification.audit.every(event => event.tool !== 'design.optimize')).toBe(true);
+  expect((await controller.run({ text: ambiguous, confirmDoorway: true, maxIterations: 1 })).state).toBe('ready');
 });

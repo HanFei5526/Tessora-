@@ -578,7 +578,7 @@ export function PlanPreview({
                 vectorEffect="non-scaling-stroke"
               />
             )))}
-            {layer.tile && <TileTextureLayer tiles={layer.tiles} tile={layer.tile} surfaces={layer.surfaces===undefined?surfaces:layer.surfaces??undefined} assignments={layer.assignments} estimate={layer.materialEstimate} />}
+            {layer.tile && <TileTextureLayer zoneId={layer.zoneId} tiles={layer.tiles} tile={layer.tile} surfaces={layer.surfaces===undefined?surfaces:layer.surfaces??undefined} assignments={layer.assignments} estimate={layer.materialEstimate} />}
             {layer.tiles.filter(tile => layer.doorwayFullTileIds?.includes(tile.id)).flatMap(tile => tile.components.map(component =>
               <path key={component.id} data-doorway-full-tile="" d={polygonPath(component.shape)}
                 style={{ fill: 'none', stroke: 'var(--accent, #157063)', strokeWidth: 3, pointerEvents: 'none' }}

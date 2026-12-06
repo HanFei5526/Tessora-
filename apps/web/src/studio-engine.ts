@@ -73,6 +73,7 @@ export async function runZoneStudio(
   optimize: boolean,
   focus?: Polygon,
   doorways: readonly DoorwayFloorTarget[] = [],
+  includeAlternatives = false,
 ): Promise<{ current: StudioResult; candidates: readonly StudioResult[] }> {
   if(zone.tileId!==tile.id)throw Error('铺贴区域与瓷砖规格不一致，不同规格请使用独立区域。');
   if (!Number.isFinite(layout.angleDegrees)) throw new Error('铺贴角度须为有限数值。');
@@ -188,7 +189,9 @@ export async function runZoneStudio(
       && edge?.state === 'not-applicable' && edge.reason === 'No cut component to measure.';
   });
   const recommended = noCutCandidates[0] ?? search.frontier[0] ?? initial;
-  const visible = [...noCutCandidates, ...search.frontier];
+  const alternatives = includeAlternatives ? search.evaluated.filter(candidate =>
+    !doorways.length || hasDoorwayFullTiles(candidate, doorways.length)) : [];
+  const visible = [...new Map([...noCutCandidates, ...search.frontier, ...alternatives].map(candidate => [candidate.id, candidate])).values()];
   return {
     current: decorate(recommended.layouts[0], recommended.evaluations, recommended.id),
     candidates: visible.map(candidate => decorate(candidate.layouts[0], candidate.evaluations, candidate.id)),

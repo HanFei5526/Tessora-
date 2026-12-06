@@ -28,7 +28,7 @@ export interface TileSurface {
 export interface SurfaceMetadata {readonly faces:readonly Omit<TileSurface,'originalUrl'|'imageUrl'>[];readonly enabled:boolean}
 export interface SurfaceProject {readonly faces:readonly TileSurface[];readonly enabled:boolean}
 export interface AssistantHistoryEntry {
-  readonly mode:'deterministic-simulator';readonly text:string;readonly summary:string;readonly createdAt:string;
+  readonly mode:'deterministic-simulator'|'deepseek';readonly text:string;readonly summary:string;readonly createdAt:string;
   readonly audit:readonly {readonly tool:string;readonly state:string;readonly detail:string}[];
 }
 const object=(value:unknown):value is Record<string,unknown>=>typeof value==='object'&&value!==null&&!Array.isArray(value);
@@ -73,7 +73,7 @@ export function materialPatternContext(project:SurfaceMetadata|undefined,tile:Ti
       tileInstanceIds:assigned.filter(item=>item.faceId===face.id).map(item=>item.tileInstanceId),rule:{kind:'rotation' as const,allowedRotationsDeg:face.confirmed!.allowedRotations}}))};
 }
 export function validAssistantHistory(value:unknown):value is readonly AssistantHistoryEntry[]{
-  return Array.isArray(value)&&value.length<=20&&value.every(entry=>object(entry)&&entry.mode==='deterministic-simulator'&&typeof entry.text==='string'&&typeof entry.summary==='string'&&typeof entry.createdAt==='string'&&Array.isArray(entry.audit)&&entry.audit.length<=100&&entry.audit.every(item=>object(item)&&typeof item.tool==='string'&&typeof item.state==='string'&&typeof item.detail==='string'));
+  return Array.isArray(value)&&value.length<=20&&value.every(entry=>object(entry)&&(entry.mode==='deterministic-simulator'||entry.mode==='deepseek')&&typeof entry.text==='string'&&typeof entry.summary==='string'&&typeof entry.createdAt==='string'&&Array.isArray(entry.audit)&&entry.audit.length<=100&&entry.audit.every(item=>object(item)&&typeof item.tool==='string'&&typeof item.state==='string'&&typeof item.detail==='string'));
 }
 export async function decodeSurface(url:string):Promise<HTMLImageElement>{
   return new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve(img);img.onerror=()=>reject(Error('砖面图片无法读取。'));img.src=url;});

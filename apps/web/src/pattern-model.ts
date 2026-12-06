@@ -5,6 +5,11 @@ export interface PatternSearchInput {
  readonly faces:readonly Omit<TileSurface,'originalUrl'|'imageUrl'>[];
  readonly strategy:DesignStrategy;readonly kerfMm:number;readonly allowMaterialRotation:boolean;
  readonly referenceDirectionDeg?:number;readonly allowedDirections?:readonly number[];readonly maxLayouts?:number;
+ readonly limits?: {
+   readonly maxStockCount?: number;
+   readonly minFullTileCoverage?: number;
+   readonly minEdgeWidthMm?: number;
+ };
 }
 export interface PatternLayoutView {
  readonly materialOptions?:{readonly kerfMm:number;readonly allowRotation:boolean};

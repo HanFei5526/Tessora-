@@ -990,7 +990,7 @@ function Workbench() {
   }
 
   function applyCandidate(candidate: StudioResult) {
-    if (!activeZone) return;
+    if (!activeZone || candidate.zoneId !== activeZone.id) return;
     ++serial.current;
     const baseDesign: ZoneDesign = { ...activeDesign, layout: candidate.layout,appliedPattern:undefined };
     const nextDesign: ZoneDesign = {...baseDesign,...(candidate.pattern?{appliedPattern:{sourceKey:patternSourceKey(draft.plan,activeZone,baseDesign,draft.surfaces),value:{...candidate.pattern,material:undefined}}}:{})};
@@ -1105,8 +1105,10 @@ function Workbench() {
 
   const fixtureName = fixtures.find(item => item.id === fixtureId)?.name ?? '本地项目';
   const focus = activeDesign.focus;
-  const zoneTiles = Object.entries(zoneResults).map(([zoneId, res]) => {
-    const shown=zoneId===activeZoneId&&previewResult?previewResult:res;
+  const visibleZoneResults = previewResult?.zoneId === activeZoneId
+    ? { ...zoneResults, [activeZoneId]: previewResult }
+    : zoneResults;
+  const zoneTiles = Object.entries(visibleZoneResults).map(([zoneId, shown]) => {
     const cached=materialTextures[zoneId];
     return {zoneId,tile:shown.tile,tiles:shown.tiles,assignments:shown.pattern?.assignments,
       materialEstimate:cached?.layoutId===shown.id&&cached.surfaceKey===surfaceRevision(draft.surfaces)?cached.estimate:undefined};
@@ -1386,7 +1388,18 @@ function Workbench() {
         </section>
 
         {studioMode==='tiling' && <button className="ai-launch" aria-expanded={aiOpen} onClick={()=>setAiOpen(v=>!v)}>✦ 设计助手</button>}
-        {studioMode==='tiling' && <aside className="copilot-overlay" aria-label="设计助手" hidden={!aiOpen}><DesignSidebarTabs assistant={true} onChange={setAiOpen}/><div className="assistant-heading"><div><h2>设计助手</h2><p>围绕当前空间，探索并比较设计方案</p></div><button onClick={()=>setAiOpen(false)} aria-label="关闭设计助手">×</button></div>{activeZone ? <DesignCopilotPanel draft={draft} zone={activeZone} design={activeDesign} busy={busy} onPreview={setPreviewResult} onApply={applyCandidate} onRecord={entry=>setAssistantHistory(history=>[...history,entry])}/> : <p>请先选择铺贴区域。</p>}</aside>}
+        {studioMode === 'tiling' && <aside className="copilot-overlay" aria-label="设计助手" hidden={!aiOpen}>
+          <DesignSidebarTabs assistant onChange={setAiOpen} />
+          <div className="assistant-heading">
+            <h2>设计助手</h2>
+            <button onClick={() => setAiOpen(false)} aria-label="关闭设计助手">×</button>
+          </div>
+          {activeZone ? <DesignCopilotPanel key={JSON.stringify([draft.plan.id, activeZone.id])}
+            draft={draft} zone={activeZone} design={activeDesign} busy={busy} active={aiOpen}
+            onPreview={setPreviewResult} onApply={applyCandidate}
+            onRecord={entry => setAssistantHistory(history => [...history, entry].slice(-20))} />
+            : <p>请先选择铺贴区域。</p>}
+        </aside>}
         <div className="inspector-stack" hidden={!propertiesOpen || (aiOpen && studioMode==='tiling')}>
         <div className="inspector-frame">
         {studioMode==='tiling' && <DesignSidebarTabs assistant={false} onChange={setAiOpen}/>}

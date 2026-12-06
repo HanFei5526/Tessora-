@@ -55,18 +55,24 @@ export async function rankPatternLayouts(layouts:readonly StudioResult[],options
    for(const metric of evaluation.metrics)values[metric.id]=metric.value.state==='measured'?metric.value.value:null;
    const project:SurfaceMetadata={faces,enabled:true};
    let material;
-   if(options.strategy!=='visual'){
+   if(options.strategy!=='visual'||options.limits?.maxStockCount!==undefined){
     try{material=createMaterialCalculator(adapter,studioPolicy).calculate({tile:layout.tile,tiles:layout.tiles,kerfMm:options.kerfMm,allowRotation:options.allowMaterialRotation,pattern:materialPatternContext(project,layout.tile,layout.tiles,assignment)});}
     catch{continue;}
     values['material-count']=material.stockCount;values['material-waste']=material.kerfAreaMm2;values['material-offcut-area']=material.remainingAreaMm2;
    }
+   const { maxStockCount, minFullTileCoverage, minEdgeWidthMm } = options.limits ?? {};
+   const matches = (value: number | null, threshold: number | undefined, minimum: boolean) =>
+    threshold === undefined || (Number.isFinite(value) && value !== null && (minimum ? value >= threshold : value <= threshold));
+   if (!matches(values['material-count'], maxStockCount, false)
+    || !matches(values['visual-integrity'], minFullTileCoverage, true)
+    || !matches(values['edge-width'], minEdgeWidthMm, true)) continue;
    const revision=surfaceRevision(project);const id=JSON.stringify([layout.id,revision,phase,options.strategy,options.referenceDirectionDeg]);
    const value:StudioResult={...layout,id,pattern:{materialOptions:{kerfMm:options.kerfMm,allowRotation:options.allowMaterialRotation},surfaceRevision:revision,strategy:options.strategy,assignments:assignment,metrics:evaluation.metrics,values,material,unavailableObjectives:[]}};
    variants.push({id,value,hardConstraintsSatisfied:true,metrics:values});
   }
  }
  const compared=selectDesignCandidates({candidates:variants,strategy:options.strategy,patternActive:options.faces.some(face=>face.confirmed)});
- if(!compared.frontier.length)throw Error('没有可证明满足砖面方向和材料条件的候选，请检查已确认的方向或材料条件。');
+ if(!compared.frontier.length)throw Error('在本次搜索范围内没有找到满足已确认条件的候选。请检查砖面方向、材料条件及数值限制。');
  const candidates=compared.frontier.slice(0,8).map(candidate=>({...candidate.value,pattern:{...candidate.value.pattern!,unavailableObjectives:compared.unavailableObjectives}}));
  return {current:candidates[0],candidates};
 }

@@ -1,5 +1,6 @@
 import type { DesignIntent, DesignScope } from '@tessora/contracts';
 import { createToolRegistry } from './registry';
+import { modelClarification, validateModelDecision } from './model-intent';
 
 export interface CopilotContext {
   readonly projectId: string;
@@ -49,7 +50,7 @@ export interface CopilotAudit {
   readonly message?: string;
 }
 export interface CopilotRunResult {
-  readonly mode: 'deterministic-simulator';
+  readonly mode: 'deterministic-simulator' | 'deepseek';
   readonly state: 'clarification' | 'ready' | 'failed' | 'cancelled';
   readonly intent?: CopilotIntent;
   readonly question?: string;
@@ -59,6 +60,8 @@ export interface CopilotRunResult {
 }
 export interface CopilotPorts {
   readonly getContext: () => CopilotContext;
+  readonly interpret?: (text: string, lockedDirection: number | null, signal: CopilotSignal) => Promise<unknown>;
+  readonly requirePreview?: boolean;
   readonly search: (intent: CopilotIntent, budget: {readonly iteration:number; readonly maxCandidates:number}, signal?: CopilotSignal) => Promise<readonly CopilotCandidate[]>;
   readonly apply: (candidate: CopilotCandidate, context: CopilotContext) => Promise<void>;
 }
@@ -125,6 +128,31 @@ export function parseCopilotIntent(text: string, context: CopilotContext): {inte
   if(new Set(hardDirections.map(v=>finite(v)?angle(v):v)).size>1)return {question:'指定方向与已锁定方向冲突，请明确选择，系统不会自动放宽锁定。'};
   return {intent:{text,strategy,scopeId:local?ref!:context.zoneId,constraints,objectives:[...new Set(objectives)]}};
 }
+
+function modelIntent(value: unknown, text: string, context: CopilotContext): { intent?: CopilotIntent; question?: string } {
+  const decision = validateModelDecision(value);
+  if (!decision) throw Error('模型返回的建议格式无效，请重试。');
+  if (decision.status === 'clarification') return { question: modelClarification(decision.reason) };
+  if (!context.zoneId) return { question: '请先选择铺贴区域。' };
+  if (context.locks?.layout) return { question: '当前起铺点已锁定，请先在铺设设置中确认能否调整。' };
+  const locks = context.confirmedConstraints ?? [];
+  const direction = context.locks?.direction;
+  const proposed = decision.angleDegrees;
+  if (direction !== undefined && proposed !== null && angle(direction) !== angle(proposed)) {
+    return { question: '建议角度与已锁定方向冲突。请在计算条件中确认方向后再试。' };
+  }
+  const constraints: CopilotConstraint[] = [...locks, { field: 'material-spec', kind: 'hard', value: context.tile.id }];
+  const selectedDirection = direction ?? proposed;
+  if (selectedDirection !== null) constraints.push({ field: 'direction', kind: 'hard', value: angle(selectedDirection) });
+  if (decision.maxStockCount !== null) constraints.push({ field: 'material-count', kind: 'hard', value: decision.maxStockCount });
+  if (decision.minFullTileCoverage !== null) constraints.push({ field: 'full-tile', kind: 'hard', value: decision.minFullTileCoverage });
+  if (decision.minEdgeWidthMm !== null) constraints.push({ field: 'edge', kind: 'hard', value: decision.minEdgeWidthMm });
+  const directions = constraints.filter(c => c.field === 'direction' && c.kind === 'hard');
+  if (new Set(directions.map(c => finite(c.value) ? angle(c.value) : c.value)).size > 1) {
+    return { question: '指定方向与已确认的方向冲突。请确认应采用哪个方向。' };
+  }
+  return { intent: { text, strategy: decision.strategy, scopeId: context.zoneId, constraints, objectives: decision.goals } };
+}
 /** Bridge the copilot draft into the existing shared intent model; solver locks remain explicit references. */
 export function toDesignIntent(draft:CopilotIntent,context:CopilotContext):{intent:DesignIntent;solverConstraints:readonly CopilotConstraint[]}{
   const maps:Record<CopilotConstraint['field'],{id:string;unit:string;direction:'min'|'max'}>={
@@ -159,7 +187,7 @@ function satisfied(candidate:CopilotCandidate,intent:CopilotIntent,context:Copil
     const value=candidate.metrics[c.field];
     if(!finite(value)||!finite(c.value))return false;
     if(c.field==='material-count'&&(!Number.isSafeInteger(value)||value<0))return false;
-    return c.field==='full-tile'?value>=c.value:value<=c.value;
+    return c.field==='full-tile'||c.field==='edge'?value>=c.value:value<=c.value;
   });
 }
 function validOptimizeInput(value:unknown):boolean {
@@ -189,7 +217,7 @@ async function bounded<T>(work:Promise<T>,ms:number,signal?:CopilotSignal):Promi
   finally{hostTimers().clearTimeout(timer);signal?.removeEventListener?.('abort',abort);}
 }
 export function createCopilotController(ports:CopilotPorts) {
-  const proposals=new Map<string,{context:CopilotContext;intent:CopilotIntent;candidates:readonly CopilotCandidate[]}>();
+  const proposals=new Map<string,{context:CopilotContext;intent:CopilotIntent;candidates:readonly CopilotCandidate[];previewed?:string}>();
   let serial=0;
   let activeCancel:(()=>void)|undefined;
   const registry=createToolRegistry();
@@ -209,24 +237,48 @@ export function createCopilotController(ports:CopilotPorts) {
         removeEventListener:(_,listener)=>{listeners.delete(listener);input.signal?.removeEventListener?.('abort',listener);}};
       proposals.clear();
       const audit:CopilotAudit[]=[];
+      const mode = ports.interpret ? 'deepseek' : 'deterministic-simulator';
+      const finish=(state:CopilotRunResult['state'],extra:Partial<CopilotRunResult>={}):CopilotRunResult=>({mode,state,candidates:[],audit,...extra});
       let context:CopilotContext;
       try{context=clone(ports.getContext());}
-      catch{return {mode:'deterministic-simulator',state:'failed',question:'无法读取当前项目上下文。',candidates:[],audit};}
+      catch{return finish('failed',{question:'无法读取当前项目上下文。'});}
       if(!context.projectId||!context.spaceRevision||!context.designRevision||!context.tile||!context.layout||!finite(context.tile.widthMm)||!finite(context.tile.heightMm))
-        return {mode:'deterministic-simulator',state:'failed',question:'项目上下文不完整。',candidates:[],audit};
+        return finish('failed',{question:'项目上下文不完整。'});
       const version=key(context);
-      const parsed=parseCopilotIntent(input.text,context);
-      const finish=(state:CopilotRunResult['state'],extra:Partial<CopilotRunResult>={}):CopilotRunResult=>({mode:'deterministic-simulator',state,candidates:[],audit,...extra});
-      if(!parsed.intent)return finish('clarification',{question:parsed.question});
-      const intent=parsed.intent;
       const iterations=input.maxIterations??2, maxCandidates=input.maxCandidates??16, time=input.timeBudgetMs??10000;
       if(!Number.isInteger(iterations)||iterations<1||iterations>5||!Number.isInteger(maxCandidates)||maxCandidates<1||maxCandidates>128||!finite(time)||time<=0||time>60000)
-        return finish('failed',{intent,question:'计算预算无效。'});
+        return finish('failed',{question:'计算预算无效。'});
       const deadline=Date.now()+time;
+      if (signal.aborted) return finish('cancelled');
+      if (!context.zoneId) return finish('clarification', { question: '请先选择铺贴区域。' });
+      if (!input.text.trim() || input.text.length > (ports.interpret ? 1800 : 4000))
+        return finish('clarification', { question: '请简要描述当前铺贴区的设计目标。' });
+      audit.push({tool:'design.read-context',iteration:0,state:'completed',sourceVersion:version});
+      let parsed: ReturnType<typeof parseCopilotIntent>;
+      if (ports.interpret) {
+        if (/\bsk-[a-zA-Z0-9_-]{16,}/i.test(input.text)) return finish('clarification', { question: '请移除输入中的密钥后再发送。' });
+        audit.push({tool:'design.interpret-intent',iteration:0,state:'started',sourceVersion:version});
+        try {
+          const lockedDirection = context.locks?.direction;
+          const value = await bounded(ports.interpret(input.text, lockedDirection === undefined ? null : angle(lockedDirection), signal), deadline-Date.now(), signal);
+          if (signal.aborted || key(ports.getContext()) !== version) {
+            return finish('cancelled', { question: '设计条件已变化，请重新发送。' });
+          }
+          parsed = modelIntent(value, input.text, context);
+          audit.push({tool:'design.interpret-intent',iteration:0,state:'completed',sourceVersion:version});
+        } catch (error) {
+          const message = error instanceof Error ? error.message : '无法连接设计助手。';
+          audit.push({tool:'design.interpret-intent',iteration:0,state:'rejected',sourceVersion:version,message});
+          return signal.aborted ? finish('cancelled') : finish('failed', {question: message});
+        }
+      } else {
+        parsed = parseCopilotIntent(input.text,context);
+      }
+      if(!parsed.intent)return finish('clarification',{question:parsed.question});
+      const intent=parsed.intent;
       const results=new Map<string,CopilotCandidate>();
       let previousIds='';
       try {
-        audit.push({tool:'design.read-context',iteration:0,state:'completed',sourceVersion:version});
         for(let iteration=1;iteration<=iterations;iteration++){
           if(input.signal?.aborted||job!==serial)throw Error('cancelled');
           if(key(ports.getContext())!==version)throw Error('stale-version');
@@ -245,22 +297,33 @@ export function createCopilotController(ports:CopilotPorts) {
         }
         if(results.size===0)return finish('failed',{intent,question:'真实工具没有返回可证明满足约束的方案；请补充参考或调整明确条件。'});
         const proposalId='proposal-'+job;
-        const candidates=[...results.values()];
+        const candidates=[...results.values()].slice(0,maxCandidates);
         proposals.set(proposalId,{context,intent,candidates});
         return finish('ready',{intent,proposalId,candidates});
       }catch(error){
         const message=error instanceof Error?error.message:'tool-failed';
         audit.push({tool:'design.optimize',iteration:0,state:'rejected',sourceVersion:version,message});
-        return finish(/cancel|stale|time-budget/.test(message)?'cancelled':'failed',{intent,question:message});
+        if (message === 'time-budget') return finish('cancelled', { intent, question: '本次求解超时，请重试或缩小铺贴范围。' });
+        if (message === 'stale-version' || message === 'cancelled') return finish('cancelled', { intent, question: '本次计算已取消或条件已变化，请重新发送。' });
+        return finish('failed',{intent,question:message});
       }
     },
     cancel(){serial++;activeCancel?.();proposals.clear();},
+    preview(proposalId: string, candidateId: string): boolean {
+      const proposal = proposals.get(proposalId);
+      const candidate = proposal?.candidates.find(item => item.id === candidateId);
+      if (!proposal || !candidate || key(ports.getContext()) !== key(proposal.context)
+        || !satisfied(candidate, proposal.intent, proposal.context)) return false;
+      proposal.previewed = candidateId;
+      return true;
+    },
     async confirm(input:{proposalId:string;candidateId:string;confirmed:boolean}):Promise<{ok:boolean;message:string}>{
       if(input.confirmed!==true)return {ok:false,message:'必须由用户明确确认应用。'};
       const proposal=proposals.get(input.proposalId);
       const candidate=proposal?.candidates.find(c=>c.id===input.candidateId);
       if(!proposal||!candidate)return {ok:false,message:'候选不存在或已失效。'};
       if(key(ports.getContext())!==key(proposal.context)||!satisfied(candidate,proposal.intent,proposal.context))return {ok:false,message:'设计版本或锁定条件已变化，请重新计算。'};
+      if (ports.requirePreview && proposal.previewed !== candidate.id) return {ok:false,message:'请先在画布预览该候选，再确认应用。'};
       proposals.delete(input.proposalId); // Consume before command execution, never apply twice.
       try {await registry.invoke('design.apply-confirmed',{candidate:clone(candidate),context:clone(proposal.context)},new Set(['apply']));return {ok:true,message:'已通过应用命令接口应用，可使用撤销。'};}
       catch{return {ok:false,message:'应用命令失败，请检查当前项目。'};}

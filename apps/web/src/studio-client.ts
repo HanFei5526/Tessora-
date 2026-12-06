@@ -44,3 +44,29 @@ export async function findTilingRoomIds(...args: Parameters<typeof identify>): R
 }
 
 export async function recommendStudio(...args:Parameters<typeof recommend>):ReturnType<typeof recommend>{return await request('recommend',args) as Awaited<ReturnType<typeof recommend>>;}
+
+// Assistant cancellation must not terminate or delay a manual request in the shared worker.
+export function recommendForAssistant(signal: AbortSignal, ...args: Parameters<typeof recommend>): ReturnType<typeof recommend> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) { reject(Error('cancelled')); return; }
+    const assistantWorker = new Worker(new URL('./studio-worker.ts', import.meta.url), { type: 'module' });
+    function cleanup() {
+      signal.removeEventListener('abort', abort);
+      assistantWorker.terminate();
+    }
+    function abort() { cleanup(); reject(Error('cancelled')); }
+    signal.addEventListener('abort', abort, { once: true });
+    assistantWorker.onmessage = (event: MessageEvent<StudioResponse>) => {
+      cleanup();
+      if (!event.data.ok) { reject(Error(event.data.message)); return; }
+      resolve(event.data.value as Awaited<ReturnType<typeof recommend>>);
+    };
+    assistantWorker.onerror = () => { cleanup(); reject(Error('设计计算线程异常，请重试。')); };
+    try {
+      assistantWorker.postMessage({ id: 1, kind: 'recommend', args } satisfies StudioRequest);
+    } catch (error) {
+      cleanup();
+      reject(error);
+    }
+  });
+}

@@ -35,3 +35,7 @@
 CTRL-002 清单保留为历史议题，其状态以以上 ADR 为准。验证细节见[验证清单](../roadmap/validation-v02.md)。
 
 - [ADR-0008 Alpha 工程工具链](ADR-0008-ctrl-004-toolchain.md)
+
+## 本地试用决策
+
+- [ADR-0009 DeepSeek 设计助手接入](ADR-0009-deepseek-copilot.md)

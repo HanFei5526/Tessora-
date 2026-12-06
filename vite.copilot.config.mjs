@@ -1,0 +1,16 @@
+import { fileURLToPath } from 'node:url';
+import { defineConfig, loadEnv } from 'vite';
+import { createCopilotGateway } from './apps/api/copilot-gateway.mjs';
+
+export default defineConfig(({ mode }) => {
+  const directory = fileURLToPath(new URL('.', import.meta.url));
+  const env = loadEnv(mode, directory, 'DEEPSEEK_');
+  const gateway = createCopilotGateway({ apiKey: env.DEEPSEEK_API_KEY?.trim() });
+  return {
+    plugins: [{
+      name: 'tessora-local-copilot',
+      configureServer(server) { server.middlewares.use(gateway); },
+      configurePreviewServer(server) { server.middlewares.use(gateway); },
+    }],
+  };
+});

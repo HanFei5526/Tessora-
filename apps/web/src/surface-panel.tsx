@@ -46,11 +46,11 @@ export function SurfacePanel({project,tile,busy,onChange}:{readonly project:Surf
       onChange({faces:faces.map(item=>item.id===face.id?next:item),enabled:project?.enabled??true});setCropDraft(undefined);
     }catch(failure){setError(failure instanceof Error?failure.message:'砖面确认失败。');}finally{setPending(false);}
   }
-  return <details className="surface-panel">
+  return <details className="surface-panel quiet-fold">
     <summary>砖面图片与花纹</summary>
-    <p className="muted">图片对应当前 {tile.widthMm} × {tile.heightMm} mm 实物规格，像素不是实际尺寸。含背景、透视或反光时请先校正；此处裁剪不校正透视。</p>
+    <p className="muted">按当前 {tile.widthMm}×{tile.heightMm} mm 规格贴图，裁剪不校正透视。</p>
     <input ref={input} hidden type="file" accept="image/png,image/jpeg,image/webp" multiple onChange={event=>void upload(event.target.files)} />
-    <button type="button" disabled={busy||pending} onClick={()=>input.current?.click()}>{pending?'正在处理图片…':'上传砖面图片'}</button>
+    <button type="button" className="secondary-action surface-upload-btn" disabled={busy||pending} onClick={()=>input.current?.click()}>{pending?'正在处理图片…':'上传砖面图片'}</button>
     {faces.length>0&&<label className="check-item"><input type="checkbox" checked={project?.enabled??true} onChange={event=>onChange({faces,enabled:event.target.checked})}/>在画布显示已确认砖面</label>}
     {face&&edit&&<>
       <label>砖面<select aria-label="选择砖面" value={face.id} onChange={event=>{setSelected(event.target.value);setCropDraft(undefined);}}>{faces.map(item=><option key={item.id} value={item.id}>{item.name}{item.confirmed?' · 已确认':' · 待确认'}</option>)}</select></label>

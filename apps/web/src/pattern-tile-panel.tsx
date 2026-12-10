@@ -46,11 +46,12 @@ export function PatternTilePanel({ tile, busy, prompt, defaultOpen = false, stan
   }
   const body = <>
     <form onSubmit={event => { event.preventDefault(); generate(description); }}>
-      <label>{standalone ? '文字生成砖面' : '描述纹样'}
-        <input value={description} maxLength={240} disabled={working} placeholder="例如：米白底，深蓝斜条纹（支持条纹/格纹/圆点/纯色）"
+      <label>{standalone ? '纹样描述' : '描述纹样'}
+        <input value={description} maxLength={240} disabled={working} placeholder="例如：米白底，深蓝斜条纹"
           onChange={event => { setDescription(event.target.value); setFace(undefined); setFeedback(''); }} />
       </label>
-      <button type="submit" disabled={!description.trim() || working || busy}>生成砖面预览</button>
+      <p className="muted">支持条纹、棋盘格、圆点和纯色</p>
+      <button type="submit" className="secondary-action" disabled={!description.trim() || working || busy}>生成砖面预览</button>
     </form>
     {face && <>
       <img className="surface-preview" src={face.imageUrl} alt="生成的瓷砖纹样预览" />

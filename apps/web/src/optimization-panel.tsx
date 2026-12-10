@@ -119,8 +119,8 @@ export function OptimizationPanel({draft,zone,design,busy,onPreview,onApply,onCo
     const delta = (after - before) * factor;
     return `${delta > 0 ? '+' : ''}${format(delta, 1)} ${unit}`;
   }
-  return <section className="section settings-card optimization-panel" aria-labelledby="optimization-heading">
-    <h2 id="optimization-heading" className="section-eyebrow">智能优化</h2>
+  return <section className="step-subblock optimization-panel" aria-labelledby="optimization-heading">
+    <h3 id="optimization-heading" className="section-eyebrow">智能优化</h3>
     <div className="strategy-pills" role="radiogroup" aria-label="方案优化方向">
       {strategies.map(item => (
         <button key={item.value} type="button" role="radio"

@@ -1684,11 +1684,24 @@ function Workbench() {
             </>
           ) : (
             <>
-              <section className="section settings-card tiling-setup-card">
-                <details className="tiling-scope tiling-scope-header">
-                  <summary>
-                    <span className="scope-title">{activeZone?.name || '请选择房间'}</span>
-                    <span className="scope-count">{activeZone?.roomIds.length ?? 0} 间</span>
+              <section className="panel-step-card step-scope">
+                <div className="step-head">
+                  <span className="step-num">01</span>
+                  <h2>铺贴范围</h2>
+                  <span className="step-meta">
+                    {activeZone ? ({ independent: '独立铺', coordinated: '协调铺', continuous: '连续通铺' }[activeZone.mode]) : '未选房间'}
+                  </span>
+                </div>
+                <details className="tiling-scope-picker">
+                  <summary className="scope-picker-trigger">
+                    <span className="scope-summary-text">
+                      {!activeZone
+                        ? '请选择要铺贴的房间'
+                        : activeZone.roomIds.length === draft.plan.rooms.length && draft.plan.rooms.length > 0
+                          ? `全部房间（${activeZone.roomIds.length} 间）`
+                          : activeZone.roomIds.map(id => draft.plan.rooms.find(r => r.id === id)?.name || '房间').join('、')}
+                    </span>
+                    <span className="scope-action-cue">选择房间 ▾</span>
                   </summary>
                   <ZonePanel
                     plan={draft.plan}
@@ -1706,6 +1719,14 @@ function Workbench() {
                     }}
                   />
                 </details>
+              </section>
+
+              <section className="panel-step-card step-tile">
+                <div className="step-head">
+                  <span className="step-num">02</span>
+                  <h2>瓷砖条件</h2>
+                  <span className="step-meta">{Number.isFinite(shownTileWidth) ? shownTileWidth : formDesign.tile.widthMm}×{Number.isFinite(shownTileHeight) ? shownTileHeight : formDesign.tile.heightMm} mm</span>
+                </div>
                 {parametersPending && (
                   <p className="pending-parameters" role="status">
                     {activeZone && draft.pendingDesigns?.[activeZone.id]
@@ -1729,7 +1750,7 @@ function Workbench() {
                       <input aria-label="砖长（mm）" name="height" type="number" min="0.01" step="any" required defaultValue={formDesign.tile.heightMm} />
                     </div>
                   </div>
-                  <div className="fields compact-pattern-row">
+                  <div className={'compact-pattern-row' + (selectedPattern === 'staggered' ? ' fields' : '')}>
                     <label>铺贴方式<select name="pattern" defaultValue={formDesign.layout.pattern}><option value="straight">正铺</option><option value="staggered">错缝铺设</option></select></label>
                     <label hidden={selectedPattern !== 'staggered'}>错缝比例（%）<input name="staggerPercent" aria-label="错缝比例（百分比）" type="number" min="0.001" max="99.999" step="any" list="stagger-presets" required={selectedPattern === 'staggered'} disabled={selectedPattern !== 'staggered'} defaultValue={(formDesign.layout.staggerRatio??.5)*100}/><datalist id="stagger-presets"><option value="50">二分之一错缝</option><option value="33.33333333333333">三分之一错缝</option><option value="25">四分之一错缝</option></datalist></label>
                   </div>
@@ -1752,20 +1773,25 @@ function Workbench() {
                   onChange={surfaces=>{if(currentDraft.current.plan.id===draft.plan.id){setCandidates([]);setPreviewResult(undefined);commitDraft({...currentDraft.current,surfaces});}}}/>
               </section>
 
-              <section className="section settings-card results material-summary-card">
-                <div className="section-head-row">
-                  <h2 className="section-eyebrow">材料核算</h2>
-                  {viewingCandidate && <button className="text-action" onClick={() => setPreviewResult(undefined)}>返回已应用方案</button>}
+              <section className="panel-step-card step-result results material-summary-card">
+                <div className="step-head">
+                  <span className="step-num">03</span>
+                  <h2>材料用量</h2>
+                  <span className="step-meta">
+                    {viewingCandidate ? <button className="text-action" onClick={() => setPreviewResult(undefined)}>返回已应用</button>
+                      : activeResult ? '已计算' : '待计算'}
+                  </span>
                 </div>
                 {activeZone&&(failedZones[activeZone.id]||draft.pendingDesigns?.[activeZone.id]||lastValidReference)&&activeResult&&<p className="muted" role="status">最后有效方案 · {activeResult.tile.widthMm}×{activeResult.tile.heightMm} mm · {activeResult.layout.angleDegrees}°{lastValidReference?'（旧版本参考）':''}</p>}
                 {parametersPending && activeResult && <p className="muted">修改前结果 · {activeResult.tile.widthMm}×{activeResult.tile.heightMm} mm</p>}
                 {activeResult ? (
                   <MaterialEstimatePanel result={activeResult} conditions={materialConditionsFor(!viewingCandidate&&activeSnapshot?activeSnapshot.design:activeDesign)} surfaces={!viewingCandidate&&activeSnapshot?activeSnapshot.surfaces:draft.surfaces} onEstimate={estimate=>setMaterialTextures(previous=>{const next={...previous};if(estimate)next[activeResult.zoneId]={layoutId:activeResult.id,surfaceKey:surfaceRevision(!viewingCandidate&&activeSnapshot?activeSnapshot.surfaces:draft.surfaces),estimate};else delete next[activeResult.zoneId];return next;})} />
-                ) : <p className="muted">点击下方「开始铺设」查看用砖量。</p>}
-                {draft.plan.rooms.length > 1 && <ProjectMaterialSummary draft={draft} results={zoneResults} />}
-              </section>
+                ) : <p className="muted step-empty-note">设置好范围与瓷砖后，点击下方「开始铺设」。</p>}
+                {draft.plan.rooms.length > 1 && Object.keys(zoneResults).length > 0 && <ProjectMaterialSummary draft={draft} results={zoneResults} />}
 
-               {activeZone ? <OptimizationPanel key={JSON.stringify([draft.plan.revision,activeZone,activeDesign,draft.surfaces])} draft={draft} zone={activeZone} design={activeDesign} busy={busy} onPreview={setPreviewResult} onApply={applyCandidate} onConditionsChange={setMaterialConditions} baseline={baselineResult && {result:baselineResult,stockCount:baselineStock}} previewedId={previewResult?.id}/> : <section className="section settings-card"><h2 className="section-eyebrow">智能优化</h2><p className="muted">先选择铺贴房间。</p></section>}
+                <div className="step-subdivider" />
+                {activeZone ? <OptimizationPanel key={JSON.stringify([draft.plan.revision,activeZone,activeDesign,draft.surfaces])} draft={draft} zone={activeZone} design={activeDesign} busy={busy} onPreview={setPreviewResult} onApply={applyCandidate} onConditionsChange={setMaterialConditions} baseline={baselineResult && {result:baselineResult,stockCount:baselineStock}} previewedId={previewResult?.id}/> : <p className="muted">先选择铺贴房间。</p>}
+              </section>
             </>
           )}
         </aside>

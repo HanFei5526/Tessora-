@@ -325,23 +325,37 @@ export function DesignCopilotPanel(props: Props) {
     </form>
   );
 
-  return <section className="section settings-card assistant-workflow">
+  return <section className="assistant-workflow">
     <p className="assistant-inline-meta">
       {zone.name || '已选区域'} · {design.tile.widthMm}×{design.tile.heightMm} mm · <span className="assistant-shared-conditions">沿用设计设置（切缝 {kerfMm} mm）</span>
     </p>
     {configured === false ? (
       <>
-        <p className="muted">AI 排砖暂未连接，可先直接用下方文字生成砖面。</p>
-        <PatternTilePanel key={JSON.stringify(design.tile)} tile={design.tile} busy={busy} prompt={patternPrompt} standalone onApply={props.onApplySurface} />
-        <details className="quiet-fold">
-          <summary>自然语言排砖（未连接）</summary>
-          {intentForm}
-        </details>
+        <div className="panel-step-card">
+          <div className="step-head">
+            <span className="step-num">01</span>
+            <h2>文字生成砖面</h2>
+            <span className="step-meta">当前可用</span>
+          </div>
+          <PatternTilePanel key={JSON.stringify(design.tile)} tile={design.tile} busy={busy} prompt={patternPrompt} standalone onApply={props.onApplySurface} />
+        </div>
+        <div className="panel-step-card">
+          <details className="quiet-fold assistant-disabled-fold">
+            <summary>自然语言排砖（DeepSeek 未连接）</summary>
+            {intentForm}
+          </details>
+        </div>
       </>
     ) : (
       <>
-        {intentForm}
-        <p className="muted assistant-footnote">仅发送描述与角度约束；户型与计算留在本机。</p>
+        <div className="panel-step-card">
+          <div className="step-head">
+            <span className="step-num">01</span>
+            <h2>自然语言排砖</h2>
+          </div>
+          {intentForm}
+          <p className="muted assistant-footnote">仅发送描述与角度约束；户型与计算留在本机。</p>
+        </div>
       </>
     )}
     <div className={running ? 'assistant-calculation-progress' : undefined} role="status" aria-atomic="true">

@@ -22,7 +22,10 @@ export function ProductPages({page,projects,onNavigate,onCreate,onManage,onImpor
     const root = pageRef.current;
     if (page !== 'home' || !root || !('IntersectionObserver' in window) ||
         window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const sections = root.querySelectorAll<HTMLElement>('.home-heading, .product-card, .recent-projects');
+    const sections = Array.from(root.querySelectorAll<HTMLElement>('.home-heading, .product-card, .recent-projects'));
+    const rootBottom = root.getBoundingClientRect().bottom;
+    const belowFold = sections.filter(section => section.getBoundingClientRect().top >= rootBottom - 12);
+    if (!belowFold.length) return;
     const observer = new IntersectionObserver(entries => {
       for (const entry of entries) {
         if (!entry.isIntersecting) continue;
@@ -30,7 +33,7 @@ export function ProductPages({page,projects,onNavigate,onCreate,onManage,onImpor
         observer.unobserve(entry.target);
       }
     }, { root, threshold: 0.08, rootMargin: '0px 0px -24px 0px' });
-    sections.forEach(section => {
+    belowFold.forEach(section => {
       section.dataset.reveal = 'pending';
       observer.observe(section);
     });
@@ -42,7 +45,7 @@ export function ProductPages({page,projects,onNavigate,onCreate,onManage,onImpor
     return () => {
       observer.disconnect();
       root.removeEventListener('focusin', revealFocused);
-      sections.forEach(section => section.removeAttribute('data-reveal'));
+      belowFold.forEach(section => section.removeAttribute('data-reveal'));
     };
   }, [page]);
   const [showDeleted,setShowDeleted]=useState(false);

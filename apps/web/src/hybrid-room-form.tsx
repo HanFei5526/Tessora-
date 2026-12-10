@@ -129,8 +129,8 @@ export function HybridRoomForm({
     <>
       {wall && (
         <section className="section">
-          <h2>这面墙的厚度</h2>
-          <p className="muted">墙长 {wallLength} mm。只修改选中墙段，其他墙厚保持不变；共用这面墙的房间会同步更新。</p>
+          <h2>墙体 · {wallLength} mm</h2>
+          <p className="muted">只修改所选墙段，相邻房间净边界同步更新。</p>
           <form onSubmit={submitWallEdit} key={wall.id + ':' + wall.thickness + ':' + wall.axis.flat().join(',')}>
             <div className="fields">
               <label>墙厚（mm）<input aria-label="选中墙厚（毫米）" name="thickness" list="wall-thickness-options" type="number" min="1" step="any" required defaultValue={wall.thickness} /></label>
@@ -211,9 +211,8 @@ export function HybridRoomForm({
 
       {room && !wall && !opening && !column && (
         <section className="section">
-          <h2>当前房间属性</h2>
           <p className="muted">
-            来源：{room.wallBoundary ? '墙体派生（墙轴线与墙厚为权威）' : '净边界直绘'} · 净面积 {fmt.format(polygonArea(room.boundary) / 1e6)} m²
+            {room.wallBoundary ? '由围合墙体自动生成' : '手动绘制净边界'} · 净面积 {fmt.format(polygonArea(room.boundary) / 1e6)} m²
           </p>
           <label>
             房间名称
@@ -246,23 +245,26 @@ export function HybridRoomForm({
       )}
 
       <details className="section" open={!room}>
-        <summary>{south ? '编辑矩形墙体模型' : '按尺寸新建矩形房间'}</summary>
+        <summary>{south ? '编辑矩形房间尺寸' : '按尺寸新建矩形房间'}</summary>
         <form onSubmit={submitRect}>
           <div className="fields">
-            <label>起点 X（mm）<input name="x" type="number" step="any" required defaultValue={originX} /></label>
-            <label>起点 Y（mm）<input name="y" type="number" step="any" required defaultValue={originY} /></label>
-            <label>轴线宽（mm）<input name="width" type="number" step="any" min="1" required defaultValue={south ? south.axis[1][0] - originX : 4200} /></label>
-            <label>轴线长（mm）<input name="height" type="number" step="any" min="1" required defaultValue={east ? east.axis[1][1] - originY : 3200} /></label>
-            <>
-              <label>统一墙厚（mm）<input name="thickness" list="wall-thickness-options" type="number" min="1" step="any" required defaultValue={south?.thickness ?? defaultWallThickness} /></label>
+            <label>房间宽（mm）<input name="width" type="number" step="any" min="1" required defaultValue={south ? south.axis[1][0] - originX : 4200} /></label>
+            <label>房间长（mm）<input name="height" type="number" step="any" min="1" required defaultValue={east ? east.axis[1][1] - originY : 3200} /></label>
+            <label>墙厚（mm）<input name="thickness" list="wall-thickness-options" type="number" min="1" step="any" required defaultValue={south?.thickness ?? defaultWallThickness} /></label>
+          </div>
+          <details className="subform">
+            <summary>坐标与南墙门洞选项</summary>
+            <div className="fields">
+              <label>起点 X（mm）<input name="x" type="number" step="any" required defaultValue={originX} /></label>
+              <label>起点 Y（mm）<input name="y" type="number" step="any" required defaultValue={originY} /></label>
               <label>南墙门洞宽（mm）<input name="door-width" type="number" min="0" step="any" required defaultValue={door ? door.spanMm[1] - door.spanMm[0] : 0} /></label>
               <label>沿南墙偏移（mm）<input name="door-offset" type="number" min="0" step="any" required defaultValue={door?.spanMm[0] ?? 600} /></label>
-            </>
-          </div>
-          <p className="muted">以墙轴线作为尺寸基准。门洞宽度为 0 时保留整墙。</p>
+            </div>
+            <p className="muted">长宽以墙体中心线为准；门洞宽为 0 时保留整墙。</p>
+          </details>
           <div className="run-actions">
-            <button type="submit" value="add">新增房间</button>
-            {canUpdateRect && <button type="submit" value="update">{south ? '更新墙组' : '替换选中房间'}</button>}
+            <button type="submit" className={!room ? 'primary' : undefined} value="add">新增房间</button>
+            {canUpdateRect && <button type="submit" className="primary" value="update">{south ? '更新墙组' : '替换选中房间'}</button>}
           </div>
         </form>
       </details>

@@ -104,6 +104,7 @@ interface PreviewProps {
   readonly snapOptions: SnapOptions;
   readonly underlay?: UnderlayConfig;
   readonly fitTrigger?: number;
+  readonly zoomStep?: { readonly id: number; readonly factor: number };
   readonly onHoverPoint?: (point: Point | undefined) => void;
   readonly onAdd: (point: Point) => void;
   readonly narrowThresholdMm?: number;
@@ -117,7 +118,7 @@ interface PreviewProps {
 
 export function PlanPreview({
   surfaces, plan, name, selected, marqueeMode = false, selections = [], onBoxSelect, activeZoneId, zones = [], zoneTiles, toolMode, drawing,
-  snapOptions, underlay, fitTrigger = 0, narrowThresholdMm = 50,
+  snapOptions, underlay, fitTrigger = 0, zoomStep, narrowThresholdMm = 50,
   onHoverPoint, onAdd, onPlaceOpening, onOpeningDrag, onSelect, onVertex, onVertexDrag, onGridDrag,
 }: PreviewProps) {
   const boxGesture = useRef<{id: number; x: number; y: number; additive: boolean} | undefined>(undefined);
@@ -136,10 +137,14 @@ export function PlanPreview({
   const [customBox, setCustomBox] = useState<[number, number, number, number] | null>(null);
   const [hoverSnap, setHoverSnap] = useState<{ point: Point; guides: readonly SnapGuide[] } | null>(null);
   const [wallHoverId, setWallHoverId] = useState<string | null>(null);
+  const [showAlignHints, setShowAlignHints] = useState(false);
+  const alignHintTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   useEffect(() => {
     setCustomBox(null);
   }, [fitTrigger]);
+
+  useEffect(() => () => clearTimeout(alignHintTimer.current), []);
 
   const shapes = [
     ...plan.rooms.map(room => ({ id: room.id, shape: room.boundary, kind: 'room' as const, isWall: Boolean(room.wallBoundary), isColumn: false })),
@@ -169,11 +174,21 @@ export function PlanPreview({
   const [baseX, baseY, baseWidth, baseHeight] = parseViewBox(autoBoxStr);
   const activeBox = customBox ?? [baseX - baseWidth * .28, baseY - baseHeight * .25,
     baseWidth * 1.56, baseHeight * 1.5] as [number, number, number, number];
+  useEffect(() => {
+    if (!zoomStep || zoomStep.id === 0) return;
+    setCustomBox(current => {
+      const [vx, vy, vw, vh] = current ?? [baseX - baseWidth * .28, baseY - baseHeight * .25,
+        baseWidth * 1.56, baseHeight * 1.5];
+      const nextW = Math.max(200, Math.min(200000, vw * zoomStep.factor));
+      const nextH = Math.max(200, Math.min(200000, vh * zoomStep.factor));
+      return [vx + (vw - nextW) / 2, vy + (vh - nextH) / 2, nextW, nextH];
+    });
+  }, [zoomStep]);
   const isDrawing = Boolean(drawing);
   useEffect(() => {
     if (isDrawing) setCustomBox(current => current ?? activeBox);
   }, [isDrawing]);
-  const alignedWalls = !drawing && toolMode === 'select'
+  const alignedWalls = showAlignHints && !drawing && toolMode === 'select'
     ? gridWallAlignment(zoneTiles.find(layer => layer.zoneId === activeZoneId)?.tiles ?? [],
       plan.rooms.filter(room => zones.find(zone => zone.id === activeZoneId)?.roomIds.includes(room.id)), [0, 0], 0.1) : [];
   const viewBox = activeBox.join(' ');
@@ -288,6 +303,8 @@ export function PlanPreview({
       const y = event.clientY - drag.origin[1];
       if (!drag.moved && Math.hypot(x, y) < 3) return;
       drag.moved = true;
+      clearTimeout(alignHintTimer.current);
+      setShowAlignHints(true);
       const delta = new DOMPoint(x, y, 0, 0).matrixTransform(drag.transform);
       onGridDrag([delta.x, -delta.y], 'move');
       return;
@@ -373,6 +390,9 @@ export function PlanPreview({
     const drag = gridGesture.current;
     if (!drag || drag.id !== event.pointerId) return;
     gridGesture.current = undefined;
+    clearTimeout(alignHintTimer.current);
+    const delay = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 0 : 650;
+    alignHintTimer.current = setTimeout(() => setShowAlignHints(false), delay);
     if (drag.moved) {
       ignoreClick.current = true;
       setTimeout(() => { ignoreClick.current = false; }, 0);
@@ -691,8 +711,8 @@ export function PlanPreview({
             />
           ))}
           {hoverSnap.guides.some(guide => (guide.label?.includes('对齐') || guide.label?.includes('垂直') || guide.label === '平行' || guide.label?.startsWith('墙'))) && <text
-            className="alignment-hint" x={hoverSnap.point[0] + markRadius * 1.8}
-            y={-hoverSnap.point[1] - markRadius * 2} fontSize={markRadius * 2}>
+            className="alignment-hint" x={hoverSnap.point[0] + markRadius * 1.4}
+            y={-hoverSnap.point[1] - markRadius * 1.4} fontSize={markRadius * 1.35}>
             {hoverSnap.guides.filter(guide => (guide.label?.includes('对齐') || guide.label?.includes('垂直') || guide.label === '平行' || guide.label?.startsWith('墙'))).map(guide => guide.label).join(' · ')}
           </text>}
           <circle

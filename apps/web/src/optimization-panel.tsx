@@ -89,7 +89,7 @@ export function OptimizationPanel({draft,zone,design,busy,onPreview,onApply,onCo
       const candidates = [...new Map([computed.current,...computed.candidates].map(candidate=>[candidate.id,candidate])).values()];
       if (!candidates.length) throw Error('当前条件没有可比较方案，请检查砖面方向和材料条件。');
       setBatch({version:sourceVersion,controls:sourceControls,candidates,baseline});
-      setMessage(`已生成 ${candidates.length} 个实际方案，请预览后确认应用。`);
+      setMessage('');
     } catch (error) {
       if (mounted.current && request === sequence.current) setMessage(expired ? '方案生成超过30秒，请缩小铺贴区域后重试。'
         : error instanceof Error ? error.message : '方案生成失败，请重试。');
@@ -120,41 +120,54 @@ export function OptimizationPanel({draft,zone,design,busy,onPreview,onApply,onCo
     return `${delta > 0 ? '+' : ''}${format(delta, 1)} ${unit}`;
   }
   return <section className="section settings-card optimization-panel" aria-labelledby="optimization-heading">
-    <h2 id="optimization-heading">方案优化方向</h2>
-    <label>优化方向<select aria-label="方案优化方向" value={strategy} disabled={running} onChange={event=>setStrategy(event.target.value as DesignStrategy)}>
-      {strategies.map(item=><option key={item.value} value={item.value}>{item.label}</option>)}
-    </select></label>
-    <p className="muted">{strategies.find(item=>item.value===strategy)?.description}</p>
+    <h2 id="optimization-heading">方案优化</h2>
+    <div className="strategy-pills" role="radiogroup" aria-label="方案优化方向">
+      {strategies.map(item => (
+        <button key={item.value} type="button" role="radio"
+          aria-checked={strategy === item.value}
+          aria-pressed={strategy === item.value}
+          disabled={running}
+          title={item.description}
+          onClick={() => setStrategy(item.value)}>
+          {item.label}
+        </button>
+      ))}
+    </div>
     <details>
       <summary>计算条件{kerf.trim() ? ` · 切缝 ${kerf} mm` : ' · 请填写切缝'}</summary>
       <label>材料切缝（mm）<input aria-label="推荐材料切缝" type="number" min="0" step="any" value={kerf} disabled={running} onChange={event=>setKerf(event.target.value)}/></label>
       <label className="check-item"><input type="checkbox" checked={lockDirection} disabled={running} onChange={event=>setLockDirection(event.target.checked)}/>保持当前铺贴方向</label>
       <label className="check-item"><input type="checkbox" checked={allowRotation} disabled={running} onChange={event=>setAllowRotation(event.target.checked)}/>允许材料复用时旋转原砖90°</label>
       {onConditionsChange&&<button type="button" disabled={running||busy||kerf.trim()===''||!Number.isFinite(Number(kerf))||Number(kerf)<0} onClick={()=>onConditionsChange({kerfMm:Number(kerf),allowRotation})}>应用材料条件</button>}
-      <p className="muted">材料核算与方案优化共用此条件。材料规格保持不变，切缝不是通用施工标准。</p>
+      <p className="muted">材料核算与方案优化共用此条件，切缝不含施工预留损耗。</p>
     </details>
-    <div className="run-actions"><button className="primary" disabled={busy||running} onClick={()=>void generate()}>{running?'正在生成…':'生成优化方案'}</button>
-      {running&&<button onClick={()=>{invalidate();setRunning(false);setBatch(undefined);setMessage('已取消本次任务，后续返回结果不会应用。');}}>取消</button>}
+    <div className="run-actions"><button type="button" className="optimize-trigger" disabled={busy||running} onClick={()=>void generate()}>{running?'正在生成…':'生成优化方案'}</button>
+      {running&&<button type="button" onClick={()=>{invalidate();setRunning(false);setBatch(undefined);setMessage('已取消本次任务，后续返回结果不会应用。');}}>取消</button>}
     </div>
-    {message&&<p role="status">{message}</p>}
-    {comparison && <p className="muted">
-      已应用基线 · 原砖 {format(comparison.stockCount)} · 整砖覆盖 {percentage(measured('focus-full-tile-coverage'))}
-      {' · 最窄切片包络 '}{format(measured('min-cut-envelope-width'), 1)} mm
+    {message&&<p className="panel-status-msg" role="status">{message}</p>}
+    {comparison && <p className="muted baseline-summary">
+      当前方案 · 原砖 {format(comparison.stockCount)} 块 · 整砖 {percentage(measured('focus-full-tile-coverage'))}
+      {' · 最窄切边 '}{format(measured('min-cut-envelope-width'), 1)} mm
     </p>}
     {visible.map((candidate,index)=><div className="candidate" key={candidate.id}>
-      <strong>方案 {index+1}</strong>
-      <p>原砖 {format(candidate.pattern?.values['material-count'])} · 完整性 {percentage(candidate.pattern?.values['visual-integrity'])}</p>
-      <p className="muted">铺贴方向 {candidate.layout.angleDegrees}°</p>
-      {comparison && <p>
-        较已应用方案 · 原砖 {change(comparison.stockCount, candidate.pattern?.values['material-count'], '块')}
-        {' · 整砖覆盖 '}{change(measured('focus-full-tile-coverage'), candidate.pattern?.values['visual-integrity'], '个百分点', 100)}
-        {' · 最窄切片包络 '}{change(measured('min-cut-envelope-width'), candidate.pattern?.values['edge-width'], 'mm')}
+      <div className="candidate-head">
+        <strong>方案 {index+1}</strong>
+        <span>{candidate.layout.angleDegrees}°</span>
+      </div>
+      <dl className="candidate-kpis">
+        <div><dt>原砖</dt><dd>{format(candidate.pattern?.values['material-count'])}</dd></div>
+        <div><dt>整砖覆盖</dt><dd>{percentage(candidate.pattern?.values['visual-integrity'])}</dd></div>
+        <div><dt>最窄切边</dt><dd>{format(candidate.pattern?.values['edge-width'], 1)} mm</dd></div>
+      </dl>
+      {comparison && <p className="candidate-delta">
+        对比当前 · 原砖 {change(comparison.stockCount, candidate.pattern?.values['material-count'], '块')}
+        {' · 整砖 '}{change(measured('focus-full-tile-coverage'), candidate.pattern?.values['visual-integrity'], '%', 100)}
       </p>}
-      <div className="candidate-actions"><button disabled={busy||running} aria-pressed={candidate.id===previewedId} onClick={()=>select(candidate,false)}>预览</button><button disabled={busy||running||candidate.id!==previewedId} onClick={()=>select(candidate,true)}>确认应用</button></div>
+      <div className="candidate-actions"><button disabled={busy||running} aria-pressed={candidate.id===previewedId} onClick={()=>select(candidate,false)}>{candidate.id===previewedId?'预览中':'预览'}</button><button className={candidate.id===previewedId?'primary':undefined} disabled={busy||running||candidate.id!==previewedId} onClick={()=>select(candidate,true)}>确认应用</button></div>
       <details><summary>方案依据与限制</summary>
         <dl>{Object.entries(candidate.pattern?.values??{}).map(([id,value])=><div key={id}><dt>{({'material-count':'原砖投入（块）','material-waste':'切缝损耗（mm²）','material-offcut-area':'剩余可用材料面积（mm²）','visual-integrity':'整砖覆盖率','edge-width':'裁切包络宽度（mm）','pattern-direction-deviation':'花纹方向偏差（°）','pattern-edge-color-difference':'相邻砖面边缘色差','focus-full-tile-coverage':'重点范围整砖覆盖率','min-cut-envelope-width':'裁切包络宽度（mm）','joint-mirror-deviation':'砖缝对称偏差（mm）','reference-joint-distance':'参考线对齐偏差（mm）','pattern-adjacent-repeat-ratio':'相邻砖面重复比例','pattern-confirmed-relation-mismatch':'已确认拼接关系冲突数'} as Record<string,string>)[id]??id}</dt><dd>{format(value,4)}</dd></div>)}</dl>
         {!!candidate.pattern?.unavailableObjectives.length&&<p className="muted">部分目标缺少可比较证据，本次未计入：{candidate.pattern.unavailableObjectives.join('、')}</p>}
-        <p className="muted">有限搜索结果，不保证全局最优；材料数量为几何可行预估，不含采购备料。无统一审美总分。</p>
+        <p className="muted">有限搜索结果，不保证全局最优；材料数量为几何可行预估，不含采购备料。</p>
       </details>
     </div>)}
   </section>;

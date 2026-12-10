@@ -3,14 +3,17 @@ import type { TileSpec } from '@tessora/contracts';
 import { createTilePatternPreview } from './generated-tile';
 import type { TileSurface } from './tile-surfaces';
 
-export function PatternTilePanel({ tile, busy, prompt, onApply }: {
-  tile: TileSpec; busy: boolean; prompt?: { text: string }; onApply: (face: TileSurface) => Promise<boolean>;
+export function PatternTilePanel({ tile, busy, prompt, defaultOpen = false, onApply }: {
+  tile: TileSpec; busy: boolean; prompt?: { text: string }; defaultOpen?: boolean; onApply: (face: TileSurface) => Promise<boolean>;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const [description, setDescription] = useState('');
   const [face, setFace] = useState<TileSurface>();
   const [working, setWorking] = useState(false);
   const [feedback, setFeedback] = useState('');
+  useEffect(() => {
+    if (defaultOpen) setOpen(true);
+  }, [defaultOpen]);
   function generate(input: string) {
     try {
       setFace(createTilePatternPreview(input, tile));

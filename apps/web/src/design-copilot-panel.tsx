@@ -305,14 +305,14 @@ export function DesignCopilotPanel(props: Props) {
   }
 
   return <section className="section settings-card assistant-workflow">
-    <p className="assistant-context">当前区域 · {zone.name || '已选铺贴范围'} · 瓷砖 {design.tile.widthMm} × {design.tile.heightMm} mm</p>
-    <p className="muted">{configured === false
-      ? 'DeepSeek 暂不可用。可在设计设置中手动计算和优化。'
-      : '发送时，DeepSeek 读取你的描述及已锁定角度。户型、底图和计算结果留在本地。'}</p>
-    <p className="assistant-shared-conditions">沿用设计设置 · 材料切缝 {kerfMm} mm · 余料旋转{allowMaterialRotation ? '允许' : '不允许'}。可切回「设计设置」调整。</p>
+    <div className="assistant-context-bar">
+      <span>{zone.name || '已选铺贴范围'} · {design.tile.widthMm} × {design.tile.heightMm} mm</span>
+      <span className="assistant-shared-conditions">沿用设计设置 · 切缝 {kerfMm} mm · 余料旋转{allowMaterialRotation ? '允许' : '不允许'}</span>
+    </div>
+    {configured === false && <p className="assistant-notice">DeepSeek 暂不可用，可先用下方「文字生成砖面」或在设计设置中手动优化。</p>}
     <form aria-busy={running} onSubmit={event => { event.preventDefault(); void run(); }}>
-      <label>{followingUp ? '补充设计条件' : '你希望怎样改善这个空间？'}
-        <textarea aria-label="协同设计意图" rows={4} maxLength={1800} disabled={running} value={text}
+      <label>{followingUp ? '补充设计条件' : '描述你想改善的方向'}
+        <textarea aria-label="协同设计意图" rows={3} maxLength={1800} disabled={running} value={text}
           onChange={event => setText(event.target.value)} placeholder="例如：尽量让门口铺整砖，保持当前铺贴方向" />
       </label>
       {doorIntent && openingCount > 0 && <p className="muted">将自动核验当前铺贴区的全部 {openingCount} 个已建模门洞。</p>}
@@ -328,6 +328,7 @@ export function DesignCopilotPanel(props: Props) {
         {running && <button type="button" onClick={cancel}>取消任务</button>}
       </div>
     </form>
+    {configured !== false && <p className="muted assistant-footnote">仅发送描述与角度约束；户型、底图和计算留在本机。</p>}
     <div className={running ? 'assistant-calculation-progress' : undefined} role="status" aria-atomic="true">
       {running && <span className="assistant-calculation-spinner" aria-hidden="true" />}
       <span>{message}</span>
@@ -357,24 +358,30 @@ export function DesignCopilotPanel(props: Props) {
         missedDoors.has(opening.id) ? [`门洞 ${index + 1}`] : []);
       const isPreview = previewed === candidate.id;
       return <article className="candidate" key={candidate.id}>
-        <strong>{index === 0 ? '推荐方案' : `备选方案 ${index}`}</strong>
+        <div className="candidate-head">
+          <strong>{index === 0 ? '推荐方案' : `备选方案 ${index}`}</strong>
+          <span>{format.format(candidate.layout.angleDegrees)}°</span>
+        </div>
         {index === 0 && <p className="muted">本次搜索中，{ranking}</p>}
-        {doorCovered && <p>全部 {openingCount} 个门洞的整砖要求已验证</p>}
+        {doorCovered && <p className="candidate-doorway-pass">全部 {openingCount} 个门洞入口已覆盖整砖</p>}
         {doorwayMetric && !doorCovered && <p className="candidate-doorway-tradeoff">
           入口整砖覆盖 {values?.['doorway-full-tile'] ?? 0}/{doorways.length} 处
           {missedLabels.length > 0 && ` · 未满足：${missedLabels.join('、')}`}
         </p>}
-        <p>角度 {format.format(candidate.layout.angleDegrees)}° · 起铺点 {candidate.layout.offsetMm.map(n => format.format(n)).join('，')} mm</p>
-        <p>{design.focus ? '重点范围整砖覆盖' : '整砖覆盖'} {typeof integrity === 'number' ? percent.format(integrity) : '缺少证据'}
-          {' · 最窄切片包络 '}{typeof edge === 'number' ? format.format(edge) + ' mm' : '无测量值'}
-          {' · 原砖 '}{typeof count === 'number' ? count + ' 块' : '未核算'}</p>
-        <button disabled={busy || running} aria-pressed={isPreview} onClick={() => isPreview ? clearPreview() : preview(candidate)}>
-          {isPreview ? '退出预览' : '预览'}
-        </button>
-        <button disabled={busy || running || !isPreview} onClick={() => void apply(candidate)}>确认应用</button>
+        <dl className="candidate-kpis">
+          <div><dt>原砖</dt><dd>{typeof count === 'number' ? count : '—'}</dd></div>
+          <div><dt>整砖覆盖</dt><dd>{typeof integrity === 'number' ? percent.format(integrity) : '—'}</dd></div>
+          <div><dt>最窄切边</dt><dd>{typeof edge === 'number' ? format.format(edge) + ' mm' : '—'}</dd></div>
+        </dl>
+        <div className="candidate-actions">
+          <button disabled={busy || running} aria-pressed={isPreview} onClick={() => isPreview ? clearPreview() : preview(candidate)}>
+            {isPreview ? '退出预览' : '预览'}
+          </button>
+          <button className={isPreview ? 'primary' : undefined} disabled={busy || running || !isPreview} onClick={() => void apply(candidate)}>确认应用</button>
+        </div>
       </article>;
     })}
-    <PatternTilePanel key={JSON.stringify(design.tile)} tile={design.tile} busy={busy} prompt={patternPrompt} onApply={props.onApplySurface} />
+    <PatternTilePanel key={JSON.stringify(design.tile)} tile={design.tile} busy={busy} prompt={patternPrompt} defaultOpen={configured === false} onApply={props.onApplySurface} />
     {current?.result.audit.length ? <details><summary>计算依据</summary>
       <ul>{current.result.audit.map((entry, index) => <li key={index}>
         {entry.tool === 'design.read-context' ? '读取当前铺贴区'

@@ -26,9 +26,8 @@ import { validateLayoutParameters, validatePolygon, validateTileSpec } from '@te
 import type { FloorPlan, Point, TileSpec, TilingZone } from '@tessora/contracts';
 import { fixtures } from '@tessora/fixtures';
 import {
-  recognizeWallRooms, removeWall, removeOpening, addWallSegment, updateRectangularRoom, detectPlanConflicts, placeOpening, rectangle,
+  recognizeWallRooms, removeWall, removeOpening, addWallSegment, detectPlanConflicts, placeOpening, rectangle,
 } from '@tessora/spatial';
-import { parseQuickDesign } from './quick-design';
 import { HybridRoomForm } from './hybrid-room-form';
 import { defaultColumnSizeMm, PlanPreview } from './plan-preview';
 import type { CanvasToolMode, DoorDragTarget, ShapeSelection, UnderlayConfig } from './plan-preview';
@@ -90,10 +89,12 @@ function ensureZonesForPlan(
   return { zones: nextZones, zoneDesigns: nextDesigns, activeZoneId: resolvedActive };
 }
 
-function DesignSidebarTabs({ assistant, onChange }: { assistant: boolean; onChange: (value: boolean) => void }) {
+function DesignSidebarTabs({ assistant, onChange, launchClass = false }: { assistant: boolean; onChange: (value: boolean) => void; launchClass?: boolean }) {
   return <div className="design-sidebar-tabs" role="tablist" aria-label="设计侧栏">
-    <button role="tab" aria-selected={!assistant} onClick={() => onChange(false)}>设计设置</button>
-    <button role="tab" aria-selected={assistant} onClick={() => onChange(true)}>设计助手</button>
+    <button type="button" role="tab" aria-selected={!assistant} onClick={() => onChange(false)}>设计设置</button>
+    <button type="button" role="tab" className={launchClass ? 'ai-launch' : undefined} aria-selected={assistant} onClick={() => onChange(true)}>
+      <StudioIcon name="sparkle" /><span>设计助手</span>
+    </button>
   </div>;
 }
 
@@ -133,7 +134,6 @@ function Workbench() {
   const [propertiesOpen, setPropertiesOpen] = useState(true);
   const narrowThreshold = 50;
   const [showAssist, setShowAssist] = useState(false);
-  const [quickText, setQuickText] = useState('');
   const [assistantHistory,setAssistantHistory] = useState<readonly AssistantHistoryEntry[]>([]);
   const [fixtureId, setFixtureId] = useState('');
   const [toolMode, setToolMode] = useState<CanvasToolMode>('wall');
@@ -150,8 +150,10 @@ function Workbench() {
   const [multiSelection, setMultiSelection] = useState<ShapeSelection[]>([]);
   const [vertex, setVertex] = useState(0);
   const [fitTrigger, setFitTrigger] = useState(0);
+  const [zoomStep, setZoomStep] = useState<{ id: number; factor: number }>({ id: 0, factor: 1 });
   const [underlay, setUnderlay] = useState<UnderlayConfig | undefined>(undefined);
   const [calibrateDistanceMm, setCalibrateDistanceMm] = useState(4000);
+  const tilingFormRef = useRef<HTMLFormElement>(null);
 
   const [materialTextures,setMaterialTextures] = useState<Readonly<Record<string,{layoutId:string;surfaceKey:string;estimate:MaterialEstimate}>>>({});
   const [zoneResults, setZoneResults] = useState<Readonly<Record<string, StudioResult>>>({});
@@ -168,6 +170,12 @@ function Workbench() {
   const [failedZones,setFailedZones]=useState<Readonly<Record<string,string>>>({});
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
+  const statusIsError = /失败|错误|无法|冲突|覆盖重叠|超出|请检查|未识别|需要重新计算|旧版本|暂不可用|已取消|上限|尚未|拒绝/.test(status);
+  useEffect(() => {
+    if (!status || statusIsError) return;
+    const timer = setTimeout(() => setStatus(''), 2800);
+    return () => clearTimeout(timer);
+  }, [status, statusIsError]);
 
   const activeProject = useRef<ProjectRecord | undefined>(undefined);
   const [projects, setProjects] = useState<ProjectRecord[]>([]);
@@ -359,13 +367,19 @@ function Workbench() {
   const activeDesign: ZoneDesign = (activeZone && zoneDesigns[activeZone.id]) ?? { tile: draft.tile, layout: draft.layout };
   const formDesign = (activeZone&&draft.pendingDesigns?.[activeZone.id])??activeDesign;
   const formKey = activeZoneId + ':' + JSON.stringify([formDesign.tile, formDesign.layout, activeDesign.focus]);
-  const [formEdits, setFormEdits] = useState({key: '', dirty: false, pattern: 'straight'});
+  const [formEdits, setFormEdits] = useState({key: '', dirty: false, pattern: 'straight', width: 0, height: 0, angle: 0});
   const formChanged = formEdits.key === formKey && formEdits.dirty;
   const selectedPattern = formEdits.key === formKey ? formEdits.pattern : formDesign.layout.pattern;
+  const shownTileWidth = formEdits.key === formKey ? formEdits.width : formDesign.tile.widthMm;
+  const shownTileHeight = formEdits.key === formKey ? formEdits.height : formDesign.tile.heightMm;
+  const shownAngle = formEdits.key === formKey ? formEdits.angle : (((formDesign.layout.angleDegrees % 360) + 360) % 360);
   const parametersPending = formChanged || Boolean(activeZone && draft.pendingDesigns?.[activeZone.id]);
   function trackParameterEdits(form: HTMLFormElement) {
     const values = new FormData(form);
     const pattern = String(values.get('pattern'));
+    const width = Number(values.get('width'));
+    const height = Number(values.get('height'));
+    const angle = Number(values.get('direction'));
     const pairs: [string, number][] = [
       ['width', formDesign.tile.widthMm], ['height', formDesign.tile.heightMm],
       ['joint', formDesign.layout.jointMm],
@@ -374,7 +388,25 @@ function Workbench() {
     if (pattern === 'staggered') pairs.push(['staggerPercent', (formDesign.layout.staggerRatio ?? .5) * 100]);
     const dirty = pattern !== formDesign.layout.pattern ||
       pairs.some(([field, original]) => values.get(field) === '' || Number(values.get(field)) !== original);
-    setFormEdits({key: formKey, dirty, pattern});
+    setFormEdits({key: formKey, dirty, pattern, width, height, angle});
+  }
+  function applyTilePreset(w: number, h: number) {
+    const form = tilingFormRef.current;
+    if (!form) return;
+    const wInput = form.elements.namedItem('width') as HTMLInputElement | null;
+    const hInput = form.elements.namedItem('height') as HTMLInputElement | null;
+    if (!wInput || !hInput) return;
+    wInput.value = String(w);
+    hInput.value = String(h);
+    trackParameterEdits(form);
+  }
+  function applyAnglePreset(deg: number) {
+    const form = tilingFormRef.current;
+    if (!form) return;
+    const dInput = form.elements.namedItem('direction') as HTMLInputElement | null;
+    if (!dInput) return;
+    dInput.value = String(deg);
+    trackParameterEdits(form);
   }
 
   const activeSnapshot = activeZone?draft.appliedPlans?.[activeZone.id]:undefined;
@@ -442,59 +474,6 @@ function Workbench() {
     };
     commitDraft(nextDraft);
     if (focusRoomId) setSelection({ kind: 'room', id: focusRoomId });
-  }
-
-  async function submitQuickDesign(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    try {
-      const intent = parseQuickDesign(quickText);
-      let plan = draft.plan;
-      let room = selectedRoom;
-      if (intent.roomName && !intent.room) {
-        room = plan.rooms.find(item => item.name === intent.roomName);
-        if (!room) throw new Error('请先选中对应房间，或补充它的长宽和单位。');
-      }
-      if (intent.room) {
-        const id = newLocalId();
-        const maxX = Math.max(0, ...plan.rooms.flatMap(item => item.boundary.outer.map(([x]) => x)));
-        const result = updateRectangularRoom(plan, {
-          id, origin: [plan.rooms.length ? maxX + 800 : 0, 0],
-          width: intent.room[0] + defaultWallThickness, height: intent.room[1] + defaultWallThickness, thickness: defaultWallThickness,
-        }, newLocalId());
-        if (!result.ok) throw new Error(result.issues.map(issue => issue.message).join(' '));
-        plan = { ...result.value, rooms: result.value.rooms.map(item => item.id === id ? { ...item, name: intent.roomName } : item) };
-        room = plan.rooms.find(item => item.id === id);
-      }
-      if (!room && plan.rooms.length === 1) room = plan.rooms[0];
-      if (!room) throw new Error('请先画出并选中房间，或在这句话中补充矩形房间长宽及单位。');
-      const tile = validateTileSpec({
-        ...activeDesign.tile,
-        ...(intent.tile ? { widthMm: intent.tile[0], heightMm: intent.tile[1] } : {}),
-      });
-      const layout = validateLayoutParameters({
-        ...activeDesign.layout, angleDegrees: 0,
-        jointMm: intent.jointMm ?? activeDesign.layout.jointMm,
-      });
-      if (!tile.ok || !layout.ok) throw new Error('瓷砖尺寸或缝宽无效，请检查。');
-      const zone: TilingZone = {
-        id: newLocalId(), name: room.name ?? '当前房间',
-        roomIds: [room.id], tileId: tile.value.id, mode: 'independent',
-      };
-      const design = { tile: tile.value, layout: layout.value };
-      const next: Draft = {
-        ...draft, plan, tile: tile.value, layout: layout.value,
-        zones: [...zones, zone], activeZoneId: zone.id,
-        zoneDesigns: { ...zoneDesigns, [zone.id]: design },
-      };
-      commitDraft(next);
-      setSelection({ kind: 'room', id: room.id });
-      setStudioMode('tiling');
-      switchCanvasTool('select');
-      setFitTrigger(value => value + 1);
-      await computeZone(next, zone, design, true);
-    } catch (error) {
-      setStatus(error instanceof Error ? error.message : '请补充空间尺寸与设计意向。');
-    }
   }
 
   function switchCanvasTool(mode: CanvasToolMode) {
@@ -779,6 +758,17 @@ function Workbench() {
           const dir = hoverPoint ?? [anchor[0] + 1000, anchor[1]];
           const nextPt = pointAtLength(anchor, dir, len);
           if (nextPt) appendPoint(nextPt);
+        }
+      }
+      if (!modifier && !event.altKey && (!drawing || drawing.points.length === 0)) {
+        const key = event.key.toLowerCase();
+        if (key === 'v') { event.preventDefault(); switchCanvasTool('select'); return; }
+        if (key === 'h') { event.preventDefault(); switchCanvasTool('pan'); return; }
+        if (key === 'f') { event.preventDefault(); setFitTrigger(v => v + 1); return; }
+        if (studioMode === 'spatial') {
+          if (key === 'w') { event.preventDefault(); switchCanvasTool('wall'); return; }
+          if (key === 'd') { event.preventDefault(); switchCanvasTool('opening'); return; }
+          if (key === 'c') { event.preventDefault(); switchCanvasTool('column'); return; }
         }
       }
     }
@@ -1295,34 +1285,59 @@ function Workbench() {
       <input ref={importInputRef} type="file" accept=".json,.tessora.json" hidden onChange={importProjectJson} />
       <nav className="product-header" aria-label="产品导航">
         <button className="product-brand" onClick={()=>setProductPage('home')}><span className="product-mark" aria-hidden="true"><i/><i/><i/><i/></span>tessora <small>序格</small></button>
-        <div className="product-breadcrumb">{productPage==='studio' && <><button onClick={()=>setProductPage('projects')}>我的项目</button><span>/</span><span>{activeProject.current?.name || '新建设计'}</span></>}</div>
-        <button aria-current={productPage==='home'?'page':undefined} onClick={()=>setProductPage('home')}>首页</button>
-        <button aria-current={productPage==='projects'?'page':undefined} onClick={()=>{void projectRepository.list().then(setProjects);setProductPage('projects');}}>我的项目</button>
-        {activeProject.current && <button onClick={()=>setProductPage('studio')}>继续设计</button>}
-      </nav>
-      {productPage!=='studio' && <ProductPages page={productPage} projects={projects} onNavigate={setProductPage} onCreate={showProjectForm}
-        onManage={(action,project)=>void manageProject(action,project)} onImport={()=>{setProductPage('studio');setTimeout(()=>importInputRef.current?.click(),0);}} />}
-      <div className="workbench-shell" hidden={productPage!=='studio'}>
-      <header className="project-bar">
-        <div className="identity"><span className="mark" aria-hidden="true" /><div><strong>Tessora</strong><span>序格 · 混合建模与铺贴设计</span></div></div>
-        <div className="mode-switch" role="tablist" aria-label="工作模式">
+        <div className="product-breadcrumb">{productPage==='studio' && <>
+          <button onClick={()=>{void projectRepository.list().then(setProjects);setProductPage('projects');}}>我的项目</button>
+          <span>/</span>
+          <span className="breadcrumb-project">{activeProject.current?.name || '新建设计'}</span>
+          {activeProject.current && <span className={'save-pill' + (/失败|未保存/.test(saveNotice) ? ' is-warn' : '')} title={saveNotice}>{saveNotice.includes('自动保存中') || saveNotice.includes('等待') ? '保存中…' : /失败/.test(saveNotice) ? '保存异常' : '已保存'}</span>}
+        </>}</div>
+        {productPage==='studio' && activeProject.current && <div className="mode-switch" role="tablist" aria-label="工作模式">
           <button type="button" role="tab" aria-selected={studioMode === 'spatial'} aria-pressed={studioMode === 'spatial'} onClick={() => switchStudioMode('spatial')}>
             空间建模
           </button>
           <button type="button" role="tab" aria-selected={studioMode === 'tiling'} aria-pressed={studioMode === 'tiling'} onClick={() => switchStudioMode('tiling')}>
             铺贴设计
           </button>
-          <button type="button" title="空间色彩 · 规划中" onClick={()=>setProductPage('color')}>色彩 <small>规划中</small></button>
-          <button type="button" title="室内软装 · 规划中" onClick={()=>setProductPage('styling')}>软装 <small>规划中</small></button>
-        </div>
-        <button className="header-undo" title="撤销" aria-label="撤销" disabled={!workspace.past.length} onClick={() => history('undo')}><StudioIcon name="undo" /></button>
-        <button className="header-redo" title="重做" aria-label="重做" disabled={!workspace.future.length} onClick={() => history('redo')}><StudioIcon name="redo" /></button>
-      </header>
+        </div>}
+        {productPage==='studio' && activeProject.current && <div className="header-history" aria-label="历史操作">
+          <button className="header-undo" title="撤销 (Ctrl+Z)" aria-label="撤销" disabled={!workspace.past.length} onClick={() => history('undo')}><StudioIcon name="undo" /></button>
+          <button className="header-redo" title="重做 (Ctrl+Y)" aria-label="重做" disabled={!workspace.future.length} onClick={() => history('redo')}><StudioIcon name="redo" /></button>
+        </div>}
+        <button aria-current={productPage==='home'?'page':undefined} onClick={()=>setProductPage('home')}>首页</button>
+        <button aria-current={productPage==='projects'?'page':undefined} onClick={()=>{void projectRepository.list().then(setProjects);setProductPage('projects');}}>我的项目</button>
+        {productPage!=='studio' && activeProject.current && <button className="primary-pill" onClick={()=>setProductPage('studio')}>继续设计</button>}
+      </nav>
+      {productPage!=='studio' && <ProductPages page={productPage} projects={projects} onNavigate={setProductPage} onCreate={showProjectForm}
+        onManage={(action,project)=>void manageProject(action,project)} onImport={()=>{setProductPage('studio');setTimeout(()=>importInputRef.current?.click(),0);}} />}
+      <div className="workbench-shell" hidden={productPage!=='studio'}>
 
       <main className="studio">
         {activeProject.current && <div className="left-stack">
-          <section className="floating-project">
-            <div className="panel-head"><h2>我的项目</h2><button title="新建项目" aria-label="新建项目" onClick={showProjectForm}><StudioIcon name="plus" /></button></div>
+          <section className="left-panel-card">
+            <div className="panel-head">
+              <h2>当前空间</h2>
+              <div className="panel-head-actions">
+                <button title="新建项目" aria-label="新建项目" onClick={showProjectForm}><StudioIcon name="plus" /></button>
+                <div className="project-row-menu" ref={projectMenuRef}>
+                  <button className="project-menu-trigger" aria-label="项目操作" aria-expanded={projectMenuOpen} aria-haspopup="menu" onClick={event => {
+                    const rect = event.currentTarget.getBoundingClientRect();
+                    setProjectMenuPosition({top: Math.min(rect.bottom + 8, window.innerHeight - 120), left: Math.max(12, Math.min(rect.right - 190, window.innerWidth - 202))});
+                    setProjectMenuOpen(value => !value);
+                  }}><span className="menu-dots" aria-hidden="true"><i/><i/><i/></span></button>
+                  {projectMenuOpen && createPortal(<div className="project-context-menu" role="menu" aria-label="当前项目操作"
+                    style={{top:projectMenuPosition.top,left:projectMenuPosition.left,maxHeight:window.innerHeight-projectMenuPosition.top-16}}
+                    onClick={event => { if ((event.target as HTMLElement).closest('button')) setProjectMenuOpen(false); }}>
+                    <button role="menuitem" onClick={() => { void projectRepository.list().then(setProjects); setProductPage('projects'); }}>项目库</button>
+                    <button role="menuitem" onClick={() => { if (activeProject.current) void manageProject('rename', activeProject.current); }}>重命名</button>
+                    <button role="menuitem" onClick={() => { if (activeProject.current) void manageProject('copy', activeProject.current); }}>复制</button>
+                    <button role="menuitem" onClick={() => void projectAction('save')}>保存</button>
+                    <button role="menuitem" onClick={exportProjectJson}>导出</button>
+                    <button role="menuitem" onClick={() => importInputRef.current?.click()}>导入</button>
+                    <button role="menuitem" className="project-delete-action" onClick={() => { if (activeProject.current) void manageProject('delete', activeProject.current); }}>删除项目</button>
+                  </div>, document.body)}
+                </div>
+              </div>
+            </div>
             {projectManagerOpen && <section className="section" role="dialog" aria-label="项目库">
               <button onClick={() => setProjectManagerOpen(false)}>关闭项目库</button>
               <p className="muted">项目保存在当前浏览器和网站来源中。清除网站数据会丢失项目，请定期导出备份。</p>
@@ -1333,111 +1348,113 @@ function Workbench() {
               </article>)}
             </section>}
 
-            {/失败|未保存/.test(saveNotice) && <p className="muted" role="status">{saveNotice}</p>}
-            <div className="project-tree-container">
-            <div className="project-row-menu" ref={projectMenuRef}>
-              <button className="project-menu-trigger" aria-label="项目操作" aria-expanded={projectMenuOpen} aria-haspopup="menu" onClick={event => {
-                const rect = event.currentTarget.getBoundingClientRect();
-                setProjectMenuPosition({top: Math.min(rect.bottom + 8, window.innerHeight - 120), left: Math.max(12, Math.min(rect.right - 190, window.innerWidth - 202))});
-                setProjectMenuOpen(value => !value);
-              }}><span className="menu-dots" aria-hidden="true"><i/><i/><i/></span></button>
-              {projectMenuOpen && createPortal(<div className="project-context-menu" role="menu" aria-label="当前项目操作"
-                style={{top:projectMenuPosition.top,left:projectMenuPosition.left,maxHeight:window.innerHeight-projectMenuPosition.top-16}}
-                onClick={event => { if ((event.target as HTMLElement).closest('button')) setProjectMenuOpen(false); }}>
-                <button role="menuitem" onClick={() => { void projectRepository.list().then(setProjects); setProductPage('projects'); }}>项目库</button>
-                <button role="menuitem" onClick={() => { if (activeProject.current) void manageProject('rename', activeProject.current); }}>重命名</button>
-                <button role="menuitem" onClick={() => { if (activeProject.current) void manageProject('copy', activeProject.current); }}>复制</button>
-                <button role="menuitem" onClick={() => void projectAction('save')}>保存</button>
-                <button role="menuitem" onClick={exportProjectJson}>导出</button>
-                <button role="menuitem" onClick={() => importInputRef.current?.click()}>导入</button>
-                <button role="menuitem" className="project-delete-action" onClick={() => { if (activeProject.current) void manageProject('delete', activeProject.current); }}>删除项目</button>
-              </div>, document.body)}
-            </div>
+            {/失败|未保存/.test(saveNotice) && <p className="warn-text" role="status">{saveNotice}</p>}
             <details className="project-tree" open>
               <summary>{activeProject.current?.name}</summary>
 
-              {studioMode === 'tiling' && <button onClick={() => selectRoomsForTiling(draft.plan.rooms.map(room => room.id), true)}>选择全部房间</button>}
-            <nav className="space-list" aria-label="当前项目的房间">
-              {draft.plan.rooms.length === 0 && <p className="muted">在当前项目中绘制户型和房间</p>}
-              {false && zones.map(zone => <button key={zone.id} aria-pressed={activeZoneId === zone.id} onClick={() => selectZone(zone.id)}>{zone.name || '铺贴房间'}</button>)}
-              {studioMode === 'tiling' && <button onClick={createNewZone}>＋ 圈定新房间</button>}
-              {draft.plan.rooms.map((room, index) => <div className="project-room-row" key={room.id}><button
-                aria-pressed={multiSelection.some(item => item.kind === 'room' && item.id === room.id)}
-                onClick={() => {
-                  if (studioMode === 'tiling') selectRoomsForTiling([room.id]);
-                  else { setSelection({ kind: 'room', id: room.id }); setMultiSelection([{kind:'room', id:room.id}]); setVertex(0); }
-                }}>{room.name || '围合空间 ' + (index + 1)}</button>
-                <details className="room-overflow"><summary aria-label={(room.name || '房间') + '操作'}>···</summary>
-                  <button onClick={() => void deleteSelectedObjects([{kind: 'room', id: room.id}])}>删除房间</button>
-                </details>
-              </div>)}
-            </nav>
+              {studioMode === 'tiling' && draft.plan.rooms.length > 0 && (
+                <div className="left-zone-actions">
+                  {draft.plan.rooms.length > 1 && <button type="button" onClick={() => selectRoomsForTiling(draft.plan.rooms.map(room => room.id), true)}>选择全部房间</button>}
+                  <button type="button" onClick={createNewZone}>＋ 圈定新房间</button>
+                </div>
+              )}
+              <nav className="space-list" aria-label="当前项目的房间">
+                {draft.plan.rooms.length === 0 && <p className="muted">尚未绘制闭合房间，可在画布绘墙或右侧按尺寸创建。</p>}
+                {draft.plan.rooms.map((room, index) => <div className="project-room-row" key={room.id}><button
+                  aria-pressed={multiSelection.some(item => item.kind === 'room' && item.id === room.id)}
+                  onClick={() => {
+                    if (studioMode === 'tiling') selectRoomsForTiling([room.id]);
+                    else { setSelection({ kind: 'room', id: room.id }); setMultiSelection([{kind:'room', id:room.id}]); setVertex(0); }
+                  }}>{room.name || '围合空间 ' + (index + 1)}</button>
+                  <details className="room-overflow"><summary aria-label={(room.name || '房间') + '操作'}><span className="menu-dots" aria-hidden="true"><i/><i/><i/></span></summary>
+                    <button onClick={() => void deleteSelectedObjects([{kind: 'room', id: room.id}])}>删除房间</button>
+                  </details>
+                </div>)}
+              </nav>
             </details>
+            <div className="left-panel-footer">
+              <dl className="space-facts">
+                <div><dt>面积</dt><dd>{areaFormatter.format(roomSummary.area / 1e6)} m²</dd></div>
+                <div><dt>周长</dt><dd>{areaFormatter.format(roomSummary.perimeter / 1000)} m</dd></div>
+              </dl>
             </div>
-          </section>
-          <section className="floating-information">
-            <div className="panel-head"><h2>空间信息</h2><button aria-label="编辑空间属性" title="编辑空间属性" onClick={() => setPropertiesOpen(value => !value)}><StudioIcon name="settings" /></button></div>
-            <dl className="space-facts">
-              <div><dt>面积</dt><dd>{areaFormatter.format(roomSummary.area / 1e6)} m²</dd></div>
-              <div><dt>周长</dt><dd>{areaFormatter.format(roomSummary.perimeter / 1000)} m</dd></div>
-            </dl>
-            <button className="text-action" onClick={() => setPropertiesOpen(value => !value)}>{propertiesOpen ? '收起属性' : studioMode === 'spatial' ? '输入尺寸 / 校准' : '瓷砖与方案'}</button>
           </section>
         </div>}
         <section className="canvas-area" aria-label="空间画布"
           onPointerDownCapture={event => { if (!activeProject.current && !(event.target as HTMLElement).closest('.project-create-center')) { event.preventDefault(); event.stopPropagation(); } }}
           onClickCapture={event => { if (!activeProject.current && !(event.target as HTMLElement).closest('.project-create-center')) { event.preventDefault(); event.stopPropagation(); } }}>
           {(!activeProject.current || projectFormOpen) && <div className="project-create-center">
-            {!projectFormOpen && <button className="primary" disabled={!storageReady} onClick={showProjectForm}>创建项目</button>}
-            {projectFormOpen && <form className="section" onSubmit={event => { event.preventDefault(); void createProject(); }}>
+            {!projectFormOpen && <div className="welcome-card">
+              <h2>开始你的空间设计</h2>
+              <p className="muted">创建项目即可绘制户型、配置瓷砖规格与铺贴算法。</p>
+              <div className="welcome-actions">
+                <button className="primary" disabled={!storageReady} onClick={showProjectForm}>创建项目</button>
+                <button type="button" disabled={!storageReady} onClick={() => importInputRef.current?.click()}>导入项目</button>
+              </div>
+            </div>}
+            {projectFormOpen && <form className="project-create-form" onSubmit={event => { event.preventDefault(); void createProject(); }}>
+              <h2>新建设计项目</h2>
               <label>项目名称<input autoFocus value={projectName} maxLength={120} placeholder="例如：我的住宅" onChange={event => setProjectName(event.target.value)} disabled={creatingProject} /></label>
-              <p className="muted">创建项目后，在此工作台中绘制户型和房间。</p>
-              <button type="submit" disabled={!storageReady || creatingProject}>{creatingProject ? '正在创建…' : '创建项目'}</button>
-              {activeProject.current && <button type="button" disabled={creatingProject} onClick={() => setProjectFormOpen(false)}>取消</button>}
-              {projectFormError && <p role="alert">{projectFormError}</p>}
+              <p className="muted">创建后即可在画布中绘制户型或按尺寸建房。</p>
+              <div className="project-create-actions">
+                <button type="submit" className="primary" disabled={!storageReady || creatingProject}>{creatingProject ? '正在创建…' : '创建项目'}</button>
+                {!activeProject.current && <button type="button" disabled={creatingProject} onClick={() => importInputRef.current?.click()}>导入文件</button>}
+                {activeProject.current && <button type="button" disabled={creatingProject} onClick={() => setProjectFormOpen(false)}>取消</button>}
+              </div>
+              {projectFormError && <p className="warn-text" role="alert">{projectFormError}</p>}
             </form>}
           </div>}
+          {activeProject.current && !projectFormOpen && studioMode === 'spatial' && draft.plan.rooms.length === 0 && draft.plan.walls.length === 0 && (!drawing || drawing.points.length === 0) && (
+            <div className="canvas-empty-hint">
+              <strong>点击画布依次绘制墙体闭合房间</strong>
+              <span>也可在右侧「按尺寸新建」直接输入长宽</span>
+            </div>
+          )}
           <div className="canvas-tools" role="group" aria-label="绘制工具">
             <div className="canvas-tool-row">
               {studioMode === 'spatial' ? (
                 <>
-                  <button aria-pressed={toolMode === 'select'} onClick={() => switchCanvasTool('select')} aria-label="选取" title="选取"><StudioIcon name="select" /></button>
-                  <button aria-pressed={toolMode === 'pan'} onClick={() => switchCanvasTool('pan')} aria-label="平移" title="平移"><StudioIcon name="pan" /></button>
-                  <button aria-pressed={toolMode === 'wall'} onClick={() => switchCanvasTool('wall')} aria-label="画墙体" title="画墙体"><StudioIcon name="wall" /></button>
-                  <button aria-pressed={toolMode === 'opening'} onClick={() => switchCanvasTool('opening')} aria-label="放门洞" title="放门洞"><StudioIcon name="door" /></button>
-                  <button aria-pressed={toolMode === 'column'} onClick={() => switchCanvasTool('column')} aria-label="放柱子" title="放柱子"><StudioIcon name="column" /></button>
+                  <button aria-pressed={toolMode === 'select'} onClick={() => switchCanvasTool('select')} aria-label="选取" title="选取 (V)"><StudioIcon name="select" /></button>
+                  <button aria-pressed={toolMode === 'pan'} onClick={() => switchCanvasTool('pan')} aria-label="平移" title="平移 (H)"><StudioIcon name="pan" /></button>
+                  <button aria-pressed={marqueeMode} onClick={() => { switchCanvasTool('select'); setMarqueeMode(true); }} aria-label="框选" title="框选"><StudioIcon name="marquee" /></button>
+                  <span className="tool-divider" aria-hidden="true" />
+                  <button aria-pressed={toolMode === 'wall'} onClick={() => switchCanvasTool('wall')} aria-label="画墙体" title="画墙体 (W)"><StudioIcon name="wall" /></button>
+                  <button aria-pressed={toolMode === 'opening'} onClick={() => switchCanvasTool('opening')} aria-label="放门洞" title="放门洞 (D)"><StudioIcon name="door" /></button>
+                  <button aria-pressed={toolMode === 'column'} onClick={() => switchCanvasTool('column')} aria-label="放柱子" title="放柱子 (C)"><StudioIcon name="column" /></button>
                   <button aria-pressed={toolMode === 'exclusion'} onClick={() => switchCanvasTool('exclusion')} aria-label="排除区" title="排除区"><StudioIcon name="exclude" /></button>
                 </>
               ) : (
                 <>
-                  <button aria-pressed={toolMode === 'select'} onClick={() => switchCanvasTool('select')} aria-label="选房间" title="选房间"><StudioIcon name="select" /></button>
-                  <button aria-pressed={toolMode === 'pan'} onClick={() => switchCanvasTool('pan')} aria-label="平移" title="平移"><StudioIcon name="pan" /></button>
+                  <button aria-pressed={toolMode === 'select'} onClick={() => switchCanvasTool('select')} aria-label="选房间" title="选房间 (V)"><StudioIcon name="select" /></button>
+                  <button aria-pressed={toolMode === 'pan'} onClick={() => switchCanvasTool('pan')} aria-label="平移" title="平移 (H)"><StudioIcon name="pan" /></button>
+                  <button aria-pressed={marqueeMode} onClick={() => { switchCanvasTool('select'); setMarqueeMode(true); }} aria-label="框选" title="框选"><StudioIcon name="marquee" /></button>
+                  <span className="tool-divider" aria-hidden="true" />
                   <button aria-pressed={toolMode === 'zone-rect'} onClick={() => { setRedrawZoneId(null); switchCanvasTool('zone-rect'); }} aria-label="画铺贴矩形" title="画铺贴矩形"><StudioIcon name="rectangle" /></button>
                   <button aria-pressed={toolMode === 'zone-poly'} onClick={() => { setRedrawZoneId(null); switchCanvasTool('zone-poly'); }} aria-label="画铺贴多边形" title="画铺贴多边形"><StudioIcon name="polygon" /></button>
                 </>
               )}
-              <button aria-pressed={marqueeMode} onClick={() => { switchCanvasTool('select'); setMarqueeMode(true); }}>框选</button>
-              <button disabled={!selection && !multiSelection.length} onClick={() => void deleteSelectedObjects()}>删除所选</button>
-              <button onClick={() => setFitTrigger(v => v + 1)} aria-label="适配视图" title="适配视图"><StudioIcon name="fit" /></button>
+              <span className="tool-divider" aria-hidden="true" />
+              <button disabled={!selection && !multiSelection.length} onClick={() => void deleteSelectedObjects()} aria-label="删除所选" title="删除所选 (Del)"><StudioIcon name="trash" /></button>
+              <button onClick={() => setFitTrigger(v => v + 1)} aria-label="适配视图" title="适配视图 (F)"><StudioIcon name="fit" /></button>
               {drawing && drawing.kind === 'wall' && drawing.points.length >= 2 && (
-                <button className="primary" onClick={() => finishDrawing(drawing)}>结束当前墙链</button>
+                <button className="primary tool-text-btn" onClick={() => finishDrawing(drawing)}>结束当前墙链</button>
               )}
               {drawing && (drawing.kind === 'net-poly' || drawing.kind === 'exclusion' || drawing.kind === 'zone-poly') && (
-                <button className="primary" disabled={busy || drawing.points.length < 3} onClick={() => finishDrawing(drawing)}>{drawing.kind === 'zone-poly' ? '确认房间边界' : '完成绘制'}</button>
+                <button className="primary tool-text-btn" disabled={busy || drawing.points.length < 3} onClick={() => finishDrawing(drawing)}>{drawing.kind === 'zone-poly' ? '确认房间边界' : '完成绘制'}</button>
               )}
               {drawing && drawing.points.length > 0 && (
-                <button onClick={() => { setDrawing({ kind: drawing.kind, points: [] }); setLengthInput(''); }}>清空草稿</button>
+                <button className="tool-text-btn" onClick={() => { setDrawing({ kind: drawing.kind, points: [] }); setLengthInput(''); }}>清空草稿</button>
               )}
               {drawing && drawing.points.length > 0 && drawing.kind !== 'calibrate' && (
                 <form className="length-entry" onSubmit={submitNumericLength}>
                   <input
                     className="mini-num"
                     aria-label="输入边长（毫米）"
-                    placeholder="输入边长 mm"
+                    placeholder="边长 mm"
                     value={lengthInput}
                     onChange={e => setLengthInput(e.target.value)}
                   />
-                  <button type="submit">按长度落点</button>
+                  <button type="submit">落点</button>
                 </form>
               )}
             </div>
@@ -1465,6 +1482,13 @@ function Workbench() {
             </div>
 
           </div>
+          {studioMode === 'tiling' && viewingCandidate && previewResult && (
+            <div className="canvas-preview-bar" role="region" aria-label="候选预览操作">
+              <span>正在预览{candidatePreview?.origin === 'assistant' ? ' AI 推荐方案' : '优化候选方案'}</span>
+              <button type="button" onClick={() => setPreviewResult(undefined)}>退出预览</button>
+              <button type="button" className="primary" disabled={busy} onClick={() => void applyCandidate(previewResult, candidatePreview?.origin ?? 'optimization')}>确认应用</button>
+            </div>
+          )}
           <PlanPreview
             surfaces={draft.surfaces}
             plan={displayDraft.plan}
@@ -1486,6 +1510,7 @@ function Workbench() {
             snapOptions={snapOptions}
             underlay={underlay}
             fitTrigger={fitTrigger}
+            zoomStep={zoomStep}
             onHoverPoint={setHoverPoint}
             onAdd={appendPoint}
             onPlaceOpening={handlePlaceOpeningOnCanvas}
@@ -1511,45 +1536,52 @@ function Workbench() {
             onGridDrag={moveGrid}
           />
 
-          {studioMode === 'tiling' && activeZone && <output className="canvas-plan-source" aria-live="polite">
-            {candidatePreview ? (candidatePreview.origin === 'assistant' ? 'AI 参考方案 · 预览，未应用' : '优化参考方案 · 预览，未应用')
-              : gridPreviewResult ? '手动调整 · 预览，未应用'
-              : !activeResult || lastValidReference ? '当前区域暂无可显示的已应用方案'
-              : activeSnapshot?.origin === 'assistant' ? 'AI 方案 · 已应用'
-              : activeSnapshot?.origin === 'optimization' ? '优化方案 · 已应用'
-              : activeSnapshot?.origin === 'manual' ? '手动铺设方案 · 已应用' : '此前的已应用方案 · 来源未记录'}
-          </output>}
-          <div className="canvas-label">
-            <span>
-              {toolMode === 'wall' && '画墙体：依次点击墙角（可直接键入数字 + 回车精确输入墙长），闭合环自动识别房间。'}
-              {toolMode === 'opening' && '放门洞：连续点击墙体放置，Esc 退出。'}
-              {toolMode === 'column' && '放柱子：连续点击画布放置，Esc 退出。'}
-              {(toolMode === 'net-rect' || toolMode === 'zone-rect') && (toolMode === 'zone-rect' ? '选择局部铺贴范围：靠近可见墙边的角点或边线可吸附，不捕捉墙中线。' : '点两个对角画出大致轮廓，再核对尺寸。')}
-              {(toolMode === 'net-poly' || toolMode === 'zone-poly' || toolMode === 'exclusion') && (toolMode === 'zone-poly' ? '沿可见墙边选择铺贴范围，门洞地面按所画范围纳入，实体墙体不铺；完成后点击「确认房间边界」。' : '逐点点击轮廓，完成后点击「完成绘制」。')}
-              {toolMode === 'calibrate' && '点击底图上两个已知距离的点，按输入实际长度校准比例尺。'}
-              {toolMode === 'pan' && '拖动画布平移；滚轮可缩放。'}
-              {toolMode === 'select' && (studioMode === 'tiling' && activeResult && !viewingCandidate
-                ? '拖动当前铺设区砖面实时调整起铺点；滚轮缩放画布。'
-                : '点击对象编辑属性；可将门洞拖到任意能容纳它的墙段。')}
-            </span>
-            <span>mm · 滚轮缩放</span>
+          <div className="canvas-footer">
+            <div className="canvas-footer-left">
+              {studioMode === 'tiling' && activeZone && <output className="canvas-plan-source" aria-live="polite">
+                {candidatePreview ? (candidatePreview.origin === 'assistant' ? 'AI 方案 · 预览中' : '优化方案 · 预览中')
+                  : gridPreviewResult ? '起铺点 · 调整中'
+                  : !activeResult || lastValidReference ? '待计算铺贴'
+                  : activeSnapshot?.origin === 'assistant' ? 'AI 方案 · 已应用'
+                  : activeSnapshot?.origin === 'optimization' ? '优化方案 · 已应用'
+                  : activeSnapshot?.origin === 'manual' ? '手动方案 · 已应用' : '已应用方案'}
+              </output>}
+              <span className="canvas-hint-text">
+                {toolMode === 'wall' && '依次点击墙角闭合房间，也可直接输入数字 + 回车定长'}
+                {toolMode === 'opening' && '点击墙体放置门洞，Esc 退出'}
+                {toolMode === 'column' && '点击画布放置柱子，Esc 退出'}
+                {(toolMode === 'net-rect' || toolMode === 'zone-rect') && (toolMode === 'zone-rect' ? '对角拉出铺贴矩形区域，靠近墙边可吸附' : '对角拉出轮廓，再核对尺寸')}
+                {(toolMode === 'net-poly' || toolMode === 'zone-poly' || toolMode === 'exclusion') && (toolMode === 'zone-poly' ? '逐点勾画铺贴范围，完成后点击「确认房间边界」' : '逐点绘制轮廓，完成后点击「完成绘制」')}
+                {toolMode === 'calibrate' && '点击底图两点以校准真实比例尺'}
+                {toolMode === 'pan' && '拖动画布平移，滚轮缩放'}
+                {toolMode === 'select' && (studioMode === 'tiling' && activeResult
+                  ? '拖动砖面可平移起铺点，点击空白处恢复设置'
+                  : '点击画布对象编辑属性，门洞可直接拖动')}
+              </span>
+            </div>
+            {activeProject.current && <div className="canvas-zoom-bar" aria-label="画布缩放">
+              <button type="button" aria-label="缩小画布" title="缩小" onClick={() => setZoomStep(s => ({ id: s.id + 1, factor: 1.2 }))}><StudioIcon name="zoomOut" /></button>
+              <button type="button" aria-label="适配居中" title="适配视图 (F)" onClick={() => setFitTrigger(v => v + 1)}>适配</button>
+              <button type="button" aria-label="放大画布" title="放大" onClick={() => setZoomStep(s => ({ id: s.id + 1, factor: 1 / 1.2 }))}><StudioIcon name="zoomIn" /></button>
+              <span className="unit-pill">mm</span>
+            </div>}
           </div>
-          <output className="floating-status" aria-live="polite">{status}</output>
-          {studioMode === 'tiling' && <div className="intent-dock" hidden>
-          <form className="section quick-design" onSubmit={submitQuickDesign}>
-            <label>你想怎么铺？
-              <textarea rows={2} value={quickText} onChange={event => setQuickText(event.target.value)}
-                placeholder="你希望怎样铺贴这个空间？例如：用 60×60 厘米瓷砖，留 3 毫米缝" required />
-            </label>
-
-            <button className="primary" disabled={busy} aria-label="按这句话排砖" title="按这句话排砖"><StudioIcon name="arrow" /></button>
-          </form>
-            <span className="intent-context">{selectedRoom?.name || activeZone?.name || '当前空间'} · 本地尺寸识别</span>
-          </div>}
+          <output className={'floating-status' + (statusIsError ? ' is-warning' : '')} aria-live="polite">
+            {status && <><span>{status}</span>{statusIsError && <button type="button" className="status-dismiss" aria-label="关闭提示" onClick={() => setStatus('')}>×</button>}</>}
+          </output>
         </section>
 
-        {studioMode==='tiling' && <button className="ai-launch" aria-expanded={aiOpen} onClick={()=>setAiOpen(v=>!v)}>✦ 设计助手</button>}
-        {studioMode === 'tiling' && <aside className="copilot-overlay" aria-label="设计助手" hidden={!aiOpen}>
+        {activeProject.current && !propertiesOpen && !aiOpen && (
+          <div className="inspector-reopen-bar">
+            <button type="button" onClick={() => setPropertiesOpen(true)}>
+              <StudioIcon name="panel" /><span>{studioMode === 'spatial' ? '属性与建房' : '铺贴设置'}</span>
+            </button>
+            {studioMode === 'tiling' && <button type="button" className="ai-launch" onClick={() => setAiOpen(true)}>
+              <StudioIcon name="sparkle" /><span>设计助手</span>
+            </button>}
+          </div>
+        )}
+        {activeProject.current && studioMode === 'tiling' && <aside className="copilot-overlay" aria-label="设计助手" hidden={!aiOpen}>
           <DesignSidebarTabs assistant onChange={setAiOpen} />
           <div className="assistant-heading">
             <h2>设计助手</h2>
@@ -1561,12 +1593,16 @@ function Workbench() {
             onRecord={entry => setAssistantHistory(history => [...history, entry].slice(-20))} />
             : <p>请先选择铺贴区域。</p>}
         </aside>}
-        <div className="inspector-stack" hidden={!propertiesOpen || (aiOpen && studioMode==='tiling')}>
+        {activeProject.current && <div className="inspector-stack" hidden={!propertiesOpen || (aiOpen && studioMode==='tiling')}>
         <ScrollFrame>
-        {studioMode==='tiling' && <DesignSidebarTabs assistant={false} onChange={setAiOpen}/>}
+        {studioMode==='tiling' && <DesignSidebarTabs assistant={false} onChange={setAiOpen} launchClass={propertiesOpen && !aiOpen} />}
         <aside className={'inspector' + (propertiesOpen ? ' is-open' : '')} aria-label="参数与设计结果" hidden={!propertiesOpen}>
-          <button className="close-panel" aria-label="关闭属性" title="关闭属性" onClick={() => setPropertiesOpen(false)}>×</button>
-          <h1>{studioMode === 'spatial' ? '画户型、填尺寸' : '铺贴设置与结果'}</h1>
+          <div className="inspector-header">
+            <h1>{studioMode === 'spatial'
+              ? (selectedWall ? '墙体属性' : selectedOpening ? '门洞属性' : selectedColumn ? '柱子属性' : selectedRoom ? '房间属性' : '空间建模')
+              : (activeZone?.name || '铺贴设置')}</h1>
+            <button className="close-panel" aria-label="关闭属性" title="关闭属性" onClick={() => setPropertiesOpen(false)}>×</button>
+          </div>
           {conflicts.length > 0 && (
             <div className="conflict-box" role="alert">
               <strong>空间冲突提示</strong>
@@ -1609,7 +1645,7 @@ function Workbench() {
 
               <details className="section">
                 <summary>底图导入与描摹校准</summary>
-                <p className="muted">导入户型图作为描摹底图，与真实空间模型严格分离。</p>
+                <p className="muted">导入户型图仅作视觉参考，需结合实际尺寸绘制或校准。</p>
                 <div className="run-actions">
                   <button type="button" onClick={() => underlayInputRef.current?.click()}>选择图片底图</button>
                   <input ref={underlayInputRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp" hidden onChange={handleUnderlayFile} />
@@ -1640,7 +1676,7 @@ function Workbench() {
               {draft.plan.rooms.length > 0 && (
                 <div className="section">
                   <button className="primary" style={{ width: '100%' }} onClick={() => switchStudioMode('tiling')}>
-                    选择铺贴区域 →
+                    进入铺贴设计 →
                   </button>
                 </div>
               )}
@@ -1648,8 +1684,7 @@ function Workbench() {
           ) : (
             <>
               <section className="section settings-card tiling-setup-card">
-                <h2>铺设设置</h2>
-                {activeZone&&draft.pendingDesigns?.[activeZone.id]&&<p role="status">表单为待算参数，尚未替换已应用方案。{failedZones[activeZone.id]?'上次重算失败，可修改后重试。':''}</p>}
+                {activeZone&&draft.pendingDesigns?.[activeZone.id]&&<p className="pending-parameters" role="status">参数待算，尚未替换当前已应用方案。{failedZones[activeZone.id]?'上次计算未成功，请调整后重试。':''}</p>}
                 <details className="tiling-scope">
                   <summary>铺贴范围 · {activeZone?.name || '请选择房间'}</summary>
                   <ZonePanel
@@ -1669,15 +1704,32 @@ function Workbench() {
                   />
                 </details>
                 {parametersPending && <p className="pending-parameters" role="status">参数已修改，尚未应用。请重新计算；图面和材料数量仍对应此前的已应用方案。</p>}
-                <form id="tiling-settings" onSubmit={calculateForm} className="tiling-settings-form" key={formKey} onChange={event => trackParameterEdits(event.currentTarget)}>
+                <form ref={tilingFormRef} id="tiling-settings" onSubmit={calculateForm} className="tiling-settings-form" key={formKey} onChange={event => trackParameterEdits(event.currentTarget)}>
+                  <div className="preset-row" aria-label="常用瓷砖规格">
+                    {([[600, 600], [800, 800], [600, 1200], [300, 600]] as const).map(([w, h]) => (
+                      <button key={`${w}x${h}`} type="button" className="preset-chip"
+                        aria-pressed={shownTileWidth === w && shownTileHeight === h}
+                        onClick={() => applyTilePreset(w, h)}>{w}×{h}</button>
+                    ))}
+                  </div>
                   <div className="fields">
                     <label>砖宽（mm）<input name="width" type="number" min="0.01" step="any" required defaultValue={formDesign.tile.widthMm} /></label>
                     <label>砖长（mm）<input name="height" type="number" min="0.01" step="any" required defaultValue={formDesign.tile.heightMm} /></label>
                     <label>砖缝（mm）<input name="joint" type="number" min="0" step="any" required defaultValue={formDesign.layout.jointMm} /></label>
                     <label>铺贴方式<select name="pattern" defaultValue={formDesign.layout.pattern}><option value="straight">正铺</option><option value="staggered">错缝铺设</option></select></label>
                     <label hidden={selectedPattern !== 'staggered'}>错缝比例（%）<input name="staggerPercent" aria-label="错缝比例（百分比）" type="number" min="0.001" max="99.999" step="any" list="stagger-presets" required={selectedPattern === 'staggered'} disabled={selectedPattern !== 'staggered'} defaultValue={(formDesign.layout.staggerRatio??.5)*100}/><datalist id="stagger-presets"><option value="50">二分之一错缝</option><option value="33.33333333333333">三分之一错缝</option><option value="25">四分之一错缝</option></datalist></label>
-                    <label>铺贴角度（°）<input name="direction" aria-label="铺贴角度" type="number" step="any" required list="angle-presets" defaultValue={((formDesign.layout.angleDegrees % 360) + 360) % 360}/><datalist id="angle-presets"><option value="0"/><option value="45"/><option value="90"/><option value="135"/></datalist></label>
-
+                    <label className="angle-field">
+                      <span className="angle-label-row">
+                        <span>铺贴角度（°）</span>
+                        <span className="angle-presets">
+                          {([0, 45, 90] as const).map(deg => (
+                            <button key={deg} type="button" aria-pressed={shownAngle === deg} onClick={() => applyAnglePreset(deg)}>{deg}°</button>
+                          ))}
+                        </span>
+                      </span>
+                      <input name="direction" aria-label="铺贴角度" type="number" step="any" required list="angle-presets" defaultValue={((formDesign.layout.angleDegrees % 360) + 360) % 360}/>
+                      <datalist id="angle-presets"><option value="0"/><option value="45"/><option value="90"/><option value="135"/></datalist>
+                    </label>
                   </div>
                 </form>
                 <SurfacePanel key={JSON.stringify([draft.plan.id,activeDesign.tile])} project={draft.surfaces} tile={activeDesign.tile} busy={busy}
@@ -1686,30 +1738,28 @@ function Workbench() {
 
               <section className="section settings-card results material-summary-card">
                 <h2>材料核算</h2>
-                {activeZone&&(failedZones[activeZone.id]||draft.pendingDesigns?.[activeZone.id]||lastValidReference)&&activeResult&&<p role="status">最后有效方案 · {activeResult.tile.widthMm} × {activeResult.tile.heightMm} mm · {activeResult.layout.angleDegrees}°{lastValidReference?'（旧版本参考，不显示为当前有效覆盖）':''}</p>}
+                {activeZone&&(failedZones[activeZone.id]||draft.pendingDesigns?.[activeZone.id]||lastValidReference)&&activeResult&&<p role="status">最后有效方案 · {activeResult.tile.widthMm} × {activeResult.tile.heightMm} mm · {activeResult.layout.angleDegrees}°{lastValidReference?'（旧版本参考）':''}</p>}
                 {parametersPending && activeResult && <p className="pending-parameters">以下为修改前结果 · 瓷砖 {activeResult.tile.widthMm} × {activeResult.tile.heightMm} mm</p>}
                 {activeResult ? <>
                   {viewingCandidate && <p className="muted">当前为候选预览 <button className="text-action" onClick={() => setPreviewResult(undefined)}>返回已应用方案</button></p>}
                   <MaterialEstimatePanel result={activeResult} conditions={materialConditionsFor(!viewingCandidate&&activeSnapshot?activeSnapshot.design:activeDesign)} surfaces={!viewingCandidate&&activeSnapshot?activeSnapshot.surfaces:draft.surfaces} onEstimate={estimate=>setMaterialTextures(previous=>{const next={...previous};if(estimate)next[activeResult.zoneId]={layoutId:activeResult.id,surfaceKey:surfaceRevision(!viewingCandidate&&activeSnapshot?activeSnapshot.surfaces:draft.surfaces),estimate};else delete next[activeResult.zoneId];return next;})} />
-                </> : <p className="muted">设置好瓷砖后，点击下方「开始铺设」查看真实用砖量。</p>}
+                </> : <p className="muted">点击下方「开始铺设」查看真实用砖量。</p>}
                 {draft.plan.rooms.length > 1 && <ProjectMaterialSummary draft={draft} results={zoneResults} />}
               </section>
 
-               {activeZone ? <OptimizationPanel key={JSON.stringify([draft.plan.revision,activeZone,activeDesign,draft.surfaces])} draft={draft} zone={activeZone} design={activeDesign} busy={busy} onPreview={setPreviewResult} onApply={applyCandidate} onConditionsChange={setMaterialConditions} baseline={baselineResult && {result:baselineResult,stockCount:baselineStock}} previewedId={previewResult?.id}/> : <section className="section settings-card"><h2>方案优化方向</h2><p className="muted">先在铺设设置中选择房间，再比较材料、美观或平衡方案。</p></section>}
+               {activeZone ? <OptimizationPanel key={JSON.stringify([draft.plan.revision,activeZone,activeDesign,draft.surfaces])} draft={draft} zone={activeZone} design={activeDesign} busy={busy} onPreview={setPreviewResult} onApply={applyCandidate} onConditionsChange={setMaterialConditions} baseline={baselineResult && {result:baselineResult,stockCount:baselineStock}} previewedId={previewResult?.id}/> : <section className="section settings-card"><h2>方案优化方向</h2><p className="muted">先选择铺贴房间，再生成优化方案。</p></section>}
             </>
           )}
         </aside>
         </ScrollFrame>
-          {studioMode === 'tiling' && (
+          {studioMode === 'tiling' && !viewingCandidate && (
               <div className="tiling-submit">
-                <p>{activeZone?.name || '当前铺设区域'} · {activeZone?.roomIds.length ?? 0} 个房间</p>
-                <button className="primary" form="tiling-settings" type="submit" disabled={busy || !activeZone}>
+                <button className={!activeResult || parametersPending ? 'primary' : 'secondary-action'} form="tiling-settings" type="submit" disabled={busy || !activeZone}>
                   {busy ? '正在计算…' : parametersPending ? '重新计算' : '开始铺设'}
                 </button>
               </div>
-
           )}
-        </div>
+        </div>}
       </main>
       </div>
     </div>

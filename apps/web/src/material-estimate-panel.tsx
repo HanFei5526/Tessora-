@@ -37,9 +37,9 @@ export function MaterialEstimatePanel({ result,surfaces,onEstimate,conditions }:
       {estimate && <span className="sr-only">核算完成：用砖 {estimate.stockCount} 块，整砖 {estimate.fullTileCount} 块，需切割原砖 {estimate.cutStockCount} 块。</span>}
     </div>
     <dl className="material-totals" aria-label="材料核算数量">
-      <div><dt>所需瓷砖</dt><dd>{estimate ? estimate.stockCount : '—'} <small>块原砖</small></dd></div>
+      <div><dt>所需瓷砖</dt><dd>{estimate ? estimate.stockCount : '—'} <small>块</small></dd></div>
       <div><dt>整砖直接铺</dt><dd>{estimate ? estimate.fullTileCount : '—'} <small>块</small></dd></div>
-      <div><dt>需切割瓷砖</dt><dd>{estimate ? estimate.cutStockCount : '—'} <small>块原砖</small></dd></div>
+      <div><dt>需切割瓷砖</dt><dd>{estimate ? estimate.cutStockCount : '—'} <small>块</small></dd></div>
     </dl>
     {estimate && <details className="calculation-details"><summary>裁切与余料明细</summary>
       <dl className="metrics">

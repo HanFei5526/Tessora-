@@ -89,12 +89,13 @@ function ensureZonesForPlan(
   return { zones: nextZones, zoneDesigns: nextDesigns, activeZoneId: resolvedActive };
 }
 
-function DesignSidebarTabs({ assistant, onChange, launchClass = false }: { assistant: boolean; onChange: (value: boolean) => void; launchClass?: boolean }) {
+function DesignSidebarTabs({ assistant, onChange, launchClass = false, onClose }: { assistant: boolean; onChange: (value: boolean) => void; launchClass?: boolean; onClose?: () => void }) {
   return <div className="design-sidebar-tabs" role="tablist" aria-label="设计侧栏">
     <button type="button" role="tab" aria-selected={!assistant} onClick={() => onChange(false)}>设计设置</button>
     <button type="button" role="tab" className={launchClass ? 'ai-launch' : undefined} aria-selected={assistant} onClick={() => onChange(true)}>
       <StudioIcon name="sparkle" /><span>设计助手</span>
     </button>
+    {onClose && <button type="button" className="tab-close" aria-label="关闭面板" title="关闭" onClick={onClose}>×</button>}
   </div>;
 }
 
@@ -367,12 +368,13 @@ function Workbench() {
   const activeDesign: ZoneDesign = (activeZone && zoneDesigns[activeZone.id]) ?? { tile: draft.tile, layout: draft.layout };
   const formDesign = (activeZone&&draft.pendingDesigns?.[activeZone.id])??activeDesign;
   const formKey = activeZoneId + ':' + JSON.stringify([formDesign.tile, formDesign.layout, activeDesign.focus]);
-  const [formEdits, setFormEdits] = useState({key: '', dirty: false, pattern: 'straight', width: 0, height: 0, angle: 0});
+  const [formEdits, setFormEdits] = useState({key: '', dirty: false, pattern: 'straight', width: 0, height: 0, angle: 0, joint: 0});
   const formChanged = formEdits.key === formKey && formEdits.dirty;
   const selectedPattern = formEdits.key === formKey ? formEdits.pattern : formDesign.layout.pattern;
   const shownTileWidth = formEdits.key === formKey ? formEdits.width : formDesign.tile.widthMm;
   const shownTileHeight = formEdits.key === formKey ? formEdits.height : formDesign.tile.heightMm;
   const shownAngle = formEdits.key === formKey ? formEdits.angle : (((formDesign.layout.angleDegrees % 360) + 360) % 360);
+  const shownJoint = formEdits.key === formKey ? formEdits.joint : formDesign.layout.jointMm;
   const parametersPending = formChanged || Boolean(activeZone && draft.pendingDesigns?.[activeZone.id]);
   function trackParameterEdits(form: HTMLFormElement) {
     const values = new FormData(form);
@@ -380,6 +382,7 @@ function Workbench() {
     const width = Number(values.get('width'));
     const height = Number(values.get('height'));
     const angle = Number(values.get('direction'));
+    const joint = Number(values.get('joint'));
     const pairs: [string, number][] = [
       ['width', formDesign.tile.widthMm], ['height', formDesign.tile.heightMm],
       ['joint', formDesign.layout.jointMm],
@@ -388,7 +391,7 @@ function Workbench() {
     if (pattern === 'staggered') pairs.push(['staggerPercent', (formDesign.layout.staggerRatio ?? .5) * 100]);
     const dirty = pattern !== formDesign.layout.pattern ||
       pairs.some(([field, original]) => values.get(field) === '' || Number(values.get(field)) !== original);
-    setFormEdits({key: formKey, dirty, pattern, width, height, angle});
+    setFormEdits({key: formKey, dirty, pattern, width, height, angle, joint});
   }
   function applyTilePreset(w: number, h: number) {
     const form = tilingFormRef.current;
@@ -1373,10 +1376,10 @@ function Workbench() {
               </nav>
             </details>
             <div className="left-panel-footer">
-              <dl className="space-facts">
-                <div><dt>面积</dt><dd>{areaFormatter.format(roomSummary.area / 1e6)} m²</dd></div>
-                <div><dt>周长</dt><dd>{areaFormatter.format(roomSummary.perimeter / 1000)} m</dd></div>
-              </dl>
+              <p className="space-facts-inline">
+                <span>面积 <strong>{areaFormatter.format(roomSummary.area / 1e6)} m²</strong></span>
+                <span>周长 <strong>{areaFormatter.format(roomSummary.perimeter / 1000)} m</strong></span>
+              </p>
             </div>
           </section>
         </div>}
@@ -1582,11 +1585,7 @@ function Workbench() {
           </div>
         )}
         {activeProject.current && studioMode === 'tiling' && <aside className="copilot-overlay" aria-label="设计助手" hidden={!aiOpen}>
-          <DesignSidebarTabs assistant onChange={setAiOpen} />
-          <div className="assistant-heading">
-            <h2>设计助手</h2>
-            <button onClick={() => setAiOpen(false)} aria-label="关闭设计助手">×</button>
-          </div>
+          <DesignSidebarTabs assistant onChange={setAiOpen} onClose={() => setAiOpen(false)} />
           {activeZone ? <DesignCopilotPanel key={JSON.stringify([activeProject.current?.id, draft.plan.id, activeZone.id])}
             draft={draft} zone={activeZone} design={activeDesign} busy={busy} active={aiOpen}
             onPreview={previewAssistant} onApply={candidate => applyCandidate(candidate, 'assistant')} onApplySurface={applyGeneratedSurface}
@@ -1595,14 +1594,14 @@ function Workbench() {
         </aside>}
         {activeProject.current && <div className="inspector-stack" hidden={!propertiesOpen || (aiOpen && studioMode==='tiling')}>
         <ScrollFrame>
-        {studioMode==='tiling' && <DesignSidebarTabs assistant={false} onChange={setAiOpen} launchClass={propertiesOpen && !aiOpen} />}
+        {studioMode==='tiling' && <DesignSidebarTabs assistant={false} onChange={setAiOpen} launchClass={propertiesOpen && !aiOpen} onClose={() => setPropertiesOpen(false)} />}
         <aside className={'inspector' + (propertiesOpen ? ' is-open' : '')} aria-label="参数与设计结果" hidden={!propertiesOpen}>
-          <div className="inspector-header">
-            <h1>{studioMode === 'spatial'
-              ? (selectedWall ? '墙体属性' : selectedOpening ? '门洞属性' : selectedColumn ? '柱子属性' : selectedRoom ? '房间属性' : '空间建模')
-              : (activeZone?.name || '铺贴设置')}</h1>
-            <button className="close-panel" aria-label="关闭属性" title="关闭属性" onClick={() => setPropertiesOpen(false)}>×</button>
-          </div>
+          {studioMode === 'spatial' && (
+            <div className="inspector-header">
+              <h1>{selectedWall ? '墙体' : selectedOpening ? '门洞' : selectedColumn ? '柱子' : selectedRoom ? '房间' : '新建房间'}</h1>
+              <button className="close-panel" aria-label="关闭属性" title="关闭属性" onClick={() => setPropertiesOpen(false)}>×</button>
+            </div>
+          )}
           {conflicts.length > 0 && (
             <div className="conflict-box" role="alert">
               <strong>空间冲突提示</strong>
@@ -1643,35 +1642,37 @@ function Workbench() {
                 </form>
               )}
 
-              <details className="section">
-                <summary>底图导入与描摹校准</summary>
-                <p className="muted">导入户型图仅作视觉参考，需结合实际尺寸绘制或校准。</p>
-                <div className="run-actions">
-                  <button type="button" onClick={() => underlayInputRef.current?.click()}>选择图片底图</button>
-                  <input ref={underlayInputRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp" hidden onChange={handleUnderlayFile} />
-                  {underlay && (
-                    <button type="button" onClick={() => setUnderlay({ ...underlay, visible: !underlay.visible })}>
-                      {underlay.visible ? '隐藏底图' : '显示底图'}
-                    </button>
-                  )}
-                </div>
-                {underlay && (
-                  <div className="subform">
-                    <div className="fields">
-                      <label>校准实测长度（mm）
-                        <input type="number" min="1" value={calibrateDistanceMm} onChange={e => setCalibrateDistanceMm(Number(e.target.value) || 1000)} />
-                      </label>
-                      <label>透明度
-                        <input type="range" min="0.1" max="0.9" step="0.05" value={underlay.opacity} onChange={e => setUnderlay({ ...underlay, opacity: Number(e.target.value) })} />
-                      </label>
-                    </div>
-                    <div className="run-actions">
-                      <button type="button" onClick={() => switchCanvasTool('calibrate')}>两点校准比例尺</button>
-                      <button type="button" onClick={() => setUnderlay(undefined)}>移除底图</button>
-                    </div>
+              {!selectedWall && !selectedOpening && !selectedColumn && (
+                <details className="section quiet-fold">
+                  <summary>底图导入与校准</summary>
+                  <p className="muted">导入户型图作描摹参考，不代表真实尺寸。</p>
+                  <div className="run-actions">
+                    <button type="button" onClick={() => underlayInputRef.current?.click()}>选择图片底图</button>
+                    <input ref={underlayInputRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp" hidden onChange={handleUnderlayFile} />
+                    {underlay && (
+                      <button type="button" onClick={() => setUnderlay({ ...underlay, visible: !underlay.visible })}>
+                        {underlay.visible ? '隐藏底图' : '显示底图'}
+                      </button>
+                    )}
                   </div>
-                )}
-              </details>
+                  {underlay && (
+                    <div className="subform">
+                      <div className="fields">
+                        <label>校准长度（mm）
+                          <input type="number" min="1" value={calibrateDistanceMm} onChange={e => setCalibrateDistanceMm(Number(e.target.value) || 1000)} />
+                        </label>
+                        <label>透明度
+                          <input type="range" min="0.1" max="0.9" step="0.05" value={underlay.opacity} onChange={e => setUnderlay({ ...underlay, opacity: Number(e.target.value) })} />
+                        </label>
+                      </div>
+                      <div className="run-actions">
+                        <button type="button" onClick={() => switchCanvasTool('calibrate')}>两点校准</button>
+                        <button type="button" onClick={() => setUnderlay(undefined)}>移除</button>
+                      </div>
+                    </div>
+                  )}
+                </details>
+              )}
 
               {draft.plan.rooms.length > 0 && (
                 <div className="section">
@@ -1684,9 +1685,11 @@ function Workbench() {
           ) : (
             <>
               <section className="section settings-card tiling-setup-card">
-                {activeZone&&draft.pendingDesigns?.[activeZone.id]&&<p className="pending-parameters" role="status">参数待算，尚未替换当前已应用方案。{failedZones[activeZone.id]?'上次计算未成功，请调整后重试。':''}</p>}
-                <details className="tiling-scope">
-                  <summary>铺贴范围 · {activeZone?.name || '请选择房间'}</summary>
+                <details className="tiling-scope tiling-scope-header">
+                  <summary>
+                    <span className="scope-title">{activeZone?.name || '请选择房间'}</span>
+                    <span className="scope-count">{activeZone?.roomIds.length ?? 0} 间</span>
+                  </summary>
                   <ZonePanel
                     plan={draft.plan}
                     zones={zones}
@@ -1703,7 +1706,13 @@ function Workbench() {
                     }}
                   />
                 </details>
-                {parametersPending && <p className="pending-parameters" role="status">参数已修改，尚未应用。请重新计算；图面和材料数量仍对应此前的已应用方案。</p>}
+                {parametersPending && (
+                  <p className="pending-parameters" role="status">
+                    {activeZone && draft.pendingDesigns?.[activeZone.id]
+                      ? (failedZones[activeZone.id] ? '上次计算未成功（待算），尚未替换已应用方案。' : '参数待算，尚未应用；图面仍对应此前方案。')
+                      : '参数已修改，尚未应用；请点击重新计算。'}
+                  </p>
+                )}
                 <form ref={tilingFormRef} id="tiling-settings" onSubmit={calculateForm} className="tiling-settings-form" key={formKey} onChange={event => trackParameterEdits(event.currentTarget)}>
                   <div className="preset-row" aria-label="常用瓷砖规格">
                     {([[600, 600], [800, 800], [600, 1200], [300, 600]] as const).map(([w, h]) => (
@@ -1712,46 +1721,54 @@ function Workbench() {
                         onClick={() => applyTilePreset(w, h)}>{w}×{h}</button>
                     ))}
                   </div>
-                  <div className="fields">
-                    <label>砖宽（mm）<input name="width" type="number" min="0.01" step="any" required defaultValue={formDesign.tile.widthMm} /></label>
-                    <label>砖长（mm）<input name="height" type="number" min="0.01" step="any" required defaultValue={formDesign.tile.heightMm} /></label>
-                    <label>砖缝（mm）<input name="joint" type="number" min="0" step="any" required defaultValue={formDesign.layout.jointMm} /></label>
+                  <div className="inline-size-group">
+                    <span className="inline-group-label">砖尺寸（mm）</span>
+                    <div className="inline-size-row">
+                      <input aria-label="砖宽（mm）" name="width" type="number" min="0.01" step="any" required defaultValue={formDesign.tile.widthMm} />
+                      <span className="inline-sep" aria-hidden="true">×</span>
+                      <input aria-label="砖长（mm）" name="height" type="number" min="0.01" step="any" required defaultValue={formDesign.tile.heightMm} />
+                    </div>
+                  </div>
+                  <div className="fields compact-pattern-row">
                     <label>铺贴方式<select name="pattern" defaultValue={formDesign.layout.pattern}><option value="straight">正铺</option><option value="staggered">错缝铺设</option></select></label>
                     <label hidden={selectedPattern !== 'staggered'}>错缝比例（%）<input name="staggerPercent" aria-label="错缝比例（百分比）" type="number" min="0.001" max="99.999" step="any" list="stagger-presets" required={selectedPattern === 'staggered'} disabled={selectedPattern !== 'staggered'} defaultValue={(formDesign.layout.staggerRatio??.5)*100}/><datalist id="stagger-presets"><option value="50">二分之一错缝</option><option value="33.33333333333333">三分之一错缝</option><option value="25">四分之一错缝</option></datalist></label>
-                    <label className="angle-field">
-                      <span className="angle-label-row">
-                        <span>铺贴角度（°）</span>
-                        <span className="angle-presets">
-                          {([0, 45, 90] as const).map(deg => (
-                            <button key={deg} type="button" aria-pressed={shownAngle === deg} onClick={() => applyAnglePreset(deg)}>{deg}°</button>
-                          ))}
-                        </span>
-                      </span>
-                      <input name="direction" aria-label="铺贴角度" type="number" step="any" required list="angle-presets" defaultValue={((formDesign.layout.angleDegrees % 360) + 360) % 360}/>
-                      <datalist id="angle-presets"><option value="0"/><option value="45"/><option value="90"/><option value="135"/></datalist>
-                    </label>
                   </div>
+                  <div className="inline-angle-row">
+                    <span className="inline-group-label">角度</span>
+                    <div className="angle-presets">
+                      {([0, 45, 90] as const).map(deg => (
+                        <button key={deg} type="button" aria-pressed={shownAngle === deg} onClick={() => applyAnglePreset(deg)}>{deg}°</button>
+                      ))}
+                    </div>
+                    <input className="angle-num-input" name="direction" aria-label="铺贴角度" type="number" step="any" required list="angle-presets" defaultValue={((formDesign.layout.angleDegrees % 360) + 360) % 360}/>
+                    <datalist id="angle-presets"><option value="0"/><option value="45"/><option value="90"/><option value="135"/></datalist>
+                  </div>
+                  <details className="quiet-fold">
+                    <summary>砖缝 · {Number.isFinite(shownJoint) ? shownJoint : formDesign.layout.jointMm} mm</summary>
+                    <label>砖缝宽度（mm）<input name="joint" type="number" min="0" step="any" required defaultValue={formDesign.layout.jointMm} /></label>
+                  </details>
                 </form>
                 <SurfacePanel key={JSON.stringify([draft.plan.id,activeDesign.tile])} project={draft.surfaces} tile={activeDesign.tile} busy={busy}
                   onChange={surfaces=>{if(currentDraft.current.plan.id===draft.plan.id){setCandidates([]);setPreviewResult(undefined);commitDraft({...currentDraft.current,surfaces});}}}/>
               </section>
 
               <section className="section settings-card results material-summary-card">
-                <h2>材料核算</h2>
-                {activeZone&&(failedZones[activeZone.id]||draft.pendingDesigns?.[activeZone.id]||lastValidReference)&&activeResult&&<p role="status">最后有效方案 · {activeResult.tile.widthMm} × {activeResult.tile.heightMm} mm · {activeResult.layout.angleDegrees}°{lastValidReference?'（旧版本参考）':''}</p>}
-                {parametersPending && activeResult && <p className="pending-parameters">以下为修改前结果 · 瓷砖 {activeResult.tile.widthMm} × {activeResult.tile.heightMm} mm</p>}
-                {activeResult ? <>
-                  {viewingCandidate && <p className="muted">当前为候选预览 <button className="text-action" onClick={() => setPreviewResult(undefined)}>返回已应用方案</button></p>}
+                <div className="section-head-row">
+                  <h2 className="section-eyebrow">材料核算</h2>
+                  {viewingCandidate && <button className="text-action" onClick={() => setPreviewResult(undefined)}>返回已应用方案</button>}
+                </div>
+                {activeZone&&(failedZones[activeZone.id]||draft.pendingDesigns?.[activeZone.id]||lastValidReference)&&activeResult&&<p className="muted" role="status">最后有效方案 · {activeResult.tile.widthMm}×{activeResult.tile.heightMm} mm · {activeResult.layout.angleDegrees}°{lastValidReference?'（旧版本参考）':''}</p>}
+                {parametersPending && activeResult && <p className="muted">修改前结果 · {activeResult.tile.widthMm}×{activeResult.tile.heightMm} mm</p>}
+                {activeResult ? (
                   <MaterialEstimatePanel result={activeResult} conditions={materialConditionsFor(!viewingCandidate&&activeSnapshot?activeSnapshot.design:activeDesign)} surfaces={!viewingCandidate&&activeSnapshot?activeSnapshot.surfaces:draft.surfaces} onEstimate={estimate=>setMaterialTextures(previous=>{const next={...previous};if(estimate)next[activeResult.zoneId]={layoutId:activeResult.id,surfaceKey:surfaceRevision(!viewingCandidate&&activeSnapshot?activeSnapshot.surfaces:draft.surfaces),estimate};else delete next[activeResult.zoneId];return next;})} />
-                </> : <p className="muted">点击下方「开始铺设」查看真实用砖量。</p>}
+                ) : <p className="muted">点击下方「开始铺设」查看用砖量。</p>}
                 {draft.plan.rooms.length > 1 && <ProjectMaterialSummary draft={draft} results={zoneResults} />}
               </section>
 
-               {activeZone ? <OptimizationPanel key={JSON.stringify([draft.plan.revision,activeZone,activeDesign,draft.surfaces])} draft={draft} zone={activeZone} design={activeDesign} busy={busy} onPreview={setPreviewResult} onApply={applyCandidate} onConditionsChange={setMaterialConditions} baseline={baselineResult && {result:baselineResult,stockCount:baselineStock}} previewedId={previewResult?.id}/> : <section className="section settings-card"><h2>方案优化方向</h2><p className="muted">先选择铺贴房间，再生成优化方案。</p></section>}
+               {activeZone ? <OptimizationPanel key={JSON.stringify([draft.plan.revision,activeZone,activeDesign,draft.surfaces])} draft={draft} zone={activeZone} design={activeDesign} busy={busy} onPreview={setPreviewResult} onApply={applyCandidate} onConditionsChange={setMaterialConditions} baseline={baselineResult && {result:baselineResult,stockCount:baselineStock}} previewedId={previewResult?.id}/> : <section className="section settings-card"><h2 className="section-eyebrow">智能优化</h2><p className="muted">先选择铺贴房间。</p></section>}
             </>
           )}
         </aside>
-        </ScrollFrame>
           {studioMode === 'tiling' && !viewingCandidate && (
               <div className="tiling-submit">
                 <button className={!activeResult || parametersPending ? 'primary' : 'secondary-action'} form="tiling-settings" type="submit" disabled={busy || !activeZone}>
@@ -1759,6 +1776,7 @@ function Workbench() {
                 </button>
               </div>
           )}
+        </ScrollFrame>
         </div>}
       </main>
       </div>

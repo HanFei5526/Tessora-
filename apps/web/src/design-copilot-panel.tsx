@@ -304,12 +304,7 @@ export function DesignCopilotPanel(props: Props) {
     setMessage(response.message);
   }
 
-  return <section className="section settings-card assistant-workflow">
-    <div className="assistant-context-bar">
-      <span>{zone.name || '已选铺贴范围'} · {design.tile.widthMm} × {design.tile.heightMm} mm</span>
-      <span className="assistant-shared-conditions">沿用设计设置 · 切缝 {kerfMm} mm · 余料旋转{allowMaterialRotation ? '允许' : '不允许'}</span>
-    </div>
-    {configured === false && <p className="assistant-notice">DeepSeek 暂不可用，可先用下方「文字生成砖面」或在设计设置中手动优化。</p>}
+  const intentForm = (
     <form aria-busy={running} onSubmit={event => { event.preventDefault(); void run(); }}>
       <label>{followingUp ? '补充设计条件' : '描述你想改善的方向'}
         <textarea aria-label="协同设计意图" rows={3} maxLength={1800} disabled={running} value={text}
@@ -328,14 +323,34 @@ export function DesignCopilotPanel(props: Props) {
         {running && <button type="button" onClick={cancel}>取消任务</button>}
       </div>
     </form>
-    {configured !== false && <p className="muted assistant-footnote">仅发送描述与角度约束；户型、底图和计算留在本机。</p>}
+  );
+
+  return <section className="section settings-card assistant-workflow">
+    <p className="assistant-inline-meta">
+      {zone.name || '已选区域'} · {design.tile.widthMm}×{design.tile.heightMm} mm · <span className="assistant-shared-conditions">沿用设计设置（切缝 {kerfMm} mm）</span>
+    </p>
+    {configured === false ? (
+      <>
+        <p className="muted">AI 排砖暂未连接，可先直接用下方文字生成砖面。</p>
+        <PatternTilePanel key={JSON.stringify(design.tile)} tile={design.tile} busy={busy} prompt={patternPrompt} standalone onApply={props.onApplySurface} />
+        <details className="quiet-fold">
+          <summary>自然语言排砖（未连接）</summary>
+          {intentForm}
+        </details>
+      </>
+    ) : (
+      <>
+        {intentForm}
+        <p className="muted assistant-footnote">仅发送描述与角度约束；户型与计算留在本机。</p>
+      </>
+    )}
     <div className={running ? 'assistant-calculation-progress' : undefined} role="status" aria-atomic="true">
       {running && <span className="assistant-calculation-spinner" aria-hidden="true" />}
       <span>{message}</span>
     </div>
     {current?.result.confirmDoorway && <button className="primary" type="button" disabled={busy || running}
       onClick={() => void run(true)}>按全部门洞整砖计算</button>}
-    {current?.result.intent && <details>
+    {current?.result.intent && <details className="quiet-fold">
       <summary>本次求解 · {strategies[current.result.intent.strategy]}</summary>
       {current.result.intent.objectives.length > 0 && <p>{current.result.intent.objectives.map(goal => goalLabels[goal]).join('、')}</p>}
       <ul>{current.result.intent.constraints.map((constraint, index) => <li key={index}>
@@ -381,8 +396,8 @@ export function DesignCopilotPanel(props: Props) {
         </div>
       </article>;
     })}
-    <PatternTilePanel key={JSON.stringify(design.tile)} tile={design.tile} busy={busy} prompt={patternPrompt} defaultOpen={configured === false} onApply={props.onApplySurface} />
-    {current?.result.audit.length ? <details><summary>计算依据</summary>
+    {configured !== false && <PatternTilePanel key={JSON.stringify(design.tile)} tile={design.tile} busy={busy} prompt={patternPrompt} onApply={props.onApplySurface} />}
+    {current?.result.audit.length ? <details className="quiet-fold"><summary>计算依据</summary>
       <ul>{current.result.audit.map((entry, index) => <li key={index}>
         {entry.tool === 'design.read-context' ? '读取当前铺贴区'
           : entry.tool === 'design.interpret-intent' ? 'DeepSeek 解析意图' : '本地候选求解'}

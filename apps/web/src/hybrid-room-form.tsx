@@ -125,66 +125,89 @@ export function HybridRoomForm({
 
   const wallLength = wall ? Math.round(Math.hypot(wall.axis[1][0] - wall.axis[0][0], wall.axis[1][1] - wall.axis[0][1])) : 0;
 
+  const rectForm = (
+    <form onSubmit={submitRect}>
+      <div className="inline-size-group">
+        <span className="inline-group-label">宽 × 长（mm）</span>
+        <div className="inline-size-row">
+          <input aria-label="房间宽（mm）" name="width" type="number" step="any" min="1" required defaultValue={south ? south.axis[1][0] - originX : 4200} />
+          <span className="inline-sep" aria-hidden="true">×</span>
+          <input aria-label="房间长（mm）" name="height" type="number" step="any" min="1" required defaultValue={east ? east.axis[1][1] - originY : 3200} />
+        </div>
+      </div>
+      <details className="quiet-fold">
+        <summary>墙厚 {south?.thickness ?? defaultWallThickness} mm 与门洞选项</summary>
+        <div className="fields">
+          <label>墙厚（mm）<input name="thickness" list="wall-thickness-options" type="number" min="1" step="any" required defaultValue={south?.thickness ?? defaultWallThickness} /></label>
+          <label>南墙门洞宽（mm）<input name="door-width" type="number" min="0" step="any" required defaultValue={door ? door.spanMm[1] - door.spanMm[0] : 0} /></label>
+          <label>起点 X（mm）<input name="x" type="number" step="any" required defaultValue={originX} /></label>
+          <label>起点 Y（mm）<input name="y" type="number" step="any" required defaultValue={originY} /></label>
+          <label>沿南墙偏移（mm）<input name="door-offset" type="number" min="0" step="any" required defaultValue={door?.spanMm[0] ?? 600} /></label>
+        </div>
+      </details>
+      <div className="run-actions">
+        <button type="submit" className={!room ? 'primary' : undefined} value="add">新增房间</button>
+        {canUpdateRect && <button type="submit" className="primary" value="update">{south ? '更新墙组' : '替换选中房间'}</button>}
+      </div>
+    </form>
+  );
+
   return (
     <>
       {wall && (
         <section className="section">
-          <h2>墙体 · {wallLength} mm</h2>
-          <p className="muted">只修改所选墙段，相邻房间净边界同步更新。</p>
+          <p className="muted">墙长 {wallLength} mm</p>
           <form onSubmit={submitWallEdit} key={wall.id + ':' + wall.thickness + ':' + wall.axis.flat().join(',')}>
-            <div className="fields">
-              <label>墙厚（mm）<input aria-label="选中墙厚（毫米）" name="thickness" list="wall-thickness-options" type="number" min="1" step="any" required defaultValue={wall.thickness} /></label>
-            </div>
-            <details className="subform"><summary>调整墙体端点</summary>
-            <div className="fields">
-              <label>起点 X<input name="x1" type="number" step="any" required defaultValue={wall.axis[0][0]} /></label>
-              <label>起点 Y<input name="y1" type="number" step="any" required defaultValue={wall.axis[0][1]} /></label>
-              <label>终点 X<input name="x2" type="number" step="any" required defaultValue={wall.axis[1][0]} /></label>
-              <label>终点 Y<input name="y2" type="number" step="any" required defaultValue={wall.axis[1][1]} /></label>
-            </div>
+            <label>墙厚（mm）<input aria-label="选中墙厚（毫米）" name="thickness" list="wall-thickness-options" type="number" min="1" step="any" required defaultValue={wall.thickness} /></label>
+            <details className="quiet-fold"><summary>调整墙体端点</summary>
+              <div className="fields">
+                <label>起点 X<input name="x1" type="number" step="any" required defaultValue={wall.axis[0][0]} /></label>
+                <label>起点 Y<input name="y1" type="number" step="any" required defaultValue={wall.axis[0][1]} /></label>
+                <label>终点 X<input name="x2" type="number" step="any" required defaultValue={wall.axis[1][0]} /></label>
+                <label>终点 Y<input name="y2" type="number" step="any" required defaultValue={wall.axis[1][1]} /></label>
+              </div>
             </details>
             <div className="run-actions">
-              <button type="submit" className="primary">应用到这面墙</button>
-              <button type="button" onClick={() => {
+              <button type="submit" className="primary">应用</button>
+              <button type="button" className="danger-ghost" onClick={() => {
                 const res = removeWall(plan, wall.id, makeId(), makeId);
                 if (!res.ok) { onError(res.issues.map(i => i.message).join(' ')); return; }
                 onApply(res.value);
-              }}>
-                删除墙体
-              </button>
+              }}>删除墙体</button>
             </div>
           </form>
-          <form onSubmit={submitNewOpening} className="subform">
-            <h3>在此墙添加门洞</h3>
-            <div className="fields">
-              <label>距起点偏移（mm）<input name="offset" type="number" min="0" step="any" required defaultValue={Math.max(100, Math.round(wallLength / 2 - 450))} /></label>
-              <label>门洞宽度（mm）<input name="width" type="number" min="1" step="any" required defaultValue={Math.min(900, Math.max(200, wallLength - 200))} /></label>
-            </div>
-            <div className="run-actions"><button type="submit">添加门洞</button></div>
-          </form>
+          <details className="quiet-fold">
+            <summary>＋ 在此墙添加门洞</summary>
+            <form onSubmit={submitNewOpening}>
+              <div className="fields">
+                <label>距起点偏移（mm）<input name="offset" type="number" min="0" step="any" required defaultValue={Math.max(100, Math.round(wallLength / 2 - 450))} /></label>
+                <label>门洞宽度（mm）<input name="width" type="number" min="1" step="any" required defaultValue={Math.min(900, Math.max(200, wallLength - 200))} /></label>
+              </div>
+              <div className="run-actions"><button type="submit">添加门洞</button></div>
+            </form>
+          </details>
         </section>
       )}
 
       {opening && (
         <section className="section">
-          <h2>门洞位置和尺寸</h2>
-          <p className="muted">拖到原墙的另一位置或其他墙段，也可在这里精确调整。</p>
           <p className="muted">
-            连通：{connection?.rooms.map(id => id ? (plan.rooms.find(r => r.id === id)?.name ?? id.slice(0, 6)) : '外部').join(' ↔ ') ?? '未识别连通房间'}
+            连通：{connection?.rooms.map(id => id ? (plan.rooms.find(r => r.id === id)?.name ?? id.slice(0, 6)) : '外部').join(' ↔ ') ?? '未识别'}
           </p>
           <form onSubmit={submitOpeningEdit} key={opening.id + ':' + opening.wallId + ':' + opening.spanMm.join(',')}>
-            <label>所在墙段<select name="wallId" defaultValue={opening.wallId}>
-              {plan.walls.map(({ id, axis }, i) => <option value={id} key={id}>
-                墙段 {i + 1} · ({axis[0].map(n => fmt.format(n)).join(', ')}) → ({axis[1].map(n => fmt.format(n)).join(', ')})
-              </option>)}
-            </select></label>
-            <div className="fields">
+            <label>门洞宽度（mm）<input name="width" type="number" min="1" step="any" required defaultValue={opening.spanMm[1] - opening.spanMm[0]} /></label>
+            <details className="quiet-fold">
+              <summary>位置与墙段</summary>
+              <label>所在墙段<select name="wallId" defaultValue={opening.wallId}>
+                {plan.walls.map(({ id, axis }, i) => <option value={id} key={id}>
+                  墙段 {i + 1} · ({axis[0].map(n => fmt.format(n)).join(', ')}) → ({axis[1].map(n => fmt.format(n)).join(', ')})
+                </option>)}
+              </select></label>
               <label>距墙起点（mm）<input name="offset" type="number" min="0" step="any" required defaultValue={opening.spanMm[0]} /></label>
-              <label>门洞宽度（mm）<input name="width" type="number" min="1" step="any" required defaultValue={opening.spanMm[1] - opening.spanMm[0]} /></label>
-            </div>
+            </details>
             <div className="run-actions">
               <button type="submit" className="primary">更新门洞</button>
-              <button type="button" onClick={() => onApply(removeOpening(plan, opening.id, makeId()))}>删除门洞</button>
+              <button type="button" className="danger-ghost" onClick={() => onApply(removeOpening(plan, opening.id, makeId()))}>删除门洞</button>
             </div>
           </form>
         </section>
@@ -192,18 +215,26 @@ export function HybridRoomForm({
 
       {column && (
         <section className="section">
-          <h2>矩形柱</h2>
           <form onSubmit={submitColumnEdit}>
-            <div className="fields">
-              <label>中心 X（mm）<input name="x" type="number" step="any" required defaultValue={Math.min(...columnXs) + columnWidth / 2} /></label>
-              <label>中心 Y（mm）<input name="y" type="number" step="any" required defaultValue={Math.min(...columnYs) + columnDepth / 2} /></label>
-              <label>柱宽（mm）<input name="width" type="number" min="1" step="any" required defaultValue={columnWidth} /></label>
-              <label>柱深（mm）<input name="depth" type="number" min="1" step="any" required defaultValue={columnDepth} /></label>
+            <div className="inline-size-group">
+              <span className="inline-group-label">宽 × 深（mm）</span>
+              <div className="inline-size-row">
+                <input aria-label="柱宽（mm）" name="width" type="number" min="1" step="any" required defaultValue={columnWidth} />
+                <span className="inline-sep" aria-hidden="true">×</span>
+                <input aria-label="柱深（mm）" name="depth" type="number" min="1" step="any" required defaultValue={columnDepth} />
+              </div>
             </div>
-            <label className="check-item"><input name="exclude" type="checkbox" defaultChecked={column.role === 'confirmed-exclusion'} />从铺贴范围扣除柱子占地</label>
+            <label className="check-item"><input name="exclude" type="checkbox" defaultChecked={column.role === 'confirmed-exclusion'} />从铺贴扣除柱子占地</label>
+            <details className="quiet-fold">
+              <summary>中心坐标</summary>
+              <div className="fields">
+                <label>中心 X（mm）<input name="x" type="number" step="any" required defaultValue={Math.min(...columnXs) + columnWidth / 2} /></label>
+                <label>中心 Y（mm）<input name="y" type="number" step="any" required defaultValue={Math.min(...columnYs) + columnDepth / 2} /></label>
+              </div>
+            </details>
             <div className="run-actions">
               <button type="submit" className="primary">更新柱子</button>
-              <button type="button" onClick={() => onApply({ ...plan, revision: makeId(), elements: plan.elements.filter(element => element.id !== column.id) })}>删除柱子</button>
+              <button type="button" className="danger-ghost" onClick={() => onApply({ ...plan, revision: makeId(), elements: plan.elements.filter(element => element.id !== column.id) })}>删除柱子</button>
             </div>
           </form>
         </section>
@@ -211,9 +242,7 @@ export function HybridRoomForm({
 
       {room && !wall && !opening && !column && (
         <section className="section">
-          <p className="muted">
-            {room.wallBoundary ? '由围合墙体自动生成' : '手动绘制净边界'} · 净面积 {fmt.format(polygonArea(room.boundary) / 1e6)} m²
-          </p>
+          <p className="muted">净面积 {fmt.format(polygonArea(room.boundary) / 1e6)} m²</p>
           <label>
             房间名称
             <input
@@ -225,49 +254,32 @@ export function HybridRoomForm({
               }}
             />
           </label>
-          <div className="run-actions">
-            {!room.wallBoundary && (
-              <>
-                <label style={{ flex: '1 1 95px' }}>
-                  添加墙体厚度
-                  <input type="number" min="1" value={convertThickness} onChange={e => setConvertThickness(Number(e.target.value) || 200)} />
-                </label>
-                <button type="button" onClick={() => {
-                  const res = convertRoomMode(plan, room.id, { mode: 'wall', thickness: convertThickness }, makeId(), makeId);
-                  if (!res.ok) { onError(res.issues.map(i => i.message).join(' ')); return; }
-                  onApply(res.value, room.id);
-                }}>转为墙体模型</button>
-                <button type="button" onClick={deleteRoom}>删除房间</button>
-              </>
-            )}
-          </div>
+          {!room.wallBoundary && (
+            <div className="run-actions">
+              <label style={{ flex: '1 1 95px' }}>
+                添加墙厚
+                <input type="number" min="1" value={convertThickness} onChange={e => setConvertThickness(Number(e.target.value) || 200)} />
+              </label>
+              <button type="button" onClick={() => {
+                const res = convertRoomMode(plan, room.id, { mode: 'wall', thickness: convertThickness }, makeId(), makeId);
+                if (!res.ok) { onError(res.issues.map(i => i.message).join(' ')); return; }
+                onApply(res.value, room.id);
+              }}>转为墙体</button>
+              <button type="button" className="danger-ghost" onClick={deleteRoom}>删除</button>
+            </div>
+          )}
         </section>
       )}
 
-      <details className="section" open={!room}>
-        <summary>{south ? '编辑矩形房间尺寸' : '按尺寸新建矩形房间'}</summary>
-        <form onSubmit={submitRect}>
-          <div className="fields">
-            <label>房间宽（mm）<input name="width" type="number" step="any" min="1" required defaultValue={south ? south.axis[1][0] - originX : 4200} /></label>
-            <label>房间长（mm）<input name="height" type="number" step="any" min="1" required defaultValue={east ? east.axis[1][1] - originY : 3200} /></label>
-            <label>墙厚（mm）<input name="thickness" list="wall-thickness-options" type="number" min="1" step="any" required defaultValue={south?.thickness ?? defaultWallThickness} /></label>
-          </div>
-          <details className="subform">
-            <summary>坐标与南墙门洞选项</summary>
-            <div className="fields">
-              <label>起点 X（mm）<input name="x" type="number" step="any" required defaultValue={originX} /></label>
-              <label>起点 Y（mm）<input name="y" type="number" step="any" required defaultValue={originY} /></label>
-              <label>南墙门洞宽（mm）<input name="door-width" type="number" min="0" step="any" required defaultValue={door ? door.spanMm[1] - door.spanMm[0] : 0} /></label>
-              <label>沿南墙偏移（mm）<input name="door-offset" type="number" min="0" step="any" required defaultValue={door?.spanMm[0] ?? 600} /></label>
-            </div>
-            <p className="muted">长宽以墙体中心线为准；门洞宽为 0 时保留整墙。</p>
-          </details>
-          <div className="run-actions">
-            <button type="submit" className={!room ? 'primary' : undefined} value="add">新增房间</button>
-            {canUpdateRect && <button type="submit" className="primary" value="update">{south ? '更新墙组' : '替换选中房间'}</button>}
-          </div>
-        </form>
-      </details>
+      {!room && !wall && !opening && !column && (
+        <section className="section">{rectForm}</section>
+      )}
+      {room && !wall && !opening && !column && (
+        <details className="section quiet-fold">
+          <summary>＋ 按尺寸新建房间</summary>
+          {rectForm}
+        </details>
+      )}
     </>
   );
 }

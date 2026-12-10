@@ -3,8 +3,8 @@ import type { TileSpec } from '@tessora/contracts';
 import { createTilePatternPreview } from './generated-tile';
 import type { TileSurface } from './tile-surfaces';
 
-export function PatternTilePanel({ tile, busy, prompt, defaultOpen = false, onApply }: {
-  tile: TileSpec; busy: boolean; prompt?: { text: string }; defaultOpen?: boolean; onApply: (face: TileSurface) => Promise<boolean>;
+export function PatternTilePanel({ tile, busy, prompt, defaultOpen = false, standalone = false, onApply }: {
+  tile: TileSpec; busy: boolean; prompt?: { text: string }; defaultOpen?: boolean; standalone?: boolean; onApply: (face: TileSurface) => Promise<boolean>;
 }) {
   const [open, setOpen] = useState(defaultOpen);
   const [description, setDescription] = useState('');
@@ -44,14 +44,12 @@ export function PatternTilePanel({ tile, busy, prompt, defaultOpen = false, onAp
       setWorking(false);
     }
   }
-  return <details className="generated-tile-panel" open={open} onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary>文字生成砖面</summary>
+  const body = <>
     <form onSubmit={event => { event.preventDefault(); generate(description); }}>
-      <label>描述纹样
-        <input value={description} maxLength={240} disabled={working} placeholder="米白底，深蓝斜条纹"
+      <label>{standalone ? '文字生成砖面' : '描述纹样'}
+        <input value={description} maxLength={240} disabled={working} placeholder="例如：米白底，深蓝斜条纹（支持条纹/格纹/圆点/纯色）"
           onChange={event => { setDescription(event.target.value); setFace(undefined); setFeedback(''); }} />
       </label>
-      <p className="muted">支持条纹、棋盘格、圆点和纯色。先看单砖，再用于当前铺贴区。</p>
       <button type="submit" disabled={!description.trim() || working || busy}>生成砖面预览</button>
     </form>
     {face && <>
@@ -60,6 +58,11 @@ export function PatternTilePanel({ tile, busy, prompt, defaultOpen = false, onAp
         {working ? '正在应用并铺贴…' : '确认砖面并铺贴'}
       </button>
     </>}
-    <p role="status">{feedback}</p>
+    {feedback && <p role="status" className="muted">{feedback}</p>}
+  </>;
+  if (standalone) return <div className="generated-tile-panel is-standalone">{body}</div>;
+  return <details className="generated-tile-panel quiet-fold" open={open} onToggle={event => setOpen(event.currentTarget.open)}>
+    <summary>文字生成砖面</summary>
+    {body}
   </details>;
 }

@@ -368,13 +368,12 @@ function Workbench() {
   const activeDesign: ZoneDesign = (activeZone && zoneDesigns[activeZone.id]) ?? { tile: draft.tile, layout: draft.layout };
   const formDesign = (activeZone&&draft.pendingDesigns?.[activeZone.id])??activeDesign;
   const formKey = activeZoneId + ':' + JSON.stringify([formDesign.tile, formDesign.layout, activeDesign.focus]);
-  const [formEdits, setFormEdits] = useState({key: '', dirty: false, pattern: 'straight', width: 0, height: 0, angle: 0, joint: 0});
+  const [formEdits, setFormEdits] = useState({key: '', dirty: false, pattern: 'straight', width: 0, height: 0, angle: 0});
   const formChanged = formEdits.key === formKey && formEdits.dirty;
   const selectedPattern = formEdits.key === formKey ? formEdits.pattern : formDesign.layout.pattern;
   const shownTileWidth = formEdits.key === formKey ? formEdits.width : formDesign.tile.widthMm;
   const shownTileHeight = formEdits.key === formKey ? formEdits.height : formDesign.tile.heightMm;
   const shownAngle = formEdits.key === formKey ? formEdits.angle : (((formDesign.layout.angleDegrees % 360) + 360) % 360);
-  const shownJoint = formEdits.key === formKey ? formEdits.joint : formDesign.layout.jointMm;
   const parametersPending = formChanged || Boolean(activeZone && draft.pendingDesigns?.[activeZone.id]);
   function trackParameterEdits(form: HTMLFormElement) {
     const values = new FormData(form);
@@ -382,7 +381,6 @@ function Workbench() {
     const width = Number(values.get('width'));
     const height = Number(values.get('height'));
     const angle = Number(values.get('direction'));
-    const joint = Number(values.get('joint'));
     const pairs: [string, number][] = [
       ['width', formDesign.tile.widthMm], ['height', formDesign.tile.heightMm],
       ['joint', formDesign.layout.jointMm],
@@ -391,7 +389,7 @@ function Workbench() {
     if (pattern === 'staggered') pairs.push(['staggerPercent', (formDesign.layout.staggerRatio ?? .5) * 100]);
     const dirty = pattern !== formDesign.layout.pattern ||
       pairs.some(([field, original]) => values.get(field) === '' || Number(values.get(field)) !== original);
-    setFormEdits({key: formKey, dirty, pattern, width, height, angle, joint});
+    setFormEdits({key: formKey, dirty, pattern, width, height, angle});
   }
   function applyTilePreset(w: number, h: number) {
     const form = tilingFormRef.current;
@@ -1689,36 +1687,24 @@ function Workbench() {
                   <span className="step-num">01</span>
                   <h2>铺贴范围</h2>
                   <span className="step-meta">
-                    {activeZone ? ({ independent: '独立铺', coordinated: '协调铺', continuous: '连续通铺' }[activeZone.mode]) : '未选房间'}
+                    {activeZone ? `${activeZone.roomIds.length} 间` : '未选'}
                   </span>
                 </div>
-                <details className="tiling-scope-picker">
-                  <summary className="scope-picker-trigger">
-                    <span className="scope-summary-text">
-                      {!activeZone
-                        ? '请选择要铺贴的房间'
-                        : activeZone.roomIds.length === draft.plan.rooms.length && draft.plan.rooms.length > 0
-                          ? `全部房间（${activeZone.roomIds.length} 间）`
-                          : activeZone.roomIds.map(id => draft.plan.rooms.find(r => r.id === id)?.name || '房间').join('、')}
-                    </span>
-                    <span className="scope-action-cue">选择房间 ▾</span>
-                  </summary>
-                  <ZonePanel
-                    plan={draft.plan}
-                    zones={zones}
-                    activeZoneId={activeZoneId}
-                    sharedOffset={activeDesign.layout.offsetMm}
-                    modeEvidence={activeResult?.modeEvidence}
-                    onSelectZone={selectZone}
-                    onCreateZone={createNewZone}
-                    onUpdateZone={updateZone}
-                    onDeleteZone={deleteZone}
-                    onDrawZoneBoundary={mode => {
-                      if (activeZone) setRedrawZoneId(activeZone.id);
-                      switchCanvasTool(mode);
-                    }}
-                  />
-                </details>
+                <ZonePanel
+                  plan={draft.plan}
+                  zones={zones}
+                  activeZoneId={activeZoneId}
+                  sharedOffset={activeDesign.layout.offsetMm}
+                  modeEvidence={activeResult?.modeEvidence}
+                  onSelectZone={selectZone}
+                  onCreateZone={createNewZone}
+                  onUpdateZone={updateZone}
+                  onDeleteZone={deleteZone}
+                  onDrawZoneBoundary={mode => {
+                    if (activeZone) setRedrawZoneId(activeZone.id);
+                    switchCanvasTool(mode);
+                  }}
+                />
               </section>
 
               <section className="panel-step-card step-tile">
@@ -1750,10 +1736,11 @@ function Workbench() {
                       <input aria-label="砖长（mm）" name="height" type="number" min="0.01" step="any" required defaultValue={formDesign.tile.heightMm} />
                     </div>
                   </div>
-                  <div className={'compact-pattern-row' + (selectedPattern === 'staggered' ? ' fields' : '')}>
+                  <div className="fields">
+                    <label>砖缝（mm）<input name="joint" type="number" min="0" step="any" required defaultValue={formDesign.layout.jointMm} /></label>
                     <label>铺贴方式<select name="pattern" defaultValue={formDesign.layout.pattern}><option value="straight">正铺</option><option value="staggered">错缝铺设</option></select></label>
-                    <label hidden={selectedPattern !== 'staggered'}>错缝比例（%）<input name="staggerPercent" aria-label="错缝比例（百分比）" type="number" min="0.001" max="99.999" step="any" list="stagger-presets" required={selectedPattern === 'staggered'} disabled={selectedPattern !== 'staggered'} defaultValue={(formDesign.layout.staggerRatio??.5)*100}/><datalist id="stagger-presets"><option value="50">二分之一错缝</option><option value="33.33333333333333">三分之一错缝</option><option value="25">四分之一错缝</option></datalist></label>
                   </div>
+                  <label hidden={selectedPattern !== 'staggered'}>错缝比例（%）<input name="staggerPercent" aria-label="错缝比例（百分比）" type="number" min="0.001" max="99.999" step="any" list="stagger-presets" required={selectedPattern === 'staggered'} disabled={selectedPattern !== 'staggered'} defaultValue={(formDesign.layout.staggerRatio??.5)*100}/><datalist id="stagger-presets"><option value="50">二分之一错缝</option><option value="33.33333333333333">三分之一错缝</option><option value="25">四分之一错缝</option></datalist></label>
                   <div className="inline-angle-row">
                     <span className="inline-group-label">角度</span>
                     <div className="angle-presets">
@@ -1764,10 +1751,6 @@ function Workbench() {
                     <input className="angle-num-input" name="direction" aria-label="铺贴角度" type="number" step="any" required list="angle-presets" defaultValue={((formDesign.layout.angleDegrees % 360) + 360) % 360}/>
                     <datalist id="angle-presets"><option value="0"/><option value="45"/><option value="90"/><option value="135"/></datalist>
                   </div>
-                  <details className="quiet-fold">
-                    <summary>砖缝 · {Number.isFinite(shownJoint) ? shownJoint : formDesign.layout.jointMm} mm</summary>
-                    <label>砖缝宽度（mm）<input name="joint" type="number" min="0" step="any" required defaultValue={formDesign.layout.jointMm} /></label>
-                  </details>
                 </form>
                 <SurfacePanel key={JSON.stringify([draft.plan.id,activeDesign.tile])} project={draft.surfaces} tile={activeDesign.tile} busy={busy}
                   onChange={surfaces=>{if(currentDraft.current.plan.id===draft.plan.id){setCandidates([]);setPreviewResult(undefined);commitDraft({...currentDraft.current,surfaces});}}}/>
@@ -1788,9 +1771,15 @@ function Workbench() {
                   <MaterialEstimatePanel result={activeResult} conditions={materialConditionsFor(!viewingCandidate&&activeSnapshot?activeSnapshot.design:activeDesign)} surfaces={!viewingCandidate&&activeSnapshot?activeSnapshot.surfaces:draft.surfaces} onEstimate={estimate=>setMaterialTextures(previous=>{const next={...previous};if(estimate)next[activeResult.zoneId]={layoutId:activeResult.id,surfaceKey:surfaceRevision(!viewingCandidate&&activeSnapshot?activeSnapshot.surfaces:draft.surfaces),estimate};else delete next[activeResult.zoneId];return next;})} />
                 ) : <p className="muted step-empty-note">设置好范围与瓷砖后，点击下方「开始铺设」。</p>}
                 {draft.plan.rooms.length > 1 && Object.keys(zoneResults).length > 0 && <ProjectMaterialSummary draft={draft} results={zoneResults} />}
+              </section>
 
-                <div className="step-subdivider" />
-                {activeZone ? <OptimizationPanel key={JSON.stringify([draft.plan.revision,activeZone,activeDesign,draft.surfaces])} draft={draft} zone={activeZone} design={activeDesign} busy={busy} onPreview={setPreviewResult} onApply={applyCandidate} onConditionsChange={setMaterialConditions} baseline={baselineResult && {result:baselineResult,stockCount:baselineStock}} previewedId={previewResult?.id}/> : <p className="muted">先选择铺贴房间。</p>}
+              <section className="panel-step-card step-optimize" aria-labelledby="optimization-heading">
+                <div className="step-head">
+                  <span className="step-num">04</span>
+                  <h2 id="optimization-heading">智能优化</h2>
+                  <span className="step-meta">多目标推荐</span>
+                </div>
+                {activeZone ? <OptimizationPanel key={JSON.stringify([draft.plan.revision,activeZone,activeDesign,draft.surfaces])} draft={draft} zone={activeZone} design={activeDesign} busy={busy} onPreview={setPreviewResult} onApply={applyCandidate} onConditionsChange={setMaterialConditions} baseline={baselineResult && {result:baselineResult,stockCount:baselineStock}} previewedId={previewResult?.id}/> : <p className="muted step-empty-note">先选择铺贴房间。</p>}
               </section>
             </>
           )}

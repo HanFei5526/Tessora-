@@ -119,8 +119,7 @@ export function OptimizationPanel({draft,zone,design,busy,onPreview,onApply,onCo
     const delta = (after - before) * factor;
     return `${delta > 0 ? '+' : ''}${format(delta, 1)} ${unit}`;
   }
-  return <section className="step-subblock optimization-panel" aria-labelledby="optimization-heading">
-    <h3 id="optimization-heading" className="section-eyebrow">智能优化</h3>
+  return <div className="optimization-panel">
     <div className="strategy-pills" role="radiogroup" aria-label="方案优化方向">
       {strategies.map(item => (
         <button key={item.value} type="button" role="radio"
@@ -133,13 +132,14 @@ export function OptimizationPanel({draft,zone,design,busy,onPreview,onApply,onCo
         </button>
       ))}
     </div>
-    <details className="quiet-fold">
-      <summary>切缝条件 · {kerf.trim() ? `${kerf} mm` : '未填写'}</summary>
-      <label>材料切缝（mm）<input aria-label="推荐材料切缝" type="number" min="0" step="any" value={kerf} disabled={running} onChange={event=>setKerf(event.target.value)}/></label>
-      <label className="check-item"><input type="checkbox" checked={lockDirection} disabled={running} onChange={event=>setLockDirection(event.target.checked)}/>保持当前铺贴方向</label>
-      <label className="check-item"><input type="checkbox" checked={allowRotation} disabled={running} onChange={event=>setAllowRotation(event.target.checked)}/>允许材料复用时旋转原砖90°</label>
-      {onConditionsChange&&<button type="button" disabled={running||busy||kerf.trim()===''||!Number.isFinite(Number(kerf))||Number(kerf)<0} onClick={()=>onConditionsChange({kerfMm:Number(kerf),allowRotation})}>应用材料条件</button>}
-    </details>
+    <div className="opt-conditions">
+      <div className="opt-kerf-row">
+        <label>切缝（mm）<input aria-label="推荐材料切缝" type="number" min="0" step="any" value={kerf} disabled={running} onChange={event=>setKerf(event.target.value)}/></label>
+        {onConditionsChange&&<button type="button" className="chip-action" disabled={running||busy||kerf.trim()===''||!Number.isFinite(Number(kerf))||Number(kerf)<0} onClick={()=>onConditionsChange({kerfMm:Number(kerf),allowRotation})}>应用材料条件</button>}
+      </div>
+      <label className="switch-row"><span>保持当前铺贴方向</span><input type="checkbox" checked={lockDirection} disabled={running} onChange={event=>setLockDirection(event.target.checked)}/></label>
+      <label className="switch-row"><span>允许余料旋转 90°</span><input type="checkbox" checked={allowRotation} disabled={running} onChange={event=>setAllowRotation(event.target.checked)}/></label>
+    </div>
     <div className="run-actions"><button type="button" className="optimize-trigger" disabled={busy||running} onClick={()=>void generate()}>{running?'正在生成…':'生成优化方案'}</button>
       {running&&<button type="button" onClick={()=>{invalidate();setRunning(false);setBatch(undefined);setMessage('已取消本次任务，后续返回结果不会应用。');}}>取消</button>}
     </div>
@@ -169,5 +169,5 @@ export function OptimizationPanel({draft,zone,design,busy,onPreview,onApply,onCo
         <p className="muted">有限搜索结果，不保证全局最优；材料数量为几何可行预估，不含采购备料。</p>
       </details>
     </div>)}
-  </section>;
+  </div>;
 }

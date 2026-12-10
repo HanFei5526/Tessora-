@@ -46,35 +46,75 @@ export function ZonePanel({
   }
 
   return (
-    <section className="section">
-      <div className="panel-head">
-        <h2>铺设区域</h2>
-        <button type="button" onClick={onCreateZone} disabled={plan.rooms.length === 0}>＋ 圈定新房间</button>
-      </div>
-
-      {!activeZone && <p className="muted">逐点圈定铺贴边界，支持 L 形和其他多边形。确认后自动命名房间。</p>}
-      {zones.length > 0 && (
-        <div className="zone-tabs" role="tablist" aria-label="铺设区域列表">
-          {zones.map((zone, index) => (
-            <button
-              key={zone.id}
-              type="button"
-              role="tab"
-              aria-selected={zone.id === activeZone?.id}
-              aria-pressed={zone.id === activeZone?.id}
-              onClick={() => onSelectZone(zone.id)}
-            >
-              {zone.name?.trim() || `区域 ${index + 1}`}
-            </button>
-          ))}
+    <div className="zone-editor">
+      {!activeZone ? (
+        <div className="zone-empty">
+          <p className="muted">请先在户型建模中绘制房间，或点击下方圈定铺贴边界。</p>
+          <button type="button" className="chip-action" onClick={onCreateZone} disabled={plan.rooms.length === 0}>＋ 圈定局部区域</button>
         </div>
-      )}
+      ) : (
+        <>
+          {zones.length > 1 && (
+            <div className="zone-tabs" role="tablist" aria-label="铺设区域列表">
+              {zones.map((zone, index) => (
+                <button
+                  key={zone.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={zone.id === activeZone?.id}
+                  aria-pressed={zone.id === activeZone?.id}
+                  onClick={() => onSelectZone(zone.id)}
+                >
+                  {zone.name?.trim() || `区域 ${index + 1}`}
+                </button>
+              ))}
+            </div>
+          )}
 
-      {activeZone && (
-        <div className="zone-editor">
-          <div className="fields">
+          <div className="room-checklist" role="group" aria-label="铺贴房间">
+            <div className="room-checklist-head">
+              <span className="inline-group-label">铺贴房间</span>
+              {plan.rooms.length > 1 && (
+                <button
+                  type="button"
+                  className="chip-action"
+                  onClick={() => onUpdateZone({
+                    ...activeZone,
+                    roomIds: plan.rooms.map(room => room.id),
+                    boundary: undefined,
+                    connectionIds: undefined,
+                    mode: activeZone.mode === 'continuous' ? 'continuous' : 'coordinated',
+                  })}
+                >
+                  全选房间
+                </button>
+              )}
+            </div>
+            {plan.rooms.length === 0 ? (
+              <p className="muted">请先在户型建模中绘制房间。</p>
+            ) : (
+              <div className="room-chip-grid">
+                {plan.rooms.map((room, index) => {
+                  const checked = activeZone.roomIds.includes(room.id);
+                  return (
+                    <label key={room.id} className={'room-chip' + (checked ? ' is-checked' : '')}>
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        disabled={checked && activeZone.roomIds.length === 1}
+                        onChange={() => toggleRoom(room.id)}
+                      />
+                      <span>{roomLabel(room, index)}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {plan.rooms.length > 1 && (
             <label>
-              铺贴模式
+              多房铺贴方式
               <select
                 value={activeZone.mode}
                 onChange={event => onUpdateZone({
@@ -87,39 +127,11 @@ export function ZonePanel({
                 <option value="continuous">跨房连续通铺</option>
               </select>
             </label>
-          </div>
+          )}
 
-          <fieldset className="room-checklist">
-            <legend>要铺贴哪些房间？</legend>
-            {plan.rooms.length > 1 && <button type="button" onClick={() => onUpdateZone({ ...activeZone, roomIds: plan.rooms.map(room => room.id), boundary: undefined, connectionIds: undefined, mode: activeZone.mode === 'continuous' ? 'continuous' : 'coordinated' })}>选择全部房间</button>}
-            {plan.rooms.length === 0 && <p className="muted">请先在户型建模中绘制房间。</p>}
-            {plan.rooms.map((room, index) => {
-              const checked = activeZone.roomIds.includes(room.id);
-              return (
-                <label key={room.id} className="check-item">
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    disabled={checked && activeZone.roomIds.length === 1}
-                    onChange={() => toggleRoom(room.id)}
-                  />
-                  <span>{roomLabel(room, index)}</span>
-                </label>
-              );
-            })}
-          </fieldset>
-
-          <details className="subform"><summary>起铺基准与协调关系</summary>
-            {modeEvidence&&<details><summary>最近有效计算证据</summary><p>{({independent:'分别铺',coordinated:'协调铺',continuous:'连续通铺'})[modeEvidence.mode]} · {modeEvidence.sharedGrid?'共享网格':'各房独立基准'}</p>{modeEvidence.roomOffsets.map(r=><p key={r.roomId}>{plan.rooms.find(room=>room.id===r.roomId)?.name??r.roomId}：X {r.offsetMm[0].toFixed(2)} / Y {r.offsetMm[1].toFixed(2)} mm</p>)}{modeEvidence.phaseDifferences.map((m,i)=><p key={i}>格网相位差：{m.value.state==='measured'?m.value.value.toFixed(4)+' mm':'不可比较'}</p>)}<p className="muted">以上为真实格网关系，不代表视觉连续性或施工验收。</p></details>}
-
-            {activeZone.mode==='independent'? <>
-              <p className="muted">各房间以净面左下角分别起铺，再叠加公共偏移和下列房间偏移；拖动砖面会统一平移各房间基准。</p>
-              {plan.rooms.filter(room=>activeZone.roomIds.includes(room.id)).map((room,index)=><div key={room.id}><h3>{roomLabel(room,index)}</h3><div className="fields">{([0,1] as const).map(axis=><label key={axis}>房间偏移{axis===0?'X':'Y'}（mm）<input aria-label={room.id+'独立偏移'+axis} type="number" step="any" value={activeZone.roomOffsetsMm?.[room.id]?.[axis]??0} onChange={event=>{const value=Number(event.target.value);if(!Number.isFinite(value))return;const point:[number,number]=[...(activeZone.roomOffsetsMm?.[room.id]??[0,0])];point[axis]=value;onUpdateZone({...activeZone,roomOffsetsMm:{...activeZone.roomOffsetsMm,[room.id]:point}});}}/></label>)}</div></div>)}
-            </>:<><p>共享网格基准 X {sharedOffset[0]} mm · Y {sharedOffset[1]} mm</p><p className="muted">拖动砖面调整此公共基准；所选房间使用相同方向、砖缝和网格相位。{activeZone.mode==='continuous'?'已确认连接的门槛参与通铺，断连时拒绝计算。':activeZone.boundary?'门槛仅在手绘范围内按确认连接纳入。':'不额外铺设门槛；这表示共享网格协调，不表示已完成最优联合设计。'}</p></>}
-          </details>
           {activeZone.mode === 'continuous' && activeZone.roomIds.length > 1 && (
-            <div className="subform">
-              <h3>跨门洞连续门槛</h3>
+            <div className="zone-doorways">
+              <span className="inline-group-label">跨门洞连续门槛</span>
               {relevantConnections.length === 0 ? (
                 <p className="warn-text">所选房间之间尚无门洞连接，请先在「户型建模」中添加隔墙门洞。</p>
               ) : relevantConnections.map(conn => {
@@ -129,17 +141,29 @@ export function ZonePanel({
                 const labelA = rA >= 0 ? roomLabel(plan.rooms[rA], rA) : conn.rooms[0];
                 const labelB = rB >= 0 ? roomLabel(plan.rooms[rB], rB) : (conn.rooms[1] ?? '外部');
                 return (
-                  <label key={conn.openingId} className="check-item">
-                    <input type="checkbox" checked={enabled} onChange={() => toggleConnection(conn.openingId)} />
+                  <label key={conn.openingId} className="switch-row">
                     <span>{labelA} ↔ {labelB} 门槛</span>
+                    <input type="checkbox" checked={enabled} onChange={() => toggleConnection(conn.openingId)} />
                   </label>
                 );
               })}
             </div>
           )}
 
-          <details className="subform">
-            <summary>更多铺设设置</summary>
+          <div className="zone-quick-actions">
+            <button type="button" className="chip-action" onClick={onCreateZone} disabled={plan.rooms.length === 0}>＋ 圈定局部区域</button>
+            {activeZone.boundary && (
+              <button type="button" className="chip-action" onClick={() => onUpdateZone({ ...activeZone, boundary: undefined })}>
+                恢复整房
+              </button>
+            )}
+            {zones.length > 1 && (
+              <button type="button" className="chip-action danger" onClick={() => onDeleteZone(activeZone.id)}>删除区域</button>
+            )}
+          </div>
+
+          <details className="quiet-fold">
+            <summary>高级基准与重命名</summary>
             <label>
               区域名称
               <input
@@ -153,27 +177,58 @@ export function ZonePanel({
               />
             </label>
 
-            <h3>局部铺设范围</h3>
-            <p className="muted">
-              {activeZone.boundary
-                ? '按手绘边界铺设，包含边界内的门洞地面；实体墙体与排除区不铺。'
-                : '当前铺满所选房间的全部有效净面（含选定通铺门槛）。'}
-            </p>
-            <div className="run-actions">
-              <button type="button" onClick={() => onDrawZoneBoundary('zone-rect')}>画矩形区域</button>
-              <button type="button" onClick={() => onDrawZoneBoundary('zone-poly')}>画多边形区域</button>
-              {activeZone.boundary && (
-                <button type="button" onClick={() => onUpdateZone({ ...activeZone, boundary: undefined })}>
-                  恢复整房覆盖
-                </button>
-              )}
-              {zones.length > 1 && (
-                <button type="button" onClick={() => onDeleteZone(activeZone.id)}>删除此区域</button>
-              )}
+            {modeEvidence && (
+              <div className="advanced-evidence">
+                <p className="muted">{({ independent: '分别铺', coordinated: '协调铺', continuous: '连续通铺' })[modeEvidence.mode]} · {modeEvidence.sharedGrid ? '共享网格' : '各房独立基准'}</p>
+                {modeEvidence.roomOffsets.map(r => (
+                  <p key={r.roomId} className="muted">{plan.rooms.find(room => room.id === r.roomId)?.name ?? r.roomId}：X {r.offsetMm[0].toFixed(2)} / Y {r.offsetMm[1].toFixed(2)} mm</p>
+                ))}
+                {modeEvidence.phaseDifferences.map((m, i) => (
+                  <p key={i} className="muted">格网相位差：{m.value.state === 'measured' ? m.value.value.toFixed(4) + ' mm' : '不可比较'}</p>
+                ))}
+              </div>
+            )}
+
+            {activeZone.mode === 'independent' ? (
+              <>
+                <p className="muted">各房间以净面左下角分别起铺，再叠加公共偏移与独立偏移。</p>
+                {plan.rooms.filter(room => activeZone.roomIds.includes(room.id)).map((room, index) => (
+                  <div key={room.id}>
+                    <span className="inline-group-label">{roomLabel(room, index)}</span>
+                    <div className="fields">
+                      {([0, 1] as const).map(axis => (
+                        <label key={axis}>
+                          房间偏移{axis === 0 ? 'X' : 'Y'}（mm）
+                          <input
+                            aria-label={room.id + '独立偏移' + axis}
+                            type="number"
+                            step="any"
+                            value={activeZone.roomOffsetsMm?.[room.id]?.[axis] ?? 0}
+                            onChange={event => {
+                              const value = Number(event.target.value);
+                              if (!Number.isFinite(value)) return;
+                              const point: [number, number] = [...(activeZone.roomOffsetsMm?.[room.id] ?? [0, 0])];
+                              point[axis] = value;
+                              onUpdateZone({ ...activeZone, roomOffsetsMm: { ...activeZone.roomOffsetsMm, [room.id]: point } });
+                            }}
+                          />
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </>
+            ) : (
+              <p className="muted">共享网格基准 X {sharedOffset[0]} mm · Y {sharedOffset[1]} mm，拖动画布砖面可调整。</p>
+            )}
+
+            <div className="zone-quick-actions">
+              <button type="button" className="chip-action" onClick={() => onDrawZoneBoundary('zone-rect')}>重绘矩形范围</button>
+              <button type="button" className="chip-action" onClick={() => onDrawZoneBoundary('zone-poly')}>重绘多边形范围</button>
             </div>
           </details>
-        </div>
+        </>
       )}
-    </section>
+    </div>
   );
 }

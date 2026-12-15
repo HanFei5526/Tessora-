@@ -7,6 +7,7 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, directory, 'DEEPSEEK_');
   const gateway = createCopilotGateway({ apiKey: env.DEEPSEEK_API_KEY?.trim() });
   return {
+    optimizeDeps: { include: ['three','three/addons/loaders/GLTFLoader.js'] },
     plugins: [{
       name: 'tessora-local-copilot',
       configureServer(server) { server.middlewares.use(gateway); },

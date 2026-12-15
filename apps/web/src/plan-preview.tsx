@@ -10,15 +10,8 @@ import { openingFootprint, wallPieces } from '@tessora/spatial';
 import { findWallHit, snapPoint } from './snap';
 import type { SnapGuide, SnapOptions } from './snap';
 
-export function toSvgPoint([x, y]: Point): Point {
-  return [x, -y];
-}
-
-export function polygonPath(polygon: Polygon): string {
-  return [polygon.outer, ...polygon.holes].map(ring =>
-    'M ' + ring.map(point => toSvgPoint(point).join(' ')).join(' L ') + ' Z').join(' ');
-}
-
+import {toSvgPoint,polygonPath} from './svg-path'
+export {toSvgPoint,polygonPath}
 export function previewBox(polygons: readonly Polygon[]): string {
   const points = polygons.flatMap(polygon => [polygon.outer, ...polygon.holes].flatMap(ring => ring.map(toSvgPoint)));
   if (points.length === 0) return '0 -4500 6000 4500';
@@ -91,6 +84,8 @@ export const defaultColumnSizeMm = 400;
 
 import {Drawing} from './drawing'
 interface PreviewProps {
+  furniture?:import('./lens').Item[];
+  measure?:boolean;
   paper?:import('./building').Details;
   readonly surfaces?: SurfaceProject;
   readonly plan: FloorPlan;
@@ -120,10 +115,12 @@ interface PreviewProps {
 }
 
 export function PlanPreview({
-  paper, surfaces, plan, name, selected, marqueeMode = false, selections = [], onBoxSelect, activeZoneId, zones = [], zoneTiles, toolMode, drawing,
+  furniture, measure, paper, surfaces, plan, name, selected, marqueeMode = false, selections = [], onBoxSelect, activeZoneId, zones = [], zoneTiles, toolMode, drawing,
   snapOptions, underlay, fitTrigger = 0, zoomStep, narrowThresholdMm = 50,
   onHoverPoint, onAdd, onPlaceOpening, onOpeningDrag, onSelect, onVertex, onVertexDrag, onGridDrag,
 }: PreviewProps) {
+  const [ruler,setRuler]=useState<Point[]>([])
+  useEffect(()=>setRuler([]),[measure,plan])
   const boxGesture = useRef<{id: number; x: number; y: number; additive: boolean} | undefined>(undefined);
   const [selectionBox, setSelectionBox] = useState<{x: number; y: number; width: number; height: number} | undefined>();
   const isSelected = (kind: ShapeSelection['kind'], id: string) => selections.length
@@ -448,9 +445,17 @@ export function PlanPreview({
       aria-label={name + '二维画布'}
       viewBox={viewBox}
       onWheel={handleWheel}
-      onClickCapture={event => { if (marqueeMode) { event.stopPropagation(); if (!ignoreClick.current) onSelect(null); } }}
+      onClickCapture={event => {
+        if(measure){
+          event.stopPropagation()
+          const q=clientToWorld(event.clientX,event.clientY)
+          if(q)setRuler(prev=>[...(prev.length===1?prev:[]),snapWorld(q).point])
+          return
+        }
+        if (marqueeMode) { event.stopPropagation(); if (!ignoreClick.current) onSelect(null); } }}
       onClick={handleClick}
       onPointerDownCapture={event => {
+        if(measure){event.stopPropagation();return}
         if (marqueeMode && event.button === 0) {
           event.stopPropagation();
           handlePointerDown(event);
@@ -505,7 +510,12 @@ export function PlanPreview({
         >{isColumn && <title>矩形柱</title>}</path>
       ))}
 
-      {paper&&<Drawing plan={plan} size={markRadius*1.42} details={paper}/>}
+      {paper&&<Drawing plan={plan} size={markRadius*1.42} details={paper} items={furniture}/>}
+      {measure&&ruler.length>0&&<g stroke="#19679c" pointerEvents="none">
+        {ruler.map(([x,y],i)=><circle key={i} cx={x} cy={-y} r={markRadius*.6} fill="#19679c"/>)}
+        {ruler.length===2&&<><line x1={ruler[0][0]} y1={-ruler[0][1]} x2={ruler[1][0]} y2={-ruler[1][1]} strokeWidth={markRadius*.15}/>
+        <text x={(ruler[0][0]+ruler[1][0])/2} y={-(ruler[0][1]+ruler[1][1])/2-markRadius} textAnchor="middle" fontSize={markRadius*1.8} stroke="white" strokeWidth={markRadius*.3} paintOrder="stroke">{Math.round(Math.hypot(ruler[1][0]-ruler[0][0],ruler[1][1]-ruler[0][1]))} mm</text></>}
+      </g>}
       {wallShapes.map(wall => (
         <path
           key={wall.key} data-selection-kind="wall" data-selection-id={wall.wallId}

@@ -89,7 +89,9 @@ export type DoorDragTarget = Pick<NonNullable<ReturnType<typeof findWallHit>>, '
 
 export const defaultColumnSizeMm = 400;
 
+import {Drawing} from './drawing'
 interface PreviewProps {
+  paper?:import('./building').Details;
   readonly surfaces?: SurfaceProject;
   readonly plan: FloorPlan;
   readonly name: string;
@@ -118,7 +120,7 @@ interface PreviewProps {
 }
 
 export function PlanPreview({
-  surfaces, plan, name, selected, marqueeMode = false, selections = [], onBoxSelect, activeZoneId, zones = [], zoneTiles, toolMode, drawing,
+  paper, surfaces, plan, name, selected, marqueeMode = false, selections = [], onBoxSelect, activeZoneId, zones = [], zoneTiles, toolMode, drawing,
   snapOptions, underlay, fitTrigger = 0, zoomStep, narrowThresholdMm = 50,
   onHoverPoint, onAdd, onPlaceOpening, onOpeningDrag, onSelect, onVertex, onVertexDrag, onGridDrag,
 }: PreviewProps) {
@@ -438,7 +440,7 @@ export function PlanPreview({
     <svg
       ref={svgRef}
       className={[
-        'plan',
+        'plan', paper?'paper':'',
         isDrawingTool || (toolMode === 'opening' || toolMode === 'window') || toolMode === 'calibrate' ? 'drawing' : '',
         toolMode === 'pan' ? 'panning' : '',
       ].filter(Boolean).join(' ')}
@@ -503,6 +505,7 @@ export function PlanPreview({
         >{isColumn && <title>矩形柱</title>}</path>
       ))}
 
+      {paper&&<Drawing plan={plan} size={markRadius*1.42} details={paper}/>}
       {wallShapes.map(wall => (
         <path
           key={wall.key} data-selection-kind="wall" data-selection-id={wall.wallId}

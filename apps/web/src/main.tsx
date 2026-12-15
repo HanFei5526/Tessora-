@@ -1545,7 +1545,7 @@ function Workbench() {
               <button type="button" className="primary" disabled={busy} onClick={() => void applyCandidate(previewResult, candidatePreview?.origin ?? 'optimization')}>确认应用</button>
             </div>
           )}
-          <PlanPreview
+          <PlanPreview paper={studioMode==="spatial"?draft.details??{}:undefined}
             surfaces={draft.surfaces}
             plan={displayDraft.plan}
             name={fixtureName}
@@ -1665,6 +1665,13 @@ function Workbench() {
 
           {studioMode === 'spatial' ? (
             <>
+              {(selectedRoom||selectedOpening)&&(()=>{
+                const id=(selectedOpening??selectedRoom)!.id, info=draft.details?.[id]??{}
+                const update=(value:typeof info)=>commitDraft({...draft,details:{...draft.details,[id]:{...info,...value}}})
+                const field=(key:'height'|'base'|'frame',label:string,n:number,min:number,max:number)=><label>{label} mm {info[key]===undefined?'· 估计':''}<input key={id+key+info[key]} type="number" min={min} max={max} defaultValue={info[key]??n} onBlur={e=>{if(e.target.value&&e.target.checkValidity())update({[key]:+e.target.value});else e.target.value=String(info[key]??n)}}/></label>
+                return <div className="elevation">{selectedOpening?<>{field('frame','框宽',45,5,150)}
+                  {!('sillMm' in selectedOpening)&&<>{field('height','门高',2100,300,8000)}<button onClick={()=>update({flip:!info.flip})}>内外换向</button><button onClick={()=>update({reverse:!info.reverse})}>左右换向</button></>}</>:<>{field('height','层高',2800,500,12000)}{field('base','地面标高',0,-5000,5000)}</>}</div>
+              })()}
               <HybridRoomForm
                 key={(selectedRoom?.id ?? 'none') + ':' + (selectedWall?.id ?? '') + ':' + (selectedOpening?.id ?? '') + ':' + draft.plan.revision}
                 plan={draft.plan}

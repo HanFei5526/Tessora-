@@ -42,6 +42,8 @@ export function validateNetFloorPlan(input: unknown): ValidationResult<FloorPlan
   const elements = readCollection('elements');
   const walls = readCollection('walls');
   const openings = readCollection('openings');
+  const windows = plan.windows === undefined ? [] : readCollection('windows');
+  collectIds('windows', windows);
   const connections = readCollection('connections');
   const roomIds = collectIds('rooms', rooms);
   const wallIds = collectIds('walls', walls);
@@ -79,6 +81,20 @@ export function validateNetFloorPlan(input: unknown): ValidationResult<FloorPlan
     const span = opening.spanMm;
     if (!numbers(span) || span[0] < 0 || span[0] >= span[1] || span[1] > (wallLengths.get(opening.wallId) ?? 0)) {
       issues.push(issue(path + '.spanMm', 'Expected a span contained by the wall axis.'));
+    }
+  });
+  windows.forEach((item, i) => {
+    const span = item.spanMm;
+    if (openingIds.has(String(item.id)) || !numbers(span) || span[0] < 0 || span[1] <= span[0]
+      || span[1] > (wallLengths.get(item.wallId) ?? 0)
+      || typeof item.sillMm !== 'number' || !Number.isFinite(item.sillMm) || item.sillMm < 0
+      || typeof item.heightMm !== 'number' || !Number.isFinite(item.heightMm) || item.heightMm <= 0) {
+      issues.push(issue('windows.' + i, '窗户尺寸或所在墙段无效。'));
+      return;
+    }
+    if ([...openings, ...windows.slice(0,i)].some(other => other.wallId === item.wallId
+      && numbers(other.spanMm) && other.spanMm[0] < span[1] && other.spanMm[1] > span[0])) {
+      issues.push(issue('windows.' + i, '窗户与其他门窗重叠。'));
     }
   });
   connections.forEach((connection, i) => {

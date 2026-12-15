@@ -81,7 +81,7 @@ export function parseProjectFile(input: unknown): ProjectFile {
     const roomOffsetsMm=Object.fromEntries(zone.roomIds.map((id:string)=>{const room=plan.value.rooms.find(r=>r.id===id)!;const boundary=deriveRoomBoundary(room,plan.value.walls);requireValid(boundary.ok,'旧项目房间净边界无效，无法迁移起铺位置。');return [id,[0-Math.min(...boundary.value.outer.map(p=>p[0])),0-Math.min(...boundary.value.outer.map(p=>p[1]))]];}));
     return {...zone,roomOffsetsMm};
   }):zones;
-  return {...input,mechanismVersion:1,version:input.version === 4 ? 4 : 3,fixtureId:typeof input.fixtureId === 'string' ? input.fixtureId : '',draft:{...d,zones:migratedZones} as unknown as Draft,
+  return {assistantHistory:input.assistantHistory,mechanismVersion:1,version:input.version === 4 ? 4 : 3,fixtureId:typeof input.fixtureId === 'string' ? input.fixtureId : '',draft:{...d,zones:migratedZones} as unknown as Draft,
     ...(underlay ? {underlay:underlay as unknown as UnderlayConfig} : {}),calibrateDistanceMm:Number(distance)};
 }
 

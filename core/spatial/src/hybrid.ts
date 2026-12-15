@@ -1,5 +1,5 @@
 import type {
-  FloorPlan, Id, Opening, Point, Polygon, Ring, Room, SpatialConnection, ValidationResult, Wall,
+  FloorPlan, Id, Opening, Point, Polygon, Ring, Room, SpatialConnection, ValidationResult, Wall, WallWindow,
 } from '@tessora/contracts';
 import {
   ensureCCW, pointInPolygon, polygonArea, ringCollision, ringCentroid, ringSignedArea, validateNetPolygon,
@@ -266,6 +266,14 @@ export function updateRectangularRoom(
       });
     }
   }
+  for (const pane of plan.windows ?? []) {
+    if (!removableIds.includes(pane.wallId)) continue;
+    const host = walls.find(w => w.id === pane.wallId);
+    if (!host || pane.spanMm[1] > Math.hypot(host.axis[1][0]-host.axis[0][0],host.axis[1][1]-host.axis[0][1])
+      || openings.some(o => o.wallId === pane.wallId && o.spanMm[0] < pane.spanMm[1] && o.spanMm[1] > pane.spanMm[0])) {
+      return invalid('windows', '调整后无法保留原有窗户，请先移动或删除窗户。');
+    }
+  }
   const rooms = oldRoom ? plan.rooms.map(previous => previous.id === id ? room : previous) : [...plan.rooms, room];
   return { ok: true, value: { ...plan, revision, rooms, walls, openings, connections } };
 }
@@ -330,8 +338,22 @@ function rebuildWallRooms(
 }
 
 /** Rebuild closed rooms from wall axes; hosted openings do not break enclosure. */
+function planarizeHosted(plan: FloorPlan, walls: readonly Wall[], makeId: () => string) {
+  const result = planarizeWalls(walls, [...plan.openings, ...plan.windows ?? []], makeId);
+  const ids = new Set(plan.windows?.map(w => w.id));
+  const windows = result.openings.filter((o): o is WallWindow => ids.has(o.id));
+  if (windows.length !== ids.size) return;
+  return {
+    plan: ids.size ? { ...plan, windows } : plan,
+    walls: result.walls,
+    openings: result.openings.filter(o => !ids.has(o.id)),
+  };
+}
+
 export function recognizeWallRooms(plan: FloorPlan, revision: string, makeId: () => string): FloorPlan {
-  const planar = planarizeWalls(plan.walls, plan.openings, makeId);
+  const planar = planarizeHosted(plan, plan.walls, makeId);
+  if (!planar) return plan;
+  plan = planar.plan;
   return rebuildWallRooms(plan, planar.walls, planar.openings, revision, makeId);
 }
 
@@ -348,7 +370,9 @@ export function addWallSegment(
     return invalid('wall', '墙体长度须大于 1 mm 且墙厚须为正数。');
   }
   const newWall: Wall = { id: makeId(), axis: [start, end], thickness: segment.thickness };
-  const planar = planarizeWalls([...plan.walls, newWall], plan.openings, makeId);
+  const planar = planarizeHosted(plan, [...plan.walls, newWall], makeId);
+  if (!planar) return invalid('windows', '墙体穿过窗户，请先调整窗户位置。');
+  plan = planar.plan;
   return { ok: true, value: rebuildWallRooms(plan, planar.walls, planar.openings, revision, makeId) };
 }
 
@@ -370,7 +394,9 @@ export function createWallLoopRoom(
     axis: [pt, ccw[(i + 1) % ccw.length]],
     thickness: input.thickness,
   }));
-  const planar = planarizeWalls([...plan.walls, ...newWalls], plan.openings, makeId);
+  const planar = planarizeHosted(plan, [...plan.walls, ...newWalls], makeId);
+  if (!planar) return invalid('windows', '墙体穿过窗户，请先调整窗户位置。');
+  plan = planar.plan;
   const next = rebuildWallRooms(plan, planar.walls, planar.openings, revision, makeId);
   if (input.id || input.name) {
     const centroid = ringCentroid(ccw);
@@ -402,6 +428,9 @@ export function updateWallProperties(
   }
 
   const nextWalls = plan.walls.map(w => w.id === wallId ? { ...w, axis: nextAxis, thickness: nextThickness } : w);
+  if (plan.windows?.some(w => w.wallId === wallId && w.spanMm[1] > len)) {
+    return invalid('windows', '墙体缩短后无法容纳原有窗户。');
+  }
   const nextOpenings: Opening[] = [];
   for (const opening of plan.openings) {
     if (opening.wallId !== wallId) { nextOpenings.push(opening); continue; }
@@ -433,6 +462,7 @@ export function removeWall(
   makeId: () => string,
 ): ValidationResult<FloorPlan> {
   if (!plan.walls.some(w => w.id === wallId)) return invalid('wallId', '未找到指定墙体。');
+  if (plan.windows) plan = { ...plan, windows: plan.windows.filter(w => w.wallId !== wallId) };
   const walls = plan.walls.filter(w => w.id !== wallId);
   const openings = plan.openings.filter(o => o.wallId !== wallId);
   return { ok: true, value: rebuildWallRooms(plan, walls, openings, revision, makeId) };
@@ -440,23 +470,32 @@ export function removeWall(
 
 export function placeOpening(
   plan: FloorPlan,
-  input: { readonly id: Id; readonly wallId: Id; readonly offsetMm: number; readonly widthMm: number },
+  input: { readonly id: Id; readonly wallId: Id; readonly offsetMm: number; readonly widthMm: number; readonly window?: Pick<WallWindow, 'sillMm' | 'heightMm'> },
   revision: string,
 ): ValidationResult<FloorPlan> {
   const wall = plan.walls.find(w => w.id === input.wallId);
-  if (!wall) return invalid('wallId', '门洞须附着在已有的墙体上。');
+  if (!wall) return invalid('wallId', '门窗须附着在已有的墙体上。');
   const wallLen = Math.hypot(wall.axis[1][0] - wall.axis[0][0], wall.axis[1][1] - wall.axis[0][1]);
   const { offsetMm, widthMm } = input;
   if (![offsetMm, widthMm].every(Number.isFinite) || widthMm <= 0 || offsetMm < 0 || offsetMm + widthMm > wallLen) {
-    return invalid('spanMm', `门洞范围须落在墙体长度（0–${Math.round(wallLen)} mm）内。`);
+    return invalid('spanMm', `门窗范围须落在墙体长度（0–${Math.round(wallLen)} mm）内。`);
   }
   const span: readonly [number, number] = [roundCoord(offsetMm), Math.min(wallLen, roundCoord(offsetMm + widthMm))];
-  if (span[0] >= span[1]) return invalid('spanMm', '门洞宽度小于空间坐标精度。');
-  const conflict = plan.openings.some(o =>
+  if (span[0] >= span[1]) return invalid('spanMm', '门窗宽度小于空间坐标精度。');
+  const conflict = [...plan.openings, ...plan.windows ?? []].some(o =>
     o.wallId === wall.id && o.id !== input.id && span[0] < o.spanMm[1] && span[1] > o.spanMm[0]);
-  if (conflict) return invalid('spanMm', '同一墙体上的门洞区间不能重叠。');
+  if (conflict) return invalid('spanMm', '同一墙体上的门窗区间不能重叠。');
 
   const nextOpening: Opening = { id: input.id, wallId: wall.id, spanMm: span };
+  if (input.window) {
+    const { sillMm, heightMm } = input.window;
+    if (![sillMm,heightMm].every(Number.isFinite) || sillMm < 0 || heightMm <= 0 || plan.openings.some(o => o.id === input.id)) {
+      return invalid('window', '请检查窗高、窗台高度及窗户编号。');
+    }
+    const windows = [...(plan.windows ?? []).filter(w => w.id !== input.id), { ...nextOpening, sillMm, heightMm }];
+    return { ok: true, value: { ...plan, revision, windows } };
+  }
+  if (plan.windows?.some(w => w.id === input.id)) return invalid('window', '门窗编号冲突。');
   const exists = plan.openings.some(o => o.id === input.id);
   const openings = exists
     ? plan.openings.map(o => o.id === input.id ? nextOpening : o)
@@ -466,6 +505,9 @@ export function placeOpening(
 }
 
 export function removeOpening(plan: FloorPlan, openingId: Id, revision: string): FloorPlan {
+  if (plan.windows?.some(w => w.id === openingId)) {
+    return { ...plan, revision, windows: plan.windows.filter(w => w.id !== openingId) };
+  }
   const openings = plan.openings.filter(o => o.id !== openingId);
   const connections = plan.connections.filter(c => c.openingId !== openingId);
   return { ...plan, revision, openings, connections };
@@ -490,6 +532,7 @@ export function convertRoomMode(
     );
     const walls = plan.walls.filter(w => otherWallRefs.has(w.id));
     const remainingWallIds = new Set(walls.map(w => w.id));
+    if (plan.windows) plan = { ...plan, windows: plan.windows.filter(w => remainingWallIds.has(w.wallId)) };
     const openings = plan.openings.filter(o => remainingWallIds.has(o.wallId));
     const rooms = plan.rooms.map(r => r.id === roomId ? { id: r.id, ...(r.name ? { name: r.name } : {}), boundary: derived.value } : r);
     const nextPlan: FloorPlan = { ...plan, revision, rooms, walls, openings, connections: [] };

@@ -54,6 +54,7 @@ export type CanvasToolMode =
   | 'pan'
   | 'wall'
   | 'opening'
+  | 'window'
   | 'column'
   | 'net-rect'
   | 'net-poly'
@@ -310,13 +311,13 @@ export function PlanPreview({
       return;
     }
 
-    if (isDrawingTool || toolMode === 'opening' || toolMode === 'calibrate') {
+    if (isDrawingTool || (toolMode === 'opening' || toolMode === 'window') || toolMode === 'calibrate') {
       const world = clientToWorld(event.clientX, event.clientY);
       if (!world) return;
       const snapped = toolMode === 'column' ? { point: world, guides: [] } : snapWorld(world);
       setHoverSnap(snapped);
       onHoverPoint?.(snapped.point);
-      if (toolMode === 'opening') {
+      if ((toolMode === 'opening' || toolMode === 'window')) {
         const hit = findWallHit(world, plan, Math.max(activeBox[2], activeBox[3]) * 0.015);
         setWallHoverId(hit?.wallId ?? null);
       } else {
@@ -409,7 +410,7 @@ export function PlanPreview({
     const world = clientToWorld(event.clientX, event.clientY);
     if (!world) return;
 
-    if (toolMode === 'opening' && onPlaceOpening) {
+    if ((toolMode === 'opening' || toolMode === 'window') && onPlaceOpening) {
       const hit = findWallHit(world, plan, Math.max(activeBox[2], activeBox[3]) * 0.02);
       if (hit) onPlaceOpening(hit.wallId, hit.alongMm);
       return;
@@ -438,7 +439,7 @@ export function PlanPreview({
       ref={svgRef}
       className={[
         'plan',
-        isDrawingTool || toolMode === 'opening' || toolMode === 'calibrate' ? 'drawing' : '',
+        isDrawingTool || (toolMode === 'opening' || toolMode === 'window') || toolMode === 'calibrate' ? 'drawing' : '',
         toolMode === 'pan' ? 'panning' : '',
       ].filter(Boolean).join(' ')}
       role="group"
@@ -495,7 +496,7 @@ export function PlanPreview({
             }
           }}
           onClick={event => {
-            if (ignoreClick.current || isDrawingTool || toolMode === 'pan' || toolMode === 'opening') return;
+            if (ignoreClick.current || isDrawingTool || toolMode === 'pan' || (toolMode === 'opening' || toolMode === 'window')) return;
             event.stopPropagation();
             onSelect({ kind, id });
           }}
@@ -513,7 +514,7 @@ export function PlanPreview({
           d={polygonPath(wall.shape)}
           onClick={event => {
             if (ignoreClick.current || isDrawingTool || toolMode === 'pan') return;
-            if (toolMode === 'opening' && onPlaceOpening) {
+            if ((toolMode === 'opening' || toolMode === 'window') && onPlaceOpening) {
               event.stopPropagation();
               const world = clientToWorld(event.clientX, event.clientY);
               const hit = world && findWallHit(world, plan, Math.max(activeBox[2], activeBox[3]) * 0.04);
@@ -526,7 +527,7 @@ export function PlanPreview({
         />
       ))}
 
-      {plan.openings.map((opening, index) => {
+      {[...plan.openings, ...plan.windows ?? []].map((opening, index) => {
         const wall = plan.walls.find(item => item.id === opening.wallId);
         const footprint = wall && openingFootprint(wall, opening.spanMm);
         if (!wall || !footprint) return null;
@@ -534,9 +535,12 @@ export function PlanPreview({
         const id = opening.id;
         const width = opening.spanMm[1] - opening.spanMm[0];
         const select = () => onSelect({ kind: 'opening', id });
-        const label = `门洞 ${index + 1} · ${Number(width.toFixed(2))} mm`;
+        const pane = 'sillMm' in opening;
+        const label = `${pane ? '窗户' : '门洞'} ${index + 1 - (pane ? plan.openings.length : 0)} · ${Number(width.toFixed(2))} mm`;
         return <path
-          key={id} data-selection-kind="opening" data-selection-id={id}
+          key={id} data-window={pane || undefined}
+          style={pane ? { fill:'#afdfed', stroke:isSelected('opening',id) ? '#ee8041' : '#137093', strokeWidth:2 } : undefined}
+          data-selection-kind="opening" data-selection-id={id}
           className={'threshold' + (editable ? ' editable' : '') + (isSelected('opening', id) ? ' selected' : '')}
           d={polygonPath(footprint)}
           fillRule="evenodd"
@@ -584,7 +588,7 @@ export function PlanPreview({
             style={{ ['--zone-color' as string]: color }}
             aria-hidden="true"
             onClick={event => {
-              if (ignoreClick.current || isDrawingTool || toolMode === 'pan' || toolMode === 'opening') return;
+              if (ignoreClick.current || isDrawingTool || toolMode === 'pan' || (toolMode === 'opening' || toolMode === 'window')) return;
               event.stopPropagation();
               onSelect({ kind: 'zone', id: layer.zoneId });
             }}
@@ -629,7 +633,7 @@ export function PlanPreview({
           fillRule="evenodd"
           vectorEffect="non-scaling-stroke"
           onClick={event => {
-            if (ignoreClick.current || isDrawingTool || toolMode === 'pan' || toolMode === 'opening') return;
+            if (ignoreClick.current || isDrawingTool || toolMode === 'pan' || (toolMode === 'opening' || toolMode === 'window')) return;
             event.stopPropagation();
             onSelect({ kind: 'zone', id: zone.id });
           }}

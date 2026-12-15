@@ -2,6 +2,7 @@ const paths: Readonly<Record<string, string>> = {
   select: 'M5 3.5 19 12l-7 1.5-3.5 6.8L5 3.5Z',
   pan: 'M8 12V6.5a1.5 1.5 0 0 1 3 0V11 5a1.5 1.5 0 0 1 3 0v6-4a1.5 1.5 0 0 1 3 0v5-2a1.5 1.5 0 0 1 3 0v5a6 6 0 0 1-6 6h-1.3a5 5 0 0 1-3.9-1.9l-4.1-5a1.6 1.6 0 0 1 2.4-2L8 13',
   wall: 'M4 20V4h16M8 20V8h12',
+  window: 'M3 4H21V20H3ZM12 4V20M3 11H21',
   door: 'M5 20V4h14v16M9 20V8l10-4M15 13h1',
   column: 'M5 5h14v14H5zM5 11l6-6m-6 13L18 5m-5 14 6-6',
   rectangle: 'M4 4h16v16H4z',

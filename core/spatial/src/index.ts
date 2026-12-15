@@ -176,6 +176,6 @@ export {
 } from './hybrid';
 export type { PlanIssue, RectangularRoomInput } from './hybrid';
 export { extractWallLoops, planarizeWalls } from './wall-network';
-export { ensureCCW, pointInPolygon, polygonArea, ringCentroid, validateNetPolygon } from './polygon';
+export { ensureCCW, pointInPolygon, polygonArea, ringCentroid, segmentsIntersect, validateNetPolygon } from './polygon';
 export { doorwayFloorTargets } from './doorway';
 export type { DoorwayFloorTarget } from './doorway';

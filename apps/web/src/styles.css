@@ -671,7 +671,7 @@ input[type="number"], .space-facts dd, .material-totals dd, .candidate-kpis dd, 
 }
 .room-overflow > summary::-webkit-details-marker { display: none; }
 .room-overflow > summary:hover { background: var(--surface-subtle); color: var(--text-primary); }
-.room-overflow[open] > button {
+.room-overflow-menu {
   position: absolute;
   right: 0;
   top: 100%;
@@ -679,10 +679,17 @@ input[type="number"], .space-facts dd, .material-totals dd, .candidate-kpis dd, 
   background: var(--surface);
   border: 1px solid var(--border);
   box-shadow: var(--shadow-menu);
+  padding: 3px;
+  border-radius: var(--radius-sm);
+}
+.room-overflow-menu button {
+  display: block;
+  width: 100%;
+  text-align: left;
   white-space: nowrap;
   font-size: 12px;
-  color: var(--danger);
 }
+.room-overflow-menu .room-delete-action { color: var(--danger); }
 
 .left-panel-footer { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border); }
 .space-facts-inline { display: flex; justify-content: space-between; align-items: center; margin: 0; font-size: 12px; color: var(--text-secondary); }
@@ -1240,4 +1247,16 @@ details > summary { cursor: pointer; min-height: 28px; padding: 4px 0; font-size
   .home-page [data-reveal] { transition: opacity 150ms ease; }
   .home-page [data-reveal="pending"] { transform: none; }
   .assistant-calculation-spinner { animation: none; }
+}
+
+.tiling-submit button + button { margin-top: 6px; }
+
+
+.workflow-tabs button { white-space: nowrap; }
+
+@media (max-width: 540px) {
+  .workflow-header .product-home-link,
+  .workflow-header .product-projects-link { display: none; }
+  .workflow-header .workflow-tabs { margin-inline: auto; }
+  .workflow-header .workflow-tabs button { padding-inline: 5px; }
 }

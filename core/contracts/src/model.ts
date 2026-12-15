@@ -40,7 +40,13 @@ export interface SpatialConnection {
   readonly rooms: readonly [Id, Id | null];
   readonly threshold: Polygon;
 }
+export interface WallWindow extends Opening {
+  readonly sillMm: number;
+  readonly heightMm: number;
+}
+
 export interface FloorPlan {
+  readonly windows?: readonly WallWindow[];
   readonly id: Id;
   readonly revision: ModelRevision;
   readonly frame: Frame;

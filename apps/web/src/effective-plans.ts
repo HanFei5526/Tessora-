@@ -9,7 +9,7 @@ import {surfaceRevision} from './tile-surfaces';
 const box=(p:Polygon)=>[Math.min(...p.outer.map(v=>v[0])),Math.min(...p.outer.map(v=>v[1])),Math.max(...p.outer.map(v=>v[0])),Math.max(...p.outer.map(v=>v[1]))];
 const meets=(a:Polygon,b:Polygon)=>{const x=box(a),y=box(b);return x[0]<=y[2]&&x[2]>=y[0]&&x[1]<=y[3]&&x[3]>=y[1];};
 /** Semantic dependency identity: an unrelated wall or another zone's input cannot invalidate this zone. */
-export function zoneDependencyKey(plan:FloorPlan,zone:TilingZone,design:ZoneDesign,surfaces:Draft['surfaces']):string {
+export function zoneDependencyKey(plan:FloorPlan,zone:TilingZone,design:ZoneDesign,surfaces:Draft['surfaces'], includeRoomNames = true):string {
  const rooms=plan.rooms.filter(r=>zone.roomIds.includes(r.id));
  const wallIds=new Set(rooms.flatMap(r=>r.wallBoundary?.wallIds??[]));
  const connections=plan.connections.filter(c=>c.rooms.some(id=>id!==null&&zone.roomIds.includes(id)));
@@ -18,7 +18,7 @@ export function zoneDependencyKey(plan:FloorPlan,zone:TilingZone,design:ZoneDesi
  for(const wall of plan.walls){
   if(wallPieces(wall,plan).some(piece=>floors.some(floor=>meets(piece,floor))))wallIds.add(wall.id);
  }
- return JSON.stringify([plan.id,plan.frame,zone,design.tile,design.layout,design.focus,rooms,plan.walls.filter(w=>wallIds.has(w.id)),plan.openings.filter(o=>wallIds.has(o.wallId)||connectionIds.has(o.id)),
+ return JSON.stringify([plan.id,plan.frame,zone,design.tile,design.layout,design.focus,includeRoomNames ? rooms : rooms.map(({name: _name,...geometry}) => geometry),plan.walls.filter(w=>wallIds.has(w.id)),plan.openings.filter(o=>wallIds.has(o.wallId)||connectionIds.has(o.id)),
   connections,
   plan.elements.filter(e=>e.role==='confirmed-exclusion'&&floors.some(floor=>meets(e.footprint,floor))),surfaceRevision(surfaces?{...surfaces,faces:surfaces.faces.filter(f=>f.tileId===design.tile.id&&f.widthMm===design.tile.widthMm&&f.heightMm===design.tile.heightMm&&(f.zoneId===undefined||f.zoneId===zone.id))}:undefined)]);
 }
@@ -27,7 +27,11 @@ export function makeAppliedPlan(draft:Draft,zone:TilingZone,design:ZoneDesign,or
 }
 export function appliedPlanIsCurrent(snapshot:AppliedZonePlan,draft:Draft):boolean {
  const zone=draft.zones?.find(z=>z.id===snapshot.zone.id),design=draft.zoneDesigns?.[snapshot.zone.id];
- return !!zone&&!!design&&snapshot.sourceKey===zoneDependencyKey(draft.plan,zone,design,draft.surfaces);
+ if (!zone || !design) return false;
+ if (snapshot.sourceKey === zoneDependencyKey(draft.plan,zone,design,draft.surfaces)) return true;
+ return snapshot.sourceKey === zoneDependencyKey(snapshot.plan,snapshot.zone,snapshot.design,snapshot.surfaces) &&
+  zoneDependencyKey(snapshot.plan,snapshot.zone,snapshot.design,snapshot.surfaces,false) ===
+  zoneDependencyKey(draft.plan,zone,design,draft.surfaces,false);
 }
 export function retainedResults(results:Readonly<Record<string,StudioResult>>,draft:Draft):Readonly<Record<string,StudioResult>> {
  return Object.fromEntries(Object.entries(results).filter(([id])=>draft.zones?.some(z=>z.id===id)));

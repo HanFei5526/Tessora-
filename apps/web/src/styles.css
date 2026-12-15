@@ -1260,3 +1260,11 @@ details > summary { cursor: pointer; min-height: 28px; padding: 4px 0; font-size
   .workflow-header .workflow-tabs { margin-inline: auto; }
   .workflow-header .workflow-tabs button { padding-inline: 5px; }
 }
+
+.home-page, .home-page .project-empty { background: white; }
+.home-page .home-heading { padding-block: clamp(32px, 8vh, 96px); }
+.home-page .home-heading h1 { font-size: clamp(28px, 3.4vw, 48px); }
+.home-heading .page-actions { margin-top: 24px; align-items: center; }
+.home-heading .home-start { margin: 0; }
+.workbench-shell .space3, .empty-preview { position: absolute; inset: 0; }
+.empty-preview { background: white; text-align: center; padding-top: 20vh; z-index: 10000; }

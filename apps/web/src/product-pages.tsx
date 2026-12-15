@@ -65,17 +65,19 @@ export function ProductPages({page,projects,onNavigate,onCreate,onManage,onImpor
     <div className="project-card-actions">{(project.deletedAt?(['restore','purge'] as const):(['open','rename','copy','delete'] as const)).map(action=><button key={action} className={action==='delete'||action==='purge'?'danger-action':undefined} onClick={()=>onManage(action,project)}>{{open:'打开',rename:'重命名',copy:'复制',delete:'删除',restore:'恢复',purge:'永久删除'}[action]}</button>)}</div>
   </article>;
   })}</div>;
+  const recent = projects.filter(p=>!p.deletedAt).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt)).slice(0,3);
   return <main ref={pageRef} tabIndex={-1} className={'product-pages '+(page==='home'?'home-page':'')}>
     {page==='home' ? <>
-      <div className="home-heading"><div><p className="eyebrow">TESSORA / EVERYDAY MODERN</p><h1>把喜欢的生活，<br/>设计进你的家。</h1><p>从空间建模到铺贴设计，亲手规划你的家。</p><button className="primary home-start" onClick={onCreate}>开始设计 →</button></div></div>
-      <div className="product-cards"><article className="product-card is-featured">
-        <img src="/design/composition.svg" alt="瓷砖铺贴构成示意"/>
-        <div className="product-card-title"><h2>瓷砖铺贴</h2></div>
-        <p>自由建模 · 真实铺贴 · 材料核算</p>
-        <button className="secondary-action" onClick={onCreate}>进入瓷砖铺贴 →</button>
-      </article></div>
+      <div className="home-heading"><div>
+        <h1>从这里，开始设计你的家。</h1>
+        <p>探索空间、材质与生活的更多可能，让理想中的家逐渐成为现实。</p>
+        <div className="page-actions">
+          <button className="primary home-start" onClick={()=>recent.length?onManage('open',recent[0]):onCreate()}>{recent.length?'继续设计我的家':'创建我的第一个家'}</button>
+          <button onClick={recent.length?onCreate:onImport}>{recent.length?'新建空间':'打开已有项目'}</button>
+        </div>
+      </div></div>
       <section className="recent-projects"><div className="page-section-heading"><h2>最近设计</h2><button onClick={()=>onNavigate('projects')}>全部项目 →</button></div>
-        {projects.some(p=>!p.deletedAt)?cards([...projects].filter(p=>!p.deletedAt).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt)).slice(0,3)):<div className="project-empty"><p>从一个属于你的空间开始。</p><button onClick={onCreate}>新建项目 →</button></div>}
+        {recent.length?cards(recent):<div className="project-empty">创建或打开项目后，你可以在这里继续设计。</div>}
       </section>
     </>:<>
       <div className="page-section-heading"><div><p className="eyebrow">YOUR DESIGN LIBRARY</p><h1>我的项目</h1></div><div className="page-actions"><button onClick={onImport}>导入项目</button><button className="primary" onClick={onCreate}>＋ 新建项目</button></div></div>

@@ -217,6 +217,7 @@ function Workbench() {
     setProjects(await projectRepository.list());
   }
   function showProjectForm() {
+    enterScene(false);
     setProductPage('studio');
     setProjectName('');
     setProjectFormError('');
@@ -261,8 +262,14 @@ function Workbench() {
         if (await requestInteraction('永久删除此项目及其内嵌资源？此操作无法撤销。') === undefined) return;
         await projectRepository.purge(record.id);
       } else if (action === 'open') {
+        if (activeProject.current?.id === record.id) {
+          setProjectFormOpen(false);
+          setProjectManagerOpen(false);
+          setProductPage('studio');
+          return;
+        }
         await storageQueue.current;
-        await persistProject(projectFile());
+        if (activeProject.current) await persistProject(projectFile());
         activeProject.current = record;
         applyProject(record.file);
         savedContent.current = JSON.stringify(record.file);
@@ -749,7 +756,7 @@ function Workbench() {
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if(document.querySelector('.space3'))return;
+      if(document.querySelector('.studio[inert]'))return;
       if (productPage !== 'studio' || document.querySelector('.product-pages')) return;
       if (!interactionRef.current?.open && event.key === 'Escape' && (toolMode === 'opening' || toolMode === 'window' || toolMode === 'column')) {
         event.preventDefault();
@@ -1308,6 +1315,7 @@ function Workbench() {
 
 
   function openStudioStage(mode: StudioMode) {
+    enterScene(false);
     if (productPage !== 'studio') setProductPage('studio');
     if (!activeProject.current) {
       showProjectForm();
@@ -1356,7 +1364,7 @@ function Workbench() {
         </form>}
       </dialog>
       <input ref={importInputRef} type="file" accept=".json,.tessora.json" hidden onChange={importProjectJson} />
-      <nav inert={inScene&&productPage==='studio'} className={`product-header ${productPage === 'studio' ? 'workflow-header' : ''}`} aria-label="产品导航">
+      <nav className={`product-header ${productPage === 'studio' ? 'workflow-header' : ''}`} aria-label="产品导航">
         <button className="product-brand" onClick={()=>setProductPage('home')}><span className="product-mark" aria-hidden="true"><i/><i/><i/><i/></span>tessora <small>序格</small></button>
         <div className="product-breadcrumb">{productPage==='studio' ? <>
           <button onClick={()=>{void projectRepository.list().then(setProjects);setProductPage('projects');}}>我的项目</button>
@@ -1366,16 +1374,17 @@ function Workbench() {
         </> : null}</div>
         {((productPage === 'studio' && activeProject.current)) && (
           <div className="mode-switch workflow-tabs" role="tablist" aria-label="设计阶段">
-            <button type="button" role="tab" aria-selected={productPage === 'studio' && studioMode === 'spatial'}
-              aria-pressed={productPage === 'studio' && studioMode === 'spatial'} onClick={() => openStudioStage('spatial')}>空间建模</button>
-            <button type="button" role="tab" aria-selected={productPage === 'studio' && studioMode === 'tiling'}
-              aria-pressed={productPage === 'studio' && studioMode === 'tiling'} onClick={() => openStudioStage('tiling')}>铺贴设计</button>
+            <button type="button" role="tab" aria-selected={!inScene && studioMode === 'spatial'}
+              aria-pressed={!inScene && studioMode === 'spatial'} onClick={() => openStudioStage('spatial')}>空间建模</button>
+            <button type="button" role="tab" aria-selected={!inScene && studioMode === 'tiling'}
+              aria-pressed={!inScene && studioMode === 'tiling'} onClick={() => openStudioStage('tiling')}>铺贴设计</button>
+            <button type="button" role="tab" aria-selected={inScene} aria-pressed={inScene} onClick={()=>enterScene(true)}>空间色彩</button>
           </div>
         )}
-        {productPage==='studio' && activeProject.current && <div className="header-history" aria-label="历史操作">
+        {productPage==='studio' && activeProject.current && !inScene && <div className="header-history" aria-label="历史操作">
           {studioMode==='spatial'&&scene&&<button onClick={toggleFurniture} aria-pressed={editingFurniture}>家具布局</button>}
           {studioMode==='spatial'&&<button aria-pressed={measure} onClick={()=>{switchCanvasTool('select');setMeasure(!measure)}}>{measure?'点两处 · 结束测量':'测量'}</button>}
-          {!!draft.plan.rooms.length&&<button onClick={()=>enterScene(true)}>空间色彩预览</button>}
+
           <button className="header-undo" title="撤销 (Ctrl+Z)" aria-label="撤销" disabled={!workspace.past.length} onClick={() => history('undo')}><StudioIcon name="undo" /></button>
           <button className="header-redo" title="重做 (Ctrl+Y)" aria-label="重做" disabled={!workspace.future.length} onClick={() => history('redo')}><StudioIcon name="redo" /></button>
         </div>}
@@ -1386,9 +1395,13 @@ function Workbench() {
         )}
       </nav>
       {productPage!=='studio' && <ProductPages page={productPage} projects={projects} onNavigate={setProductPage} onCreate={showProjectForm}
-        onManage={(action,project)=>void manageProject(action,project)} onImport={()=>{setProductPage('studio');setTimeout(()=>importInputRef.current?.click(),0);}} />}
+        onManage={(action,project)=>void manageProject(action,project)} onImport={()=>importInputRef.current?.click()} />}
       <div className="workbench-shell" hidden={productPage!=='studio'}>
 
+      {inScene&&!draft.plan.rooms.length&&<section className="empty-preview">
+        <h2>空间色彩 · 基础预览</h2><p>请先在空间建模中绘制一个闭合房间，即可查看三维白模。</p>
+        <button className="primary" onClick={()=>openStudioStage('spatial')}>去绘制房间</button>
+      </section>}
       {inScene&&scene&&draft.plan.rooms.length>0&&<Suspense fallback={<p>加载白模…</p>}><Studio3D scene={scene} recommendations={recommendations} initialRoom={(editingFurniture&&furniture.item?draft.plan.rooms.find(r=>inside([furniture.item.x,furniture.item.y],r.boundary)):selectedRoom)?.id} draft={draft} layers={Object.entries(currentZoneResults).map(([zoneId,result])=>({zoneId,tiles:result.tiles,surfaces:draft.appliedPlans?.[zoneId]?.surfaces,assignments:result.pattern?.assignments}))} change={changeScene} close={id=>{
  enterScene(false)
  if(studioMode!=='spatial')switchStudioMode('spatial')

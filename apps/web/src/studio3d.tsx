@@ -163,7 +163,7 @@ export default function Studio3D({
     </label>
   );
   return (
-    <div className="space3" role="dialog" aria-modal="true" aria-label="空间色彩预览">
+    <div className="space3" role="region" aria-label="空间色彩预览">
       <section>
         <div className="lensbar">
           <button
@@ -284,6 +284,7 @@ export default function Studio3D({
         </div>
       </section>
       <aside>
+        <small>基础预览 · 专业材质、色卡及高品质实时渲染待开发</small>
         <h2>
           空间色彩 <small>白模预览</small>
         </h2>

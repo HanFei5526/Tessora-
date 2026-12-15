@@ -39,11 +39,7 @@ CTRL-002 清单保留为历史议题，其状态以以上 ADR 为准。验证细
 ## 本地试用决策
 
 - [ADR-0009 DeepSeek 设计助手接入](ADR-0009-deepseek-copilot.md)
-<<<<<<< HEAD
-=======
 
 ## 独立支线提案（待确认）
 
-- [ADR-0013 参考图 AI 分析的本地试用边界](ADR-0013-reference-photo-analysis.md)
 - [ADR-0014 统一平面与白模派生](ADR-0014-color-001.md)
->>>>>>> 49b5288 (COLOR-001 记录架构提案、资产审核与浏览器实测交接)

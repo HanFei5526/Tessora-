@@ -43,7 +43,7 @@ with sync_playwright() as driver:
     compare('before')
     page.close()
     open_home(5605)
-    btn('空间色彩预览')
+    page.get_by_role('tab',name='空间色彩').click()
     page.wait_for_selector('.rooms img')
     for i,n in enumerate(['living','dining','bedroom','narrow']):
         page.locator('.rooms button').nth(i).click()
@@ -75,7 +75,7 @@ with sync_playwright() as driver:
     btn('另存布局')
     assert len(read()['scene']['items'])==14
     page.get_by_label('切换布局').select_option(label='原方案')
-    btn('空间色彩预览')
+    page.get_by_role('tab',name='空间色彩').click()
     page.wait_for_selector('.rooms img')
     btn('顶视')
     snap('top')
@@ -118,7 +118,7 @@ with sync_playwright() as driver:
     btn('撤销')
     assert read()['appliedPlans']==original['draft']['appliedPlans']
     btn('家具布局')
-    btn('空间色彩预览')
+    page.get_by_role('tab',name='空间色彩').click()
     page.wait_for_selector('.rooms img')
     page.locator('.rooms').get_by_role('button',name='客厅',exact=True).click()
     page.get_by_placeholder('视角名称').fill('纵深验证')
@@ -131,7 +131,7 @@ with sync_playwright() as driver:
     page.close()
     home=out/'review.tessora.json'
     open_home(5605)
-    btn('空间色彩预览')
+    page.get_by_role('tab',name='空间色彩').click()
     page.wait_for_selector('.rooms img')
     assert page.locator('.shot').count()==5
     btn('纵深验证')
@@ -157,7 +157,7 @@ with sync_playwright() as driver:
     for key in ['ell','angled','rotated','corridor','dense']:
         home=out/(key+'.tessora.json')
         open_home(5605)
-        btn('空间色彩预览')
+        page.get_by_role('tab',name='空间色彩').click()
         page.wait_for_selector('.rooms img')
         assert page.locator('.space3 button',has_text='推荐视角').get_attribute('aria-pressed')=='true'
         snap(key)

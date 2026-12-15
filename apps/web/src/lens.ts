@@ -1,13 +1,23 @@
-import type { Point, Room, FloorPlan } from '@tessora/contracts';
+import type { Point, Polygon, Room, FloorPlan } from '@tessora/contracts';
 import { catalog } from './catalog';
-import { axis, holes, bounds, center, inside, level, type Details } from './building';
-export type Item = { id: string; asset: string; x: number; y: number; angle: number; scale: number };
+import { axis, holes, center, inside, level, type Details } from './building';
+export type Item = {
+  id: string;
+  asset: string;
+  x: number;
+  y: number;
+  angle: number;
+  scale: number;
+  factors?: [number, number, number];
+};
 export type Lens = {
   mode: '轴测' | '顶视' | '室内' | '自由';
   room: string;
   x: number;
   y: number;
   yaw: number;
+  shift?: number;
+  near?: number;
   height: number;
   pitch: number;
   fov: number;
@@ -27,7 +37,8 @@ export type SceneData = {
 };
 export function dimensions(i: Item) {
   const a = catalog.find((a) => a.id === i.asset)!;
-  return { w: a.w * i.scale, h: a.h * i.scale, d: a.d * i.scale };
+  const [x, y, z] = i.factors ?? [1, 1, 1];
+  return { w: a.w * i.scale * x, d: a.d * i.scale * y, h: a.h * i.scale * z };
 }
 export function footprint(i: Item) {
   const { w, d } = dimensions(i),
@@ -45,20 +56,50 @@ export function footprint(i: Item) {
     holes: [],
   };
 }
-export function valid(l: Lens, p: FloorPlan, items: Item[], d: Details) {
+export function doorLeaves(p: FloorPlan, d: Details): Polygon[] {
+  return p.walls.flatMap((w) =>
+    holes(p, w, d)
+      .filter((o) => !o.pane)
+      .map((o) => {
+        const { point } = axis(w),
+          [l, r] = o.spanMm,
+          sign = o.flip ? -1 : 1;
+        const x = o.reverse ? r - o.frame - 36 : l + o.frame,
+          y = (sign * w.thickness) / 2,
+          v = y + sign * (r - l - 2 * o.frame);
+        return { outer: [point(x, y), point(x + 36, y), point(x + 36, v), point(x, v)], holes: [] };
+      }),
+  );
+}
+export function clearOf(q: Point, p: Polygon, gap: number) {
+  return [p.outer, ...p.holes].every((ring) =>
+    ring.every(([x, y], i) => {
+      const [u, v] = ring[(i + 1) % ring.length],
+        dx = u - x,
+        dy = v - y;
+      const t = Math.max(0, Math.min(1, ((q[0] - x) * dx + (q[1] - y) * dy) / (dx * dx + dy * dy || 1)));
+      return Math.hypot(q[0] - x - t * dx, q[1] - y - t * dy) >= gap;
+    }),
+  );
+}
+export function cameraBlocks(p: FloorPlan, items: Item[], d: Details) {
+  return [
+    ...p.elements.filter((e) => e.id !== 'studio-focus').map((e) => e.footprint),
+    ...items.map(footprint),
+    ...doorLeaves(p, d),
+  ];
+}
+export function valid(l: Lens, p: FloorPlan, items: Item[], d: Details, blocks?: Polygon[]) {
   const r = p.rooms.find((r) => r.id === l.room);
   if (!r) return false;
   if (l.mode !== '室内') return true;
+  const q: Point = [l.x, l.y];
   return (
+    l.height > 40 &&
     l.height < level(r, d).height - 40 &&
-    [0, 1, 2, 3, 4, 5, 6, 7].every((i) => {
-      const q: Point = [l.x + 120 * Math.cos((i * Math.PI) / 4), l.y + 120 * Math.sin((i * Math.PI) / 4)];
-      return (
-        inside(q, r.boundary) &&
-        !items.some((t) => inside(q, footprint(t))) &&
-        !p.elements.some((e) => e.id !== 'studio-focus' && inside(q, e.footprint))
-      );
-    })
+    inside(q, r.boundary) &&
+    clearOf(q, r.boundary, 120) &&
+    (blocks ?? cameraBlocks(p, items, d)).every((b) => !inside(q, b) && clearOf(q, b, 120))
   );
 }
 export function overview(r: Room): Lens {
@@ -80,71 +121,6 @@ export function overview(r: Room): Lens {
 export function horizontal(fov: number, ratio: number) {
   return 2 * Math.atan(Math.tan((fov * Math.PI) / 360) * ratio);
 }
-export function candidates(p: FloorPlan, r: Room, items: Item[], d: Details, target?: Item) {
-  const [cx, cy] = target ? [target.x, target.y] : center(r),
-    box = bounds(r.boundary.outer);
-  const result: Lens[] = [];
-  for (const i of [0.1, 0.5, 0.9, 0.25, 0.75])
-    for (const j of [0.1, 0.5, 0.9, 0.25, 0.75]) {
-      const x = box.x + i * box.w,
-        y = box.y + j * box.h;
-      const lens: Lens = {
-        ...overview(r),
-        mode: '室内',
-        pitch: 0,
-        height: 1280,
-        ratio: 16 / 9,
-        x,
-        y,
-        yaw: Math.atan2(cy - y, cx - x),
-      };
-      if (!valid(lens, p, items, d) || Math.hypot(cx - x, cy - y) < 500) continue;
-      if (
-        Array.from({ length: 19 }, (_, k): Point => [x + ((cx - x) * k) / 19, y + ((cy - y) * k) / 19]).some(
-          (q) =>
-            !inside(q, r.boundary) ||
-            items.some((t) => t !== target && dimensions(t).h > 1300 && inside(q, footprint(t))) ||
-            p.elements.some((e) => e.id !== 'studio-focus' && inside(q, e.footprint)),
-        )
-      )
-        continue;
-      result.push(lens);
-    }
-  const apertures = p.walls
-    .filter((w) => r.wallBoundary?.wallIds.includes(w.id))
-    .flatMap((w) =>
-      holes(p, w, d).map((o) => ({ pane: !!o.pane, q: axis(w).point((o.spanMm[0] + o.spanMm[1]) / 2, 0) })),
-    );
-  // Ranking heuristics only. Prefer clear foregrounds and useful subject coverage.
-  function score(l: Lens) {
-    const distance = Math.hypot(l.x - cx, l.y - cy);
-    const half = horizontal(l.fov, l.ratio) / 2;
-    let rank = distance / 1000;
-    if (target) {
-      const { w, d } = dimensions(target);
-      const coverage = Math.hypot(w, d) / (2 * distance * Math.tan(half));
-      rank -= Math.abs(coverage - 0.6) * 4;
-    }
-    for (const { pane, q } of apertures) {
-      const dx = q[0] - l.x,
-        dy = q[1] - l.y;
-      if (!pane && Math.hypot(dx, dy) < 1050) rank -= 1.3;
-      if (pane && Math.cos(Math.atan2(dy, dx) - l.yaw) > Math.cos(half)) rank += 0.2;
-    }
-    for (const i of items) {
-      if (!inside([i.x, i.y], r.boundary)) continue;
-      const dot = Math.cos(Math.atan2(i.y - l.y, i.x - l.x) - l.yaw);
-      if (dot > Math.cos(half)) rank += 0.3;
-      if (dot > 0.7 && Math.hypot(i.x - l.x, i.y - l.y) < 850) rank -= 1;
-    }
-    return rank;
-  }
-  const best: Lens[] = [];
-  for (const l of result.sort((a, b) => score(b) - score(a))) {
-    if (best.every((v) => Math.cos(v.yaw - l.yaw) < 0.55)) best.push(l);
-  }
-  return best.slice(0, 4);
-}
 export function validScene(s: SceneData) {
   const num = (v: number) => Number.isFinite(v) && Math.abs(v) < 1e8;
   const lens = (l: Lens) =>
@@ -152,6 +128,8 @@ export function validScene(s: SceneData) {
     typeof l.room === 'string' &&
     ['轴测', '顶视', '室内', '自由'].includes(l.mode) &&
     [l.x, l.y, l.pitch, l.height, l.yaw, l.ratio, l.zoom, l.fov].every(num) &&
+    (l.shift === undefined || (num(l.shift) && Math.abs(l.shift) <= 0.35)) &&
+    (l.near === undefined || (num(l.near) && l.near >= 2 && l.near <= 100)) &&
     l.zoom > 0 &&
     (l.ratio === 0 || (l.ratio >= 0.4 && l.ratio <= 4)) &&
     typeof l.tiles === 'boolean' &&
@@ -166,7 +144,11 @@ export function validScene(s: SceneData) {
         typeof i.id === 'string' &&
         catalog.some((a) => a.id === i.asset) &&
         [i.x, i.y, i.scale, i.angle].every(num) &&
-        i.scale > 0,
+        i.scale > 0 &&
+        (i.factors === undefined ||
+          (Array.isArray(i.factors) &&
+            i.factors.length === 3 &&
+            i.factors.every((n: number) => num(n) && n > 0))),
     ) &&
     new Set(items.map((i) => i.id)).size === items.length;
   return (

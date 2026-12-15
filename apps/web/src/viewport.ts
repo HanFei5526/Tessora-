@@ -1,11 +1,11 @@
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import type { FloorPlan, Point } from '@tessora/contracts';
+import type { FloorPlan } from '@tessora/contracts';
 import type { GeometryAdapter } from '@tessora/geometry-adapter';
-import { bounds, inside, level, type Details } from './building';
+import { axis, bounds, inside, level, type Details } from './building';
 import { joints, release, shell } from './shell';
 import type { ZoneTileLayer } from './plan-preview';
-import type { Lens, Item } from './lens';
+import { dimensions, type Lens, type Item } from './lens';
 
 export function viewport(
   canvas: HTMLCanvasElement,
@@ -21,17 +21,20 @@ export function viewport(
     current = layers;
   const scene = new T.Scene(),
     renderer = new T.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+  renderer.outputColorSpace = T.SRGBColorSpace;
+  renderer.toneMapping = T.NeutralToneMapping;
+  renderer.toneMappingExposure = 1.08;
   renderer.localClippingEnabled = true;
   const plane = new T.Plane(new T.Vector3(0, 0, -1), 1050);
   renderer.setPixelRatio(Math.min(2, devicePixelRatio));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFSoftShadowMap;
-  scene.background = new T.Color(0xf6f6f5);
+  scene.background = new T.Color(0xffffff);
   const b = bounds(p.rooms.flatMap((r) => r.boundary.outer)),
     cx = b.x + b.w / 2,
     cy = b.y + b.h / 2,
     size = Math.max(3400, b.w, b.h);
-  const sun = new T.DirectionalLight(0xfffdf9, 1.38);
+  const sun = new T.DirectionalLight(0xfffefa, 1.48);
   sun.position.set(cx - size * 0.45, cy - size * 0.6, size * 1.5);
   sun.target.position.set(cx, cy, 0);
   sun.castShadow = true;
@@ -46,10 +49,13 @@ export function viewport(
   });
   sun.shadow.camera.updateProjectionMatrix();
   sun.shadow.normalBias = 4;
-  sun.shadow.radius = 3;
-  const ambient = new T.HemisphereLight(0xffffff, 0xe4e2df, 1.65);
+  sun.shadow.radius = 5;
+  sun.shadow.intensity = 0.68;
+  const ambient = new T.HemisphereLight(0xffffff, 0xe2e4e7, 1.65);
   ambient.position.set(0, 0, 1);
-  const light = new T.PointLight(0xfffefa, 0, 0, 1.5);
+  const windowFill = new T.PointLight(0xfffcf8, 0, 0, 1.35);
+  scene.add(windowFill);
+  const light = new T.PointLight(0xffffff, 0, 0, 1.5);
   scene.add(group, lines, sun, sun.target, ambient, light);
   let camera: T.Camera,
     lens: Lens,
@@ -62,10 +68,10 @@ export function viewport(
     }
   };
   canvas.dataset.build = String(performance.now() - start);
-  function update(l: Lens) {
+  function update(l: Lens, width?: number, heightPx?: number) {
     lens = l;
-    const w = canvas.clientWidth,
-      h = canvas.clientHeight;
+    const w = width ?? canvas.clientWidth,
+      h = heightPx ?? canvas.clientHeight;
     if (!w || !h) return;
     if (
       canvas.width !== Math.floor(w * renderer.getPixelRatio()) ||
@@ -82,9 +88,10 @@ export function viewport(
     const dir = new T.Vector3(Math.cos(l.yaw), Math.sin(l.yaw), 0);
     camera = ortho
       ? new T.OrthographicCamera((-span * ratio) / 2, (span * ratio) / 2, span / 2, -span / 2, 1, size * 12)
-      : new T.PerspectiveCamera(l.fov, ratio, 12, size * 12);
+      : new T.PerspectiveCamera(l.fov, ratio, l.near ?? 12, size * 12);
     camera.up.set(0, 0, 1);
     if (indoor) {
+      if (camera instanceof T.PerspectiveCamera && l.shift) camera.setViewOffset(w, h, 0, -h * l.shift, w, h);
       camera.position.set(l.x, l.y, base + l.height);
       camera.lookAt(camera.position.clone().add(dir));
     } else {
@@ -98,9 +105,17 @@ export function viewport(
           distance * Math.sin(l.pitch);
       camera.lookAt(target);
     }
+    const pane = p.windows?.find((o) => r.wallBoundary?.wallIds.includes(o.wallId));
+    const host = p.walls.find((w) => w.id === pane?.wallId);
+    windowFill.intensity = 0;
+    if (indoor && pane && host) {
+      const [x, y] = axis(host).point((pane.spanMm[0] + pane.spanMm[1]) / 2, 0);
+      windowFill.position.set(x, y, base + pane.sillMm + pane.heightMm * 0.65);
+      windowFill.intensity = 12500;
+    }
     light.position.set(l.x, l.y, base + Math.min(height - 150, l.height + 500));
-    light.intensity = indoor ? 71000 : 0;
-    ambient.intensity = indoor ? 1.86 : 1.9;
+    light.intensity = indoor ? 74000 : 0;
+    ambient.intensity = indoor ? (pane ? 2.12 : 2.24) : 2.14;
     caps.visible = ortho;
     group.traverse((m) => {
       if (m instanceof T.Mesh && m.parent !== caps && m.parent !== ceiling) {
@@ -147,15 +162,29 @@ export function viewport(
                 m.userData.original = m.material;
                 m.material = new T.MeshStandardMaterial({
                   color:
-                    m.material.name === 'trim' ? 0xaaa9a6 : m.material.name === 'frame' ? 0xd7d5d1 : 0xefede9,
+                    m.material.name === 'trim' ? 0xd7d9dc : m.material.name === 'frame' ? 0xeeeeef : 0xfcfcfc,
                   side: m.material.side,
                 });
                 m.castShadow = m.receiveShadow = true;
               }
             });
             holder.add(g.scene);
+            const { w, d } = dimensions({ ...i, scale: 1, factors: undefined });
+            const shade = new T.Mesh(
+              new T.PlaneGeometry(w * 0.00135, d * 0.00135),
+              new T.ShaderMaterial({
+                transparent: true,
+                depthWrite: false,
+                vertexShader:
+                  'varying vec2 pos;void main(){pos=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+                fragmentShader:
+                  'varying vec2 pos;void main(){float k=length(max(abs(pos)-vec2(.42),vec2(0.)));gl_FragColor=vec4(.15,.16,.17,.17*(1.-smoothstep(.0,.58,k)));}',
+              }),
+            );
+            shade.position.z = 0.002;
+            holder.add(shade);
             holder.traverse((m) => {
-              if (m instanceof T.Mesh) m.material.emissive.setHex(holder.userData.selected ? 0x102433 : 0);
+              if (m instanceof T.Mesh) m.material.emissive?.setHex(holder.userData.selected ? 0x102433 : 0);
             });
             canvas.dataset.load = String(performance.now() - t);
             render();
@@ -167,36 +196,24 @@ export function viewport(
       const room = p.rooms.find((r) => inside([i.x, i.y], r.boundary));
       node.position.set(i.x, i.y, room ? level(room, d).base : 0);
       node.rotation.z = (i.angle * Math.PI) / 180;
-      node.scale.setScalar(1000 * i.scale);
+      const [x, y, z] = i.factors ?? [1, 1, 1];
+      node.scale.set(x, y, z).multiplyScalar(1000 * i.scale);
       node.userData.selected = selected.includes(i.id);
       node.traverse((m) => {
-        if (m instanceof T.Mesh) m.material.emissive.setHex(selected.includes(i.id) ? 0x102433 : 0);
+        if (m instanceof T.Mesh) m.material.emissive?.setHex(selected.includes(i.id) ? 0x102433 : 0);
       });
     }
     render();
   }
-  function pick(x: number, y: number) {
-    const rect = canvas.getBoundingClientRect(),
-      ray = new T.Raycaster();
-    ray.setFromCamera(
-      new T.Vector2((2 * (x - rect.left)) / rect.width - 1, 1 - (2 * (y - rect.top)) / rect.height),
-      camera,
-    );
-    const hit = ray
-      .intersectObjects([...nodes.values(), group], true)
-      .find(
-        (h) =>
-          (h.object.parent !== ceiling || ceiling.visible) &&
-          (h.object.parent !== caps || caps.visible) &&
-          (!caps.visible || h.point.z <= 1051 || h.object.parent !== group),
-      );
-    const id = [...nodes].find(([, n]) => hit && n.getObjectById(hit.object.id))?.[0];
-    const room = p.rooms.find((r) => r.id === hit?.object.name) ?? p.rooms.find((r) => r.id === lens.room);
-    const v = ray.ray.intersectPlane(
-      new T.Plane(new T.Vector3(0, 0, 1), room ? -level(room, d).base : 0),
-      new T.Vector3(),
-    );
-    return { id, source: hit?.object.name, room: room?.id, q: v ? ([v.x, v.y] as Point) : undefined };
+  function thumbnail(l: Lens) {
+    const previous = lens;
+    update(l, 320, 180);
+    const c = document.createElement('canvas');
+    c.width = 320;
+    c.height = 180;
+    c.getContext('2d')!.drawImage(canvas, 0, 0, 320, 180);
+    update(previous);
+    return c.toDataURL('image/jpeg', 0.85);
   }
   function tileUpdate(next: readonly ZoneTileLayer[]) {
     if (next.length === current.length && next.every((v, i) => v.tiles === current[i].tiles)) return;
@@ -211,7 +228,8 @@ export function viewport(
   return {
     update,
     sync,
-    pick,
+    thumbnail,
+    ready: () => [...nodes.values()].every((n) => n.children.length > 0),
     tileUpdate,
     dispose() {
       dead = true;

@@ -1,5 +1,9 @@
 import {exportDrawing} from './export-drawing'
 import {lazy,Suspense} from 'react'
+import {useLayoutEditor} from './layout-editor'
+import {recommend} from './composition'
+import {overview,type SceneData} from './lens'
+import {inside} from './building'
 const noDetails={}
 const Studio3D=lazy(()=>import('./studio3d'))
 import { ScrollFrame } from './scroll-frame';
@@ -289,6 +293,7 @@ function Workbench() {
     return {version:4,mechanismVersion:1,fixtureId,draft,underlay,calibrateDistanceMm,assistantHistory};
   }
   function applyProject(value: ProjectFile) {
+    furniture.reset();enterScene(false)
     cancelPending();
     setMultiSelection([]);
     setZoneResults({});
@@ -383,6 +388,15 @@ function Workbench() {
   const underlayInputRef = useRef<HTMLInputElement>(null);
 
   const { draft } = workspace;
+  const scene=useMemo<SceneData|undefined>(()=>draft.scene??(draft.plan.rooms[0]?{id:newLocalId(),variantId:newLocalId(),items:[],views:[],lens:overview(draft.plan.rooms[0])}:undefined),[draft.scene,draft.plan])
+  const changeScene=(value:SceneData)=>dispatch({type:'edit',draft:{...draft,scene:value}})
+  const furniture=useLayoutEditor(draft.plan,draft.details??noDetails,scene,changeScene)
+  const recommendations=useMemo(()=>recommend(draft.plan,scene?.items??[],draft.details??noDetails),[draft.plan,draft.details,scene?.items])
+  const editingFurniture=studioMode==='spatial'&&furniture.open&&!!scene
+  function toggleFurniture(){
+    if(editingFurniture){furniture.reset();return}
+    switchCanvasTool('select');setSelection(null);setMultiSelection([]);setPropertiesOpen(true);furniture.setOpen(true)
+  }
   const displayDraft = vertexDragDraft ?? draft;
   const zones = displayDraft.zones ?? [];
   const activeZoneId = draft.activeZoneId ?? zones[0]?.id ?? '';
@@ -501,6 +515,7 @@ function Workbench() {
   }
 
   function switchCanvasTool(mode: CanvasToolMode) {
+    furniture.reset()
     setMeasure(false)
     setMarqueeMode(false);
     setToolMode(mode);
@@ -514,7 +529,7 @@ function Workbench() {
   }
 
   function switchStudioMode(mode: StudioMode) {
-    setStudioMode(mode);
+    furniture.reset();setStudioMode(mode);
     if (mode === 'tiling') setPropertiesOpen(true);
     if (mode === 'tiling') {
       if(activeZone && activeZone.roomIds.every(id=>draft.plan.rooms.some(room=>room.id===id))){
@@ -756,6 +771,11 @@ function Workbench() {
       if (modifier && event.key.toLowerCase() === 's') { event.preventDefault(); void projectAction('save'); return; }
       if (modifier && (event.key.toLowerCase() === 'z' || event.key.toLowerCase() === 'y')) {
         event.preventDefault(); history(event.shiftKey || event.key.toLowerCase() === 'y' ? 'redo' : 'undo'); return;
+      }
+      if(editingFurniture){
+        if(event.key==='Escape'){if(furniture.pending)furniture.place('');else furniture.reset()}
+        if(event.key==='Delete'||event.key==='Backspace'){event.preventDefault();if(furniture.ids.length)furniture.remove()}
+        return
       }
       if (event.key === 'Escape') { setMultiSelection([]); setSelection(null); }
       if (toolMode === 'select' && modifier && event.key.toLowerCase() === 'a') {
@@ -1353,8 +1373,9 @@ function Workbench() {
           </div>
         )}
         {productPage==='studio' && activeProject.current && <div className="header-history" aria-label="历史操作">
+          {studioMode==='spatial'&&scene&&<button onClick={toggleFurniture} aria-pressed={editingFurniture}>家具布局</button>}
           {studioMode==='spatial'&&<button aria-pressed={measure} onClick={()=>{switchCanvasTool('select');setMeasure(!measure)}}>{measure?'点两处 · 结束测量':'测量'}</button>}
-          {!!draft.plan.rooms.length&&<button onClick={()=>enterScene(true)}>三维白模</button>}
+          {!!draft.plan.rooms.length&&<button onClick={()=>enterScene(true)}>空间色彩预览</button>}
           <button className="header-undo" title="撤销 (Ctrl+Z)" aria-label="撤销" disabled={!workspace.past.length} onClick={() => history('undo')}><StudioIcon name="undo" /></button>
           <button className="header-redo" title="重做 (Ctrl+Y)" aria-label="重做" disabled={!workspace.future.length} onClick={() => history('redo')}><StudioIcon name="redo" /></button>
         </div>}
@@ -1368,15 +1389,12 @@ function Workbench() {
         onManage={(action,project)=>void manageProject(action,project)} onImport={()=>{setProductPage('studio');setTimeout(()=>importInputRef.current?.click(),0);}} />}
       <div className="workbench-shell" hidden={productPage!=='studio'}>
 
-      {inScene&&draft.plan.rooms.length>0&&<Suspense fallback={<p>加载白模…</p>}><Studio3D draft={draft} layers={Object.entries(currentZoneResults).map(([zoneId,result])=>({zoneId,tiles:result.tiles,surfaces:draft.appliedPlans?.[zoneId]?.surfaces,assignments:result.pattern?.assignments}))} change={scene=>dispatch({type:'edit',draft:{...draft,scene}})} close={id=>{
+      {inScene&&scene&&draft.plan.rooms.length>0&&<Suspense fallback={<p>加载白模…</p>}><Studio3D scene={scene} recommendations={recommendations} initialRoom={(editingFurniture&&furniture.item?draft.plan.rooms.find(r=>inside([furniture.item.x,furniture.item.y],r.boundary)):selectedRoom)?.id} draft={draft} layers={Object.entries(currentZoneResults).map(([zoneId,result])=>({zoneId,tiles:result.tiles,surfaces:draft.appliedPlans?.[zoneId]?.surfaces,assignments:result.pattern?.assignments}))} change={changeScene} close={id=>{
  enterScene(false)
- if(!id)return
- const kind=draft.plan.rooms.some(r=>r.id===id)?'room':draft.plan.elements.some(v=>v.id===id)?'element':'opening'
- if(kind==='room'&&studioMode==='tiling')return
  if(studioMode!=='spatial')switchStudioMode('spatial')
- switchCanvasTool('select')
- setSelection({kind,id});setMultiSelection([]);setPropertiesOpen(true)
- }} history={history}/></Suspense>}
+ if(!editingFurniture)switchCanvasTool('select');setSelection({kind:'room',id});setMultiSelection([])
+ setPropertiesOpen(true)
+ }}/></Suspense>}
       <main className="studio">
         {activeProject.current && <div className="left-stack">
           <section className="left-panel-card">
@@ -1566,7 +1584,7 @@ function Workbench() {
               <button type="button" className="primary" disabled={busy} onClick={() => void applyCandidate(previewResult, candidatePreview?.origin ?? 'optimization')}>确认应用</button>
             </div>
           )}
-          <PlanPreview furniture={draft.scene?.items} measure={measure&&studioMode==='spatial'&&toolMode==='select'} paper={studioMode==="spatial"?draft.details??noDetails:undefined}
+          <PlanPreview editor={editingFurniture?furniture:undefined} furniture={furniture.items} measure={measure&&studioMode==='spatial'&&toolMode==='select'} paper={studioMode==="spatial"?draft.details??noDetails:undefined}
             surfaces={draft.surfaces}
             plan={displayDraft.plan}
             name={fixtureName}
@@ -1673,8 +1691,8 @@ function Workbench() {
         <aside className={'inspector' + (propertiesOpen ? ' is-open' : '')} aria-label="参数与设计结果" hidden={!propertiesOpen}>
           {studioMode === 'spatial' && (
             <div className="inspector-header">
-              <h1>{selectedWall ? '墙体' : selectedOpening ? ('sillMm' in selectedOpening ? '窗户' : '门洞') : selectedColumn ? '柱子' : selectedRoom ? '房间' : '新建房间'}</h1>
-              <button className="close-panel" aria-label="关闭属性" title="关闭属性" onClick={() => setPropertiesOpen(false)}>×</button>
+              <h1>{editingFurniture?'家具布局':selectedWall ? '墙体' : selectedOpening ? ('sillMm' in selectedOpening ? '窗户' : '门洞') : selectedColumn ? '柱子' : selectedRoom ? '房间' : '新建房间'}</h1>
+              <button className="close-panel" aria-label="关闭属性" title="关闭属性" onClick={() => {furniture.reset();setPropertiesOpen(false)}}>×</button>
             </div>
           )}
           {conflicts.length > 0 && (
@@ -1684,7 +1702,7 @@ function Workbench() {
             </div>
           )}
 
-          {studioMode === 'spatial' ? (
+          {editingFurniture?furniture.panel():studioMode === 'spatial' ? (
             <>
               {(selectedRoom||selectedOpening||selectedColumn)&&(()=>{
                 const id=(selectedOpening??selectedColumn??selectedRoom)!.id, info=draft.details?.[id]??{}

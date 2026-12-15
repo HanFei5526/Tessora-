@@ -82,8 +82,10 @@ export type DoorDragTarget = Pick<NonNullable<ReturnType<typeof findWallHit>>, '
 
 export const defaultColumnSizeMm = 400;
 
+import {footprint} from './lens'
 import {Drawing} from './drawing'
 interface PreviewProps {
+  editor?:import('./layout-editor').LayoutEditor;
   furniture?:import('./lens').Item[];
   measure?:boolean;
   paper?:import('./building').Details;
@@ -115,7 +117,7 @@ interface PreviewProps {
 }
 
 export function PlanPreview({
-  furniture, measure, paper, surfaces, plan, name, selected, marqueeMode = false, selections = [], onBoxSelect, activeZoneId, zones = [], zoneTiles, toolMode, drawing,
+  editor, furniture, measure, paper, surfaces, plan, name, selected, marqueeMode = false, selections = [], onBoxSelect, activeZoneId, zones = [], zoneTiles, toolMode, drawing,
   snapOptions, underlay, fitTrigger = 0, zoomStep, narrowThresholdMm = 50,
   onHoverPoint, onAdd, onPlaceOpening, onOpeningDrag, onSelect, onVertex, onVertexDrag, onGridDrag,
 }: PreviewProps) {
@@ -437,7 +439,7 @@ export function PlanPreview({
     <svg
       ref={svgRef}
       className={[
-        'plan', paper?'paper':'',
+        'plan',editor?'layout-mode':'', paper?'paper':'',
         isDrawingTool || (toolMode === 'opening' || toolMode === 'window') || toolMode === 'calibrate' ? 'drawing' : '',
         toolMode === 'pan' ? 'panning' : '',
       ].filter(Boolean).join(' ')}
@@ -446,6 +448,7 @@ export function PlanPreview({
       viewBox={viewBox}
       onWheel={handleWheel}
       onClickCapture={event => {
+        if(editor){event.stopPropagation();return}
         if(measure){
           event.stopPropagation()
           const q=clientToWorld(event.clientX,event.clientY)
@@ -455,6 +458,7 @@ export function PlanPreview({
         if (marqueeMode) { event.stopPropagation(); if (!ignoreClick.current) onSelect(null); } }}
       onClick={handleClick}
       onPointerDownCapture={event => {
+        if(editor&&event.button===0){event.stopPropagation();const q=clientToWorld(event.clientX,event.clientY);if(q)editor.down(event,q);return}
         if(measure){event.stopPropagation();return}
         if (marqueeMode && event.button === 0) {
           event.stopPropagation();
@@ -462,9 +466,9 @@ export function PlanPreview({
         }
       }}
       onPointerDown={handlePointerDown}
-      onPointerMove={handlePointerMove}
-      onPointerUp={event => finishPointer(event, 'end')}
-      onPointerCancel={event => finishPointer(event, 'cancel')}
+      onPointerMove={e=>{if(!editor||!(e.buttons&1)){handlePointerMove(e);return}const q=clientToWorld(e.clientX,e.clientY);if(q)editor.move(e,q)}}
+      onPointerUp={event => {editor?.end();finishPointer(event,'end')}}
+      onPointerCancel={event => {editor?.end(true);finishPointer(event,'cancel')}}
       onLostPointerCapture={event => finishPointer(event, 'cancel')}
     >
       {underlay?.visible && (
@@ -751,6 +755,7 @@ export function PlanPreview({
           )}
         </g>
       )}
+      {editor&&furniture?.filter(i=>editor.ids.includes(i.id)).map(i=><path className="layout-outline" key={i.id} d={polygonPath(footprint(i))}/>)}
       {selectionBox && <rect {...selectionBox} fill="rgba(70,110,240,.12)" stroke="#466ef0" strokeWidth={1} vectorEffect="non-scaling-stroke" pointerEvents="none" />}
     </svg>
   );

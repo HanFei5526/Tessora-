@@ -9,7 +9,7 @@ export function Projection({
   active?: boolean;
   onStart?: (e: PointerEvent) => void;
 }) {
-  const { w, d } = dimensions({ ...i, scale: 1 }),
+  const { w, d } = dimensions({ ...i, scale: 1, factors:undefined }),
     a = i.asset;
   const rect = (x: number, y: number, b: number, h: number, r = 16) => (
     <rect x={x} y={y} width={b} height={h} rx={r} />
@@ -17,9 +17,9 @@ export function Projection({
   const sofa = a === 'sofa' || a === 'club';
   return (
     <g
-      transform={`translate(${i.x} ${-i.y}) rotate(${-i.angle}) scale(${i.scale}) translate(${-w / 2} ${-d / 2})`}
+      transform={`translate(${i.x} ${-i.y}) rotate(${-i.angle}) scale(${i.scale*(i.factors?.[0]??1)} ${i.scale*(i.factors?.[1]??1)}) translate(${-w / 2} ${-d / 2})`}
       onPointerDown={onStart}
-      className="furnish"
+      className="furnish" data-item={i.id}
       stroke={active ? '#1675ad' : '#858688'}
       fill="white"
       pointerEvents={onStart ? 'auto' : 'none'}

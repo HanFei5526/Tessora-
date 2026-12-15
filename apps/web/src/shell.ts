@@ -15,7 +15,7 @@ export function shell(plan: FloorPlan, d: Details, geo: GeometryAdapter) {
     ceiling = new T.Group();
   group.add(ceiling);
   const materials = new Map<number, T.MeshStandardMaterial>();
-  function add(id: string, g: T.BufferGeometry, z: number, color = 0xf4f3ef, parent = group) {
+  function add(id: string, g: T.BufferGeometry, z: number, color = 0xfdfdfd, parent = group) {
     if (!materials.has(color)) materials.set(color, new T.MeshStandardMaterial({ color, roughness: 0.85 }));
     const m = new T.Mesh(g, materials.get(color));
     m.position.z = z;
@@ -29,14 +29,14 @@ export function shell(plan: FloorPlan, d: Details, geo: GeometryAdapter) {
     const { base, height } = level(r, d);
     levels.add(base);
     levels.add(base + height);
-    add(r.id, solid(r.boundary, 90), base - 90, 0xd8d6d1);
+    add(r.id, solid(r.boundary, 90), base - 90, 0xeff0f1);
     add(r.id, solid(r.boundary, 60), base + height, 0xfafafa, ceiling);
   }
   for (const e of plan.elements)
     if (e.id !== 'studio-focus') {
       const r = plan.rooms.find((r) => inside(e.footprint.outer[0], r.boundary)),
         l = r ? level(r, d) : { base: 0, height: 2800 };
-      add(e.id, solid(e.footprint, d[e.id]?.height ?? l.height), l.base, 0xe7e6e4);
+      add(e.id, solid(e.footprint, d[e.id]?.height ?? l.height), l.base, 0xf7f7f7);
     }
   for (const w of plan.walls)
     for (const o of holes(plan, w, d)) {
@@ -54,7 +54,7 @@ export function shell(plan: FloorPlan, d: Details, geo: GeometryAdapter) {
         width: number,
         depth: number,
         height: number,
-        color = 0xccccca,
+        color = 0xe2e3e5,
         angle = 0,
       ) {
         const m = add(o.id, new T.BoxGeometry(width, depth, height), z + height / 2, color);
@@ -75,8 +75,8 @@ export function shell(plan: FloorPlan, d: Details, geo: GeometryAdapter) {
           : { hinges: 'fixed' };
         if (o.casement) {
           for (const t of [l + f + 17, r - f - 17, (l + r) / 2 - 36, (l + r) / 2 + 36])
-            box(t, 0, o.bottom + f, 32, 52, h - 2 * f, 0xdfdede);
-          for (const z of [o.bottom + f, o.top - f - 32]) box((l + r) / 2, 0, z, n, 52, 32, 0xdfdede);
+            box(t, 0, o.bottom + f, 32, 52, h - 2 * f, 0xeeeeef);
+          for (const z of [o.bottom + f, o.top - f - 32]) box((l + r) / 2, 0, z, n, 52, 32, 0xeeeeef);
           box(
             (l + r) / 2 + (o.reverse ? 36 : -36),
             o.flip ? -42 : 42,
@@ -97,7 +97,7 @@ export function shell(plan: FloorPlan, d: Details, geo: GeometryAdapter) {
       } else {
         const sign = o.flip ? -1 : 1,
           t = o.reverse ? r - f - 18 : l + f + 18;
-        box(t, (sign * (depth + n)) / 2, o.bottom + 8, 36, n, h - f - 8, 0xe4e3df);
+        box(t, (sign * (depth + n)) / 2, o.bottom + 8, 36, n, h - f - 8, 0xf5f5f5);
         box(t, sign * (depth / 2 + n - 75), o.bottom + 960, 96, 40, 36, 0x999999);
       }
     }
@@ -117,7 +117,7 @@ export function shell(plan: FloorPlan, d: Details, geo: GeometryAdapter) {
   }
   const caps = new T.Group();
   group.add(caps);
-  for (const poly of section(plan, geo, d, 1050)) add('section', solid(poly, 2), 1049, 0xd8d7d4, caps);
+  for (const poly of section(plan, geo, d, 1050)) add('section', solid(poly, 2), 1049, 0xe6e7e8, caps);
   return { group, ceiling, caps };
 }
 export function joints(layers: readonly ZoneTileLayer[], p: FloorPlan, d: Details) {
@@ -132,7 +132,7 @@ export function joints(layers: readonly ZoneTileLayer[], p: FloorPlan, d: Detail
       }
   return new T.LineSegments(
     new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(points, 3)),
-    new T.LineBasicMaterial({ color: 0xaaa9a6 }),
+    new T.LineBasicMaterial({ color: 0xd5d7da }),
   );
 }
 export function release(root: T.Object3D) {

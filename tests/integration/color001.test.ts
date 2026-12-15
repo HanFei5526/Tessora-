@@ -1,10 +1,11 @@
+import { compose } from '../../apps/web/src/composition';
 import { beforeAll, expect, it } from 'vitest';
 import { createSpikeAdapter } from '@tessora/geometry-adapter/experimental';
 import type { GeometryAdapter } from '@tessora/geometry-adapter';
 import type { FloorPlan, Point, Room } from '@tessora/contracts';
 import { fixtures } from '@tessora/fixtures';
 import { section, inside } from '../../apps/web/src/building';
-import { horizontal, valid, candidates, footprint } from '../../apps/web/src/lens';
+import { horizontal, valid, footprint } from '../../apps/web/src/lens';
 import { parseProjectFile } from '../../apps/web/src/project-file';
 import { shell, release } from '../../apps/web/src/shell';
 let geo: GeometryAdapter;
@@ -57,9 +58,9 @@ it('builds an L shaped floor with diagonal corner and no floor in the notch', ()
   release(group);
 });
 it('selects reproducible legal lenses, flags obstruction, converts vertical FOV', () => {
-  const list = candidates(plan, room, [], {});
+  const list = compose(plan, room, [], {}).map((v) => v.lens);
   expect(list.length).toBeGreaterThan(1);
-  expect(list).toEqual(candidates(plan, room, [], {}));
+  expect(list).toEqual(compose(plan, room, [], {}).map((v) => v.lens));
   const l = list[0];
   expect(valid(l, plan, [], {})).toBe(true);
   const item = { asset: 'bed', id: '1', x: l.x, y: l.y, angle: 45, scale: 1 };
@@ -117,7 +118,7 @@ it('checks door arcs, rotated furniture overlap and near-wall snapping', () => {
   expect(snapFurniture({ ...i, x: 280, y: 1700 }, plan).x).toBeCloseTo(246);
 });
 it('rejects vanished rooms, broken asset ids and non-positive window clearances', () => {
-  const lens = candidates(plan, room, [], {})[0];
+  const lens = compose(plan, room, [], {}).map((v) => v.lens)[0];
   expect(valid(lens, { ...plan, rooms: [] }, [], {})).toBe(false);
   expect(() => section(plan, geo, { win: { frame: 710 } })).toThrow();
   const f = fixtures[0];

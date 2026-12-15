@@ -164,4 +164,3 @@ with sync_playwright() as driver:
         page.close()
     assert not errors,errors
     print('PASS')
-

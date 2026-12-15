@@ -1,0 +1,164 @@
+{
+  "mechanismVersion": 1,
+  "version": 4,
+  "fixtureId": "",
+  "draft": {
+    "plan": {
+      "id": "rotated",
+      "revision": "24",
+      "frame": {
+        "unit": "mm",
+        "origin": [
+          0,
+          0
+        ],
+        "axes": "x-right-y-up",
+        "angle": "degrees-counterclockwise"
+      },
+      "walls": [
+        {
+          "id": "20",
+          "axis": [
+            [
+              0,
+              0
+            ],
+            [
+              3600,
+              2700
+            ]
+          ],
+          "thickness": 180
+        },
+        {
+          "id": "21",
+          "axis": [
+            [
+              3600,
+              2700
+            ],
+            [
+              1500,
+              5500
+            ]
+          ],
+          "thickness": 180
+        },
+        {
+          "id": "22",
+          "axis": [
+            [
+              1500,
+              5500
+            ],
+            [
+              -2100,
+              2800
+            ]
+          ],
+          "thickness": 180
+        },
+        {
+          "id": "23",
+          "axis": [
+            [
+              -2100,
+              2800
+            ],
+            [
+              0,
+              0
+            ]
+          ],
+          "thickness": 180
+        }
+      ],
+      "openings": [],
+      "elements": [],
+      "connections": [],
+      "rooms": [
+        {
+          "id": "25",
+          "boundary": {
+            "outer": [
+              [
+                18,
+                126
+              ],
+              [
+                3474,
+                2718
+              ],
+              [
+                1482,
+                5374
+              ],
+              [
+                -1974,
+                2782
+              ]
+            ],
+            "holes": []
+          },
+          "wallBoundary": {
+            "kind": "wall-loop",
+            "wallIds": [
+              "20",
+              "21",
+              "22",
+              "23"
+            ]
+          },
+          "name": "旋转卧室"
+        }
+      ],
+      "windows": []
+    },
+    "tile": {
+      "id": "tile-600x300",
+      "widthMm": 600,
+      "heightMm": 300
+    },
+    "layout": {
+      "pattern": "straight",
+      "angleDegrees": 0,
+      "offsetMm": [
+        0,
+        0
+      ],
+      "jointMm": 3
+    },
+    "zones": [],
+    "activeZoneId": "",
+    "zoneDesigns": {},
+    "scene": {
+      "id": "obj47",
+      "variantId": "obj48",
+      "items": [
+        {
+          "asset": "bed",
+          "id": "26",
+          "x": 420,
+          "y": 3190,
+          "angle": 36,
+          "scale": 1
+        }
+      ],
+      "views": [],
+      "lens": {
+        "mode": "轴测",
+        "room": "25",
+        "x": 4500,
+        "y": 3600,
+        "yaw": 2.2,
+        "height": 1500,
+        "pitch": 0.68,
+        "fov": 52,
+        "ratio": 0,
+        "zoom": 1,
+        "tiles": true
+      }
+    }
+  },
+  "calibrateDistanceMm": 4000
+}

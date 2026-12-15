@@ -7,4 +7,3 @@ export function polygonPath(polygon: Polygon): string {
   return [polygon.outer, ...polygon.holes].map(ring =>
     'M ' + ring.map(point => toSvgPoint(point).join(' ')).join(' L ') + ' Z').join(' ');
 }
-

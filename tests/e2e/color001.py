@@ -21,7 +21,7 @@ with sync_playwright() as driver:
         return page.evaluate("""()=>new Promise(resolve=>{
           const db=indexedDB.open('tessora-projects')
           db.onsuccess=()=>{const r=db.result.transaction('library').objectStore('library').getAll()
-          r.onsuccess=()=>resolve(r.result.at(-1).file)}
+          r.onsuccess=()=>resolve(JSON.parse(JSON.stringify(r.result.at(-1).file)))}
         })""")
     start=time.perf_counter()
     page.locator('input[accept*="json"]').first.set_input_files('tests/fixtures/COLOR-001.tessora.json')

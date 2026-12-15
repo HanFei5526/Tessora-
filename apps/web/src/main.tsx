@@ -1356,7 +1356,7 @@ function Workbench() {
         </form>}
       </dialog>
       <input ref={importInputRef} type="file" accept=".json,.tessora.json" hidden onChange={importProjectJson} />
-      <nav className={`product-header ${productPage === 'studio' ? 'workflow-header' : ''}`} aria-label="产品导航">
+      <nav inert={inScene&&productPage==='studio'} className={`product-header ${productPage === 'studio' ? 'workflow-header' : ''}`} aria-label="产品导航">
         <button className="product-brand" onClick={()=>setProductPage('home')}><span className="product-mark" aria-hidden="true"><i/><i/><i/><i/></span>tessora <small>序格</small></button>
         <div className="product-breadcrumb">{productPage==='studio' ? <>
           <button onClick={()=>{void projectRepository.list().then(setProjects);setProductPage('projects');}}>我的项目</button>
@@ -1392,10 +1392,11 @@ function Workbench() {
       {inScene&&scene&&draft.plan.rooms.length>0&&<Suspense fallback={<p>加载白模…</p>}><Studio3D scene={scene} recommendations={recommendations} initialRoom={(editingFurniture&&furniture.item?draft.plan.rooms.find(r=>inside([furniture.item.x,furniture.item.y],r.boundary)):selectedRoom)?.id} draft={draft} layers={Object.entries(currentZoneResults).map(([zoneId,result])=>({zoneId,tiles:result.tiles,surfaces:draft.appliedPlans?.[zoneId]?.surfaces,assignments:result.pattern?.assignments}))} change={changeScene} close={id=>{
  enterScene(false)
  if(studioMode!=='spatial')switchStudioMode('spatial')
- if(!editingFurniture)switchCanvasTool('select');setSelection({kind:'room',id});setMultiSelection([])
+ if(!editingFurniture)switchCanvasTool('select')
+ setSelection({kind:'room',id});setMultiSelection([])
  setPropertiesOpen(true)
  }}/></Suspense>}
-      <main className="studio">
+      <main inert={inScene} className="studio">
         {activeProject.current && <div className="left-stack">
           <section className="left-panel-card">
             <div className="panel-head">

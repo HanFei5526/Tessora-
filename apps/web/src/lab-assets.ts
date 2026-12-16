@@ -1,31 +1,7 @@
 import * as T from 'three';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import type { Slot } from './finishes';
-export type MaterialAsset = {
-  id: string;
-  name: string;
-  mm: number;
-  scale: 'estimated' | 'source';
-  color: string;
-  metal?: boolean;
-  ao?: boolean;
-};
-export type MaterialInstance = {
-  asset: string;
-  baseColor: string;
-  scale: number;
-  rotation: number;
-  offset: [number, number];
-};
-export const library: MaterialAsset[] = [
-  { id: 'Plaster001', name: '灰泥', mm: 1600, scale: 'estimated', color: '#fff3de' },
-  { id: 'Wood049', name: '木材', mm: 800, scale: 'source', color: '#ffffff' },
-  { id: 'Marble006', name: '大理石', mm: 2400, scale: 'estimated', color: '#ffffff' },
-  { id: 'Fabric030', name: '织物', mm: 460, scale: 'estimated', color: '#beddd9', ao: true },
-  { id: 'Leather001', name: '皮革', mm: 700, scale: 'estimated', color: '#ffffff' },
-  { id: 'Metal032', name: '金属', mm: 650, scale: 'estimated', color: '#ffffff', metal: true },
-  { id: 'Tiles074', name: '砖面样本', mm: 2100, scale: 'source', color: '#ffffff' },
-];
+import { library, type MaterialInstance } from './material-catalog';
 export function defaultAsset(s: Slot) {
   if (s.part === '地面') return 'Ceramic';
   if (s.part === '天花板') return 'Paint';
@@ -44,6 +20,7 @@ export function resources(renderer: T.WebGLRenderer) {
   let disposed = false,
     env: T.WebGLRenderTarget | undefined;
   async function load(url: string, srgb: boolean) {
+    if (textures.has(url)) return;
     const t = await loader.loadAsync(url);
     if (disposed) {
       t.dispose();
@@ -54,18 +31,39 @@ export function resources(renderer: T.WebGLRenderer) {
     t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     textures.set(url, t);
   }
-  async function init() {
+  const ready = new Set<string>();
+  const jobs = new Map<string, Promise<void>>();
+  function ensure(id: string): Promise<void> {
+    if (!jobs.has(id))
+      jobs.set(
+        id,
+        loadAsset(id)
+          .then(() => {
+            ready.add(id);
+          })
+          .catch((e) => {
+            jobs.delete(id);
+            throw e;
+          }),
+      );
+    return jobs.get(id)!;
+  }
+  async function loadAsset(id: string) {
     await Promise.all(
-      library.flatMap((a) =>
-        [
-          'Color',
-          'NormalGL',
-          'Roughness',
-          ...(a.ao ? ['AmbientOcclusion'] : []),
-          ...(a.metal ? ['Metalness'] : []),
-        ].map((k) => load('/lab/' + a.id + '_1K-JPG_' + k + '.jpg', k === 'Color')),
-      ),
+      library
+        .filter((a) => a.id === id && a.mm)
+        .flatMap((a) =>
+          [
+            'Color',
+            'NormalGL',
+            'Roughness',
+            ...(a.ao ? ['AmbientOcclusion'] : []),
+            ...(a.metal ? ['Metalness'] : []),
+          ].map((k) => load('/lab/' + a.id + '_1K-JPG_' + k + '.jpg', k === 'Color')),
+        ),
     );
+  }
+  async function init() {
     const hdr = await new HDRLoader().loadAsync('/lab/studio_small_09_1k.hdr');
     if (disposed) {
       hdr.dispose();
@@ -81,7 +79,7 @@ export function resources(renderer: T.WebGLRenderer) {
   }
   function create(id: string) {
     const a = library.find((v) => v.id === id);
-    if (!a) {
+    if (!a?.mm) {
       if (id === 'Glass')
         return new T.MeshPhysicalMaterial({
           transmission: 0.96,
@@ -107,12 +105,14 @@ export function resources(renderer: T.WebGLRenderer) {
       metalness: a.metal ? 1 : 0,
       metalnessMap: map('Metalness'),
     };
-    return id === 'Fabric030'
+    return a.group === 4
       ? new T.MeshPhysicalMaterial({ ...params, sheen: 0.35, sheenColor: 0xd7e5e3, sheenRoughness: 0.84 })
       : new T.MeshStandardMaterial(params);
   }
   return {
     init,
+    ensure,
+    available: (id: string) => ready.has(id),
     create,
     environment: () => env?.texture ?? null,
     dispose() {
@@ -128,18 +128,18 @@ export function mapped(m: T.Mesh, instance: MaterialInstance) {
     uv = g.getAttribute('uv'),
     pos = g.getAttribute('position'),
     n = g.getAttribute('normal');
-  const mm = (library.find((a) => a.id === instance.asset)?.mm ?? 1000) * instance.scale;
+  const mm = (library.find((a) => a.id === instance.asset)?.mm || 1000) * instance.scale;
   const size = new T.Vector3();
   if (m.userData.original) {
     g.computeBoundingBox();
     g.boundingBox!.getSize(size).multiply(m.getWorldScale(new T.Vector3()));
   }
+  const axes = [size.x, size.y, size.z].map(Math.abs).sort((a, b) => b - a);
   const c = Math.cos(instance.rotation),
     s = Math.sin(instance.rotation);
   for (let i = 0; i < pos.count; i++) {
     let u: number, v: number;
     if (m.userData.original) {
-      const axes = [size.x, size.y, size.z].map(Math.abs).sort((a, b) => b - a);
       u = uv.getX(i) * axes[0];
       v = uv.getY(i) * axes[1];
     } else if (Math.abs(n.getZ(i)) > 0.7) {

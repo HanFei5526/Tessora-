@@ -288,3 +288,83 @@
   max-height: 35vh;
   overflow: auto;
 }
+.space3 .materialTabs,
+.space3 .materialSearch {
+  display: flex;
+  gap: 4px;
+  margin: 12px 0;
+}
+.space3 .materialSearch input {
+  min-width: 0;
+  width: 60%;
+}
+.space3 .materialGrid,
+.space3 .colorChips {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  max-height: 218px;
+  overflow: auto;
+}
+.space3 .materialGrid > div {
+  position: relative;
+  min-width: 0;
+}
+.space3 .materialGrid button {
+  display: block;
+  width: 100%;
+  padding: 3px;
+  font-size: 12px;
+  margin: 0;
+}
+.space3 .materialGrid img {
+  display: block;
+  width: 100%;
+  border-radius: 5px;
+  margin-bottom: 4px;
+}
+.space3 .materialGrid .favorite {
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  width: 22px;
+  padding: 2px;
+  background: white;
+}
+.space3 .colorChips {
+  grid-template-columns: repeat(8, 1fr);
+}
+.space3 .colorChips button {
+  height: 28px;
+  margin: 0;
+  padding: 0;
+}
+.space3 .materials fieldset {
+  border: 0;
+  padding: 8px 0;
+}
+.space3 .materials fieldset input[aria-label='HEX'] {
+  width: 110px;
+}
+.space3 .finishPanel {
+  background: #fff;
+  border: 1px solid #e9edef;
+  margin-top: 12px;
+}
+.space3 .materialTabs {
+  position: sticky;
+  top: -18px;
+  background: white;
+  z-index: 2;
+  padding: 8px 0;
+}
+.space3 .applyBar {
+  position: sticky;
+  bottom: -18px;
+  background: white;
+  padding: 10px 0;
+  z-index: 1;
+}
+.space3 .materials fieldset input[aria-label='RGB'] {
+  width: 128px;
+}

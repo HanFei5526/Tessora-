@@ -61,3 +61,7 @@ npm run typecheck 通过。npm test 38 文件、227 项通过。浏览器脚本�
 基线 1e9c6e1。实验入口原先以对照面板替换编辑区并强制空绑定。现共用编辑区和项目命令，实验室对照移到右侧下方。B–D 优先显示已选材质，铺贴只变更外观色。标准样本可返回空间编辑。实验光照和样本不写入项目。
 
 npm run typecheck、npm test 230 项通过。python tests/e2e/picking.py --lab 从白模完成墙和沙发编辑、撤销重做、刷新恢复及铺贴核对，D 档预览画面变化且取消后画布截图一致。[实拍](../evidence/lab/editing/lab.png) · [录屏](../evidence/lab/editing/workflow.webm)。未合入 main。
+
+## COLOR-002 首批材质库与色卡接入
+
+输入 68e4194。沿用同一分支，保留右侧操作与快捷样本，新增 24 项材质、按需加载、颜色及纹理调整、项目材质实例与兼容校验。构建与 233 项测试通过，普通入口和实验入口均有浏览器验证。详见[交接说明、真实录屏和遗留](../evidence/materials/README.md)。未合入 main。

@@ -1,9 +1,14 @@
+import { Library } from './material-library';
+import { quickAssets, lookup, library, type Binding } from './material-catalog';
+function materialName(v?: Binding) {
+  return typeof v === 'object' ? lookup(v.asset)?.name : typeof v === 'number' ? samples[v]?.[0] : undefined;
+}
 import { samples, type Slot, type Paint } from './finishes';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useMemo } from 'react';
 import type { Draft } from './workspace';
 import type { ZoneTileLayer } from './plan-preview';
 import { sightline, verticalFov, type Recommendations } from './composition';
-import { bounds, useGeometry } from './building';
+import { bounds, useGeometry, inside } from './building';
 import { horizontal, overview, valid, type Lens, type SceneData } from './lens';
 import { viewport } from './viewport';
 import { Drawing } from './drawing';
@@ -66,7 +71,7 @@ export default function Studio3D({
     [hover, over] = useState(''),
     [white, setWhite] = useState(!scene.finishes),
     [clean, pure] = useState(false);
-  const [trial, preview] = useState<number>(),
+  const [trial, preview] = useState<Binding>(),
     [scope, range] = useState('单选');
   const moved = useRef(false);
   const slots = api.current?.finish.slots,
@@ -81,7 +86,7 @@ export default function Studio3D({
     part === '玻璃'
       ? [7]
       : part === '地面'
-        ? [2, 3]
+        ? [2, 3, 8]
         : ['墙面', '天花板', '柱面'].includes(part)
           ? [0, 1, 2]
           : ['主体', '软垫'].includes(part)
@@ -145,14 +150,45 @@ export default function Studio3D({
     light: '柔和日光',
   });
   const [loading, busy] = useState(false);
+  const [materialError, fail] = useState('');
+  const assetIds = JSON.stringify(
+    [
+      ...new Set(
+        Object.values(trial !== undefined ? next : white ? {} : paint).flatMap((v) =>
+          typeof v === 'object' ? [v.asset] : lab.stage === 'A' ? [] : [quickAssets[v]],
+        ),
+      ),
+    ].sort(),
+  );
+  const stage = lab.stage === 'A' && assetIds !== '[]' ? 'P' : lab.stage;
+  const tiledRooms = useMemo(() => {
+    const rooms = new Set<string>();
+    for (const layer of layers)
+      for (const tile of layer.tiles)
+        for (const piece of tile.components) {
+          for (const r of p.rooms)
+            if (!rooms.has(r.id) && piece.shape.outer.some((pt) => inside(pt, r.boundary))) rooms.add(r.id);
+        }
+    return rooms;
+  }, [p, layers]);
+  const protectedFloor =
+    trial !== undefined &&
+    typeof trial === 'object' &&
+    !!lookup(trial.asset)?.mm &&
+    targets.some((k) => {
+      const s = slots?.get(k);
+      return s?.part === '地面' && tiledRooms.has(s.room);
+    });
+
   useEffect(() => {
-    if (!experiment || !ready || !api.current) return;
+    if (!ready || !api.current) return;
     let active = true;
     busy(true);
+    fail('');
     api.current
-      .configure(lab)
+      .configure({ ...lab, stage, assets: JSON.parse(assetIds) })
       .catch((e) => {
-        if (active) report(String(e));
+        if (active) fail('材质加载失败，请取消后重试。' + String(e));
       })
       .finally(() => {
         if (active) busy(false);
@@ -160,7 +196,7 @@ export default function Studio3D({
     return () => {
       active = false;
     };
-  }, [lab, ready, experiment, pics]);
+  }, [lab, ready, assetIds, pics]);
   const pad = Math.max(box.w, box.h) * 0.13;
   const patch = (v: Partial<Lens>) => set({ ...l, ...v });
   const locate = (room: string) => set({ ...(main(room) ?? all(room)), tiles: l.tiles });
@@ -591,22 +627,32 @@ export default function Studio3D({
               {white ? '材质效果' : '恢复白模'}
             </button>
             <button onClick={() => pure(!clean)}>{clean ? '退出纯净' : '纯净预览'}</button>
-            <h3>色卡与材质</h3>
-            <div className="swatches">
-              {samples
-                .map((v, i) => ({ v, i }))
-                .sort(
-                  (a, b) =>
-                    Number(recommend(target?.part ?? '').includes(b.i)) -
-                    Number(recommend(target?.part ?? '').includes(a.i)),
-                )
-                .map(({ v, i }) => (
-                  <button key={i} disabled={!target} aria-pressed={trial === i} onClick={() => preview(i)}>
-                    <i style={{ background: v[1] }} />
-                    {v[0]}
-                  </button>
-                ))}
-            </div>
+            <Library
+              selected={target ? paint[target.key] : undefined}
+              trial={trial}
+              preview={preview}
+              used={Object.values(paint)}
+              preferred={recommend(target?.part ?? '')}
+              disabled={!target}
+            >
+              <div className="swatches">
+                {samples
+                  .map((v, i) => ({ v, i }))
+                  .sort(
+                    (a, b) =>
+                      Number(recommend(target?.part ?? '').includes(b.i)) -
+                      Number(recommend(target?.part ?? '').includes(a.i)),
+                  )
+                  .map(({ v, i }) => (
+                    <button key={i} disabled={!target} aria-pressed={trial === i} onClick={() => preview(i)}>
+                      <i style={{ background: v[1] }} />
+                      {v[0]}
+                    </button>
+                  ))}
+              </div>
+            </Library>
+            {loading && <p>正在加载材质…</p>}
+            {materialError && <p role="alert">{materialError}</p>}
             {ready && Object.keys(paint).some((k) => !slots?.has(k)) && (
               <p>部分绑定失效，请核对空间或家具变更。</p>
             )}
@@ -617,7 +663,7 @@ export default function Studio3D({
                 </h3>
                 <p>
                   {p.rooms.find((v) => v.id === target.room)?.name} ·{' '}
-                  {samples[paint[target.key]]?.[0] ?? '原色'}
+                  {materialName(paint[target.key]) ?? '原色'}
                 </p>
                 {list
                   .filter((v) => v.id === target.id)
@@ -639,33 +685,49 @@ export default function Studio3D({
                     本房间同类表面
                   </option>
                 </select>
-                <p>仅调整外观。更换瓷砖或规格请返回铺贴设计。</p>
+                {target.part === '地面' && <p>仅调整外观。更换瓷砖或规格请返回铺贴设计。</p>}
                 {trial !== undefined && (
                   <>
                     <p>
-                      预览 · {samples[trial][0]}{' '}
-                      {targets.some((k) => !recommend(slots?.get(k)?.part ?? '').includes(trial))
+                      预览 · {materialName(trial)}{' '}
+                      {targets.some(
+                        (k) =>
+                          !recommend(slots?.get(k)?.part ?? '').includes(
+                            typeof trial === 'number' ? trial : lookup(trial.asset)!.group,
+                          ),
+                      )
                         ? '与部分区域不匹配'
                         : ''}
                     </p>
                     <details>
-                      <summary>高级 PBR</summary>粗糙度 {samples[trial][2]} · 金属度 {samples[trial][3]}
+                      <summary>高级 PBR</summary>
+                      {typeof trial === 'number' ? (
+                        <>
+                          粗糙度 {samples[trial][2]} · 金属度 {samples[trial][3]}
+                        </>
+                      ) : (
+                        trial.asset
+                      )}
                     </details>
-                    <button
-                      onClick={() => {
-                        persist({
-                          finishes: {
-                            active,
-                            plans: plans.map((v, i) => (i === active ? next : v)),
-                          },
-                        });
-                        preview(undefined);
-                        setWhite(false);
-                      }}
-                    >
-                      确认应用 · {targets.length} 处
-                    </button>
-                    <button onClick={() => preview(undefined)}>取消预览</button>
+                    {protectedFloor && <p>所选地面已有铺贴。请在铺贴设计中更换砖面。</p>}
+                    <div className="applyBar">
+                      <button
+                        disabled={loading || !!materialError || protectedFloor}
+                        onClick={() => {
+                          persist({
+                            finishes: {
+                              active,
+                              plans: plans.map((v, i) => (i === active ? next : v)),
+                            },
+                          });
+                          preview(undefined);
+                          setWhite(false);
+                        }}
+                      >
+                        确认应用 · {targets.length} 处
+                      </button>
+                      <button onClick={() => preview(undefined)}>取消预览</button>
+                    </div>
                   </>
                 )}
               </div>
@@ -769,17 +831,7 @@ export default function Studio3D({
               </button>
             ))}
             <h3>标准样本 · 固定中性照明</h3>
-            {Object.entries({
-              Paint: '墙漆',
-              Plaster001: '灰泥',
-              Wood049: '木材',
-              Tiles074: '瓷砖',
-              Fabric030: '织物',
-              Marble006: '石材',
-              Leather001: '皮革',
-              Metal032: '金属',
-              Glass: '玻璃',
-            }).map(([sample, name]) => (
+            {library.map(({ id: sample, name }) => (
               <button
                 key={sample}
                 aria-pressed={sample === lab.sample}

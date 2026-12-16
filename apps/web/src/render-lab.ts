@@ -1,3 +1,4 @@
+import { quickAssets } from './material-catalog';
 import * as T from 'three';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -14,6 +15,7 @@ import type { ZoneTileLayer } from './plan-preview';
 import type { Lens } from './lens';
 import type { Slot } from './finishes';
 export type LabOptions = {
+  assets: string[];
   stage: string;
   tone: string;
   light: string;
@@ -99,7 +101,7 @@ export function lab(
           if (!dead && active === tiles) error('砖面载入失败');
         });
     }
-    const optimized = o.stage !== 'B',
+    const optimized = o.stage !== 'B' && o.stage !== 'P',
       indoor = l.mode === '室内';
     const ambient = hemi.intensity,
       light = eye.intensity,
@@ -116,27 +118,36 @@ export function lab(
         if (!(m instanceof T.Mesh) || !m.userData.slot) return;
         const slot: Slot = m.userData.slot;
         const index = m.material.userData.appearance;
-        const id =
-          ['Paint', 'Plaster001', 'Wood049', 'Marble006', 'Fabric030', 'Leather001', 'Metal032', 'Glass'][
-            index
-          ] ?? defaultAsset(slot);
+        const custom = typeof index === 'object' ? index : undefined;
+        if (o.stage === 'P' && typeof index !== 'object') return;
+        const id = custom?.asset ?? quickAssets[index] ?? defaultAsset(slot);
+        if (!cache.available(id)) return;
+        const key = custom ? JSON.stringify([id, custom.scale, custom.rotation, custom.offset]) : id;
         const previous = objects.get(m);
-        if (previous?.id !== id) {
+        if (previous?.id !== key) {
           previous?.material.dispose();
           previous?.geometry.dispose();
           const material = cache.create(id);
+          material.userData.originalColor = material.color.getHex();
           material.side = id === 'Glass' ? T.DoubleSide : m.material.side;
-          const geometry = mapped(m, {
-            asset: id,
-            baseColor: material.color.getHexString(),
-            rotation: 0,
-            scale: 1,
-            offset: [0, 0],
-          });
-          objects.set(m, { id, geometry, material });
+          const geometry = mapped(
+            m,
+            custom ?? {
+              asset: id,
+              baseColor: material.color.getHexString(),
+              rotation: 0,
+              scale: 1,
+              offset: [0, 0],
+            },
+          );
+          objects.set(m, { id: key, geometry, material });
         }
         const obj = objects.get(m)!;
+        obj.material.envMap = o.stage === 'P' ? cache.environment() : null;
+        obj.material.envMapIntensity = o.stage === 'P' ? 0.36 : 1;
         if (index !== undefined) obj.material.color.copy(m.material.color);
+        else obj.material.color.set(obj.material.userData.originalColor);
+
         if (slot.part === '地面') floors.set(slot.room, m.material);
         originals.set(m, [m.material, m.geometry]);
         obj.material.emissive.copy(m.material.emissive);
@@ -148,6 +159,7 @@ export function lab(
       for (const tile of tiles.root.children) {
         if (!(tile instanceof T.Mesh)) continue;
         const floor = floors.get(tile.userData.room);
+        tile.visible = o.stage !== 'P' || !!floor;
         tile.material.color.setHex(tile.material.map ? 0xffffff : 0xe1ddd5);
         tile.material.emissive.setHex(0);
         if (floor) {
@@ -155,7 +167,7 @@ export function lab(
           if (floor.userData.appearance !== undefined) tile.material.color.copy(floor.color);
         }
       }
-      scene.add(tiles.root);
+      if (o.stage !== 'P' || floors.size) scene.add(tiles.root);
       if (optimized) {
         scene.environment = cache.environment();
         scene.environmentRotation.x = Math.PI / 2;
@@ -223,6 +235,14 @@ export function lab(
   }
   return {
     init: cache.init,
+    prepare: async (o: LabOptions) => {
+      const ids = new Set(o.sample ? [o.sample] : o.assets);
+      if (!o.sample && o.stage !== 'P')
+        scene.traverse((m) => {
+          if (m.userData.slot) ids.add(defaultAsset(m.userData.slot));
+        });
+      await Promise.all([...ids].map(cache.ensure));
+    },
     draw,
     dispose() {
       dead = true;

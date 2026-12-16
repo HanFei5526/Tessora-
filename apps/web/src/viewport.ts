@@ -82,7 +82,7 @@ export function viewport(
         await next.init();
       } catch (e) {
         next.dispose();
-        if (token === version && !dead) error(String(e));
+        if (token === version && !dead) throw e;
         return;
       }
       if (dead || token !== version) {
@@ -91,6 +91,8 @@ export function viewport(
       }
       pipeline = next;
     }
+    if (pipeline && o.stage !== 'A') await pipeline.prepare(o);
+    if (dead || token !== version) return;
     options = o;
     renderer.setPixelRatio(Math.min(devicePixelRatio, o.stage === 'A' ? 2 : o.quality));
     if (lens) update(lens);
@@ -310,6 +312,8 @@ export function viewport(
       next.every(
         (v, i) =>
           v.tiles === current[i].tiles &&
+          v.assignments === current[i].assignments &&
+          v.tile === current[i].tile &&
           v.materialEstimate === current[i].materialEstimate &&
           v.surfaces === current[i].surfaces,
       )

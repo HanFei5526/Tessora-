@@ -90,5 +90,175 @@
     "files": {
       "studio_small_09_1k.hdr": "e7cfda5f4e98e623db12b8bfd0184e048488e4855d9c83e2751fb44a32e80c45"
     }
+  },
+  "Wood051": {
+    "releaseDate": "2020-09-27 00:00:00",
+    "shortLink": "https://ambientcg.com/a/Wood051",
+    "creationMethod": "PBRProcedural",
+    "dimensionX": 80,
+    "dimensionY": 80,
+    "files": {
+      "Wood051_1K-JPG_Color.jpg": "f3c6c5456457e8d05c1fee4d2f186f41d0aea2b8a06859b69ce2934e11aa8798",
+      "Wood051_1K-JPG_NormalGL.jpg": "9078dc50c43b55831ae322460fc96b62df68c7a148400bd7755ab2788fec1708",
+      "Wood051_1K-JPG_Roughness.jpg": "b5736b940d721b49922cb14eebd52fd34f134b7ef99331ecf28565ce40358098"
+    }
+  },
+  "Marble012": {
+    "releaseDate": "2020-01-26 00:00:00",
+    "shortLink": "https://ambientcg.com/a/Marble012",
+    "creationMethod": "PBRProcedural",
+    "dimensionX": 0,
+    "dimensionY": 0,
+    "files": {
+      "Marble012_1K-JPG_Color.jpg": "a34b55c889c6b3819d2c351b6409bfd0baf0a0a55b073441850627dfebcdcd1e",
+      "Marble012_1K-JPG_NormalGL.jpg": "2e9a56525ffbb7e80854b19985a5c921f91192698ea337f4834192479ba0063b",
+      "Marble012_1K-JPG_Roughness.jpg": "f7afd636d6cca0b470549959c514976186df58ac1013016b6c3919910a6d3a04"
+    }
+  },
+  "Wood066": {
+    "releaseDate": "2021-07-11 00:00:00",
+    "shortLink": "https://ambientcg.com/a/Wood066",
+    "creationMethod": "PBRApproximated",
+    "dimensionX": 40,
+    "dimensionY": 40,
+    "files": {
+      "Wood066_1K-JPG_Color.jpg": "e8b483629421fb725668ef2128e21fa68753fbd40bc25a9c4e871018c014a73d",
+      "Wood066_1K-JPG_NormalGL.jpg": "74020c59d268591b8b1afa5f3767fafd73ff7c30c3b2f7a1ddd844f5631d9d94",
+      "Wood066_1K-JPG_Roughness.jpg": "e067f2084e8288290585778bca5f4d58b535e197aa9e7a554bc48ffd3c243a31"
+    }
+  },
+  "Marble021": {
+    "releaseDate": "2021-06-20 00:00:00",
+    "shortLink": "https://ambientcg.com/a/Marble021",
+    "creationMethod": "PBRProcedural",
+    "dimensionX": 0,
+    "dimensionY": 0,
+    "files": {
+      "Marble021_1K-JPG_Color.jpg": "3d3f3b3dd4730b22aeb72cc10ba34a658fb58282fc64e9e867bd67382c98a777",
+      "Marble021_1K-JPG_NormalGL.jpg": "4e5fb0adb06f81707c4cb3aebf67bde399e0c2098ee2e03d0f2745a24af3b728",
+      "Marble021_1K-JPG_Roughness.jpg": "5a20d923f9f048fa88ffb445038cca0c7973cbe0a88bfd8822e7d10348f1e1fb"
+    }
+  },
+  "Plaster002": {
+    "releaseDate": "2019-07-03 00:00:00",
+    "shortLink": "https://ambientcg.com/a/Plaster002",
+    "creationMethod": "PBRProcedural",
+    "dimensionX": 0,
+    "dimensionY": 0,
+    "files": {
+      "Plaster002_1K-JPG_Color.jpg": "94348c7b3031644449c5926581144d8a0b84ed15685faf0daa4e7a5807dffaca",
+      "Plaster002_1K-JPG_NormalGL.jpg": "585d97ccccdc9d63a541f95d4d9649ea19b4d79485bfd7312cca7ba879468b88",
+      "Plaster002_1K-JPG_Roughness.jpg": "fd9299d7e8ce4a05b55e5e6a9b0b775c2066a9b0aa9d5f4e4c3c08beaa7e5051"
+    }
+  },
+  "Metal036": {
+    "releaseDate": "2020-08-09 00:00:00",
+    "shortLink": "https://ambientcg.com/a/Metal036",
+    "creationMethod": "PBRProcedural",
+    "dimensionX": 0,
+    "dimensionY": 0,
+    "files": {
+      "Metal036_1K-JPG_Color.jpg": "f7418afb4b46dd87b87486f55cd36d64a514c2024c4bc97f0250a75e17541192",
+      "Metal036_1K-JPG_Metalness.jpg": "843102638fa0a5bf897888868877efab8ccdc4cb84a48e57bdb52bfb30f5e714",
+      "Metal036_1K-JPG_NormalGL.jpg": "857199621f23be5d5122fb1d5b4f8cb25f6baf75c34076e298c5952a27832755",
+      "Metal036_1K-JPG_Roughness.jpg": "707a040de55a985384a92a133240541e5553fc8878d92e720595815f991e1dfc"
+    }
+  },
+  "Plaster004": {
+    "releaseDate": "2020-07-05 00:00:00",
+    "shortLink": "https://ambientcg.com/a/Plaster004",
+    "creationMethod": "PBRProcedural",
+    "dimensionX": 0,
+    "dimensionY": 0,
+    "files": {
+      "Plaster004_1K-JPG_Color.jpg": "ea7bcf4c5af54df095300caeb4179a601b9126d08fe38d273fe71075546919f2",
+      "Plaster004_1K-JPG_NormalGL.jpg": "d4f7af819be607020c06c7ef70d659d0584430dd598e148f5f9ac18fd877c909",
+      "Plaster004_1K-JPG_Roughness.jpg": "4755ea52a42515be051976f6bcac0bab31a9417de864939b0ec1c83153cb1c8b"
+    }
+  },
+  "Wood068": {
+    "releaseDate": "2021-07-11 00:00:00",
+    "shortLink": "https://ambientcg.com/a/Wood068",
+    "creationMethod": "PBRApproximated",
+    "dimensionX": 40,
+    "dimensionY": 40,
+    "files": {
+      "Wood068_1K-JPG_Color.jpg": "845a40e506edacc04afb90dcb2033783e04f04f15d4bd1180990725644869f69",
+      "Wood068_1K-JPG_NormalGL.jpg": "f100979d096aea9a5c6084e71d8fb53dc7c9985f605838acad5d97d35d676dc1",
+      "Wood068_1K-JPG_Roughness.jpg": "535468ddb71acc458d345f96ce4078a8de13f89dd1658c850e0431dd4735813e"
+    }
+  },
+  "Tiles036": {
+    "releaseDate": "2019-03-09 00:00:00",
+    "shortLink": "https://ambientcg.com/a/Tiles036",
+    "creationMethod": "PBRProcedural",
+    "dimensionX": 0,
+    "dimensionY": 0,
+    "files": {
+      "Tiles036_1K-JPG_Color.jpg": "bd4bdd4391a2fcf5761eabea538c9eb2c897d0269b8f533f4e356aae92045572",
+      "Tiles036_1K-JPG_NormalGL.jpg": "bcf282d9a79b6ed5c8ab393f6ee836c2eb87db8cf8051be3b9dc6bd07f81f127",
+      "Tiles036_1K-JPG_Roughness.jpg": "ecb61ece3f7953c46bacb8448a7d53bc731086f74a71a0819e5a5b14b39d8b87"
+    }
+  },
+  "Fabric031": {
+    "releaseDate": "2019-08-14 00:00:00",
+    "shortLink": "https://ambientcg.com/a/Fabric031",
+    "creationMethod": "PBRApproximated",
+    "dimensionX": 0,
+    "dimensionY": 0,
+    "files": {
+      "Fabric031_1K-JPG_Color.jpg": "58366ce5a31c5fac7674536d29f4a56b8ae1281f632e884266ff2b79fac0ac5f",
+      "Fabric031_1K-JPG_NormalGL.jpg": "11f69f20189384f80da6e9a35fbc56bb04931e7dc380cdeb9c93e73e575ccfee",
+      "Fabric031_1K-JPG_Roughness.jpg": "e212026e97f325637f2149deb7ade03554a81ebbdcbbabc3ff0b2ca4b7fa7522"
+    }
+  },
+  "Fabric037": {
+    "releaseDate": "2020-02-23 00:00:00",
+    "shortLink": "https://ambientcg.com/a/Fabric037",
+    "creationMethod": "PBRProcedural",
+    "dimensionX": 0,
+    "dimensionY": 0,
+    "files": {
+      "Fabric037_1K-JPG_AmbientOcclusion.jpg": "4bd23a0766dd7f30a46f8aea736f8df625c5d3b8ca1762f4104b1e86cc52a0f9",
+      "Fabric037_1K-JPG_Color.jpg": "b1acfa7c9b2ff2c0d0e8ff89b82cf86c4894777fbc20a2e3201664a4917469a3",
+      "Fabric037_1K-JPG_NormalGL.jpg": "39a2efaee742beb283e14daf8d7a1a5ead0678091d607c26cc50b4827abd8540",
+      "Fabric037_1K-JPG_Roughness.jpg": "f66b552a195f123bddbd51e7497f2db69ea1a1f9d036b2fdb7712dac57a0c88c"
+    }
+  },
+  "Leather004": {
+    "releaseDate": "2018-06-29 00:00:00",
+    "shortLink": "https://ambientcg.com/a/Leather004",
+    "creationMethod": "PBRProcedural",
+    "dimensionX": 0,
+    "dimensionY": 0,
+    "files": {
+      "Leather004_1K-JPG_Color.jpg": "f11aed8a1359d6c82e4de778f2961702ac1cb7a4d331c14cd83eb3b7621c440c",
+      "Leather004_1K-JPG_NormalGL.jpg": "43a7b3136dc8ad29b04271454008366101547dd5933c777a6c5362bf0f555d9d",
+      "Leather004_1K-JPG_Roughness.jpg": "37f7604fcba77d2a41132ac08fb53d4434b1d83bd0c42bdc3df95d77c2036bd7"
+    }
+  },
+  "Leather002": {
+    "releaseDate": "2018-06-26 00:00:00",
+    "shortLink": "https://ambientcg.com/a/Leather002",
+    "creationMethod": "PBRProcedural",
+    "dimensionX": 0,
+    "dimensionY": 0,
+    "files": {
+      "Leather002_1K-JPG_Color.jpg": "ecb62dbf234ffc5f96107ed943897dbfe9bbaee3310d78f55c8d4d5212330b5a",
+      "Leather002_1K-JPG_NormalGL.jpg": "86bfa495a8f51075002da68aa5bca30b6378887c4c8a7181d732ee3863cace44",
+      "Leather002_1K-JPG_Roughness.jpg": "e48c3ef77c60a2b9ddbe4c90593b6e100cb83387f0a9ecf242f9aa298bea0682"
+    }
+  },
+  "Tiles013": {
+    "releaseDate": "2018-06-20 00:00:00",
+    "shortLink": "https://ambientcg.com/a/Tiles013",
+    "creationMethod": "PBRProcedural",
+    "dimensionX": 0,
+    "dimensionY": 0,
+    "files": {
+      "Tiles013_1K-JPG_Color.jpg": "3c019f6118163da927d0430a57cc5323c3fbfc4105d3b8b47f59d2d947f1cdb6",
+      "Tiles013_1K-JPG_NormalGL.jpg": "9f001e18ddd321d3826e2a228fc10e4febe8012a1034f30ce6ef4bc3451cb11e",
+      "Tiles013_1K-JPG_Roughness.jpg": "77d6c354f59f15f478461bba2a97807047f9b5ef460d4503ad2be8e96b019c4f"
+    }
   }
 }

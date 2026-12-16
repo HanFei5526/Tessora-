@@ -1,3 +1,4 @@
+import { validBinding, type Binding } from './material-catalog';
 import type { Point, Polygon, Room, FloorPlan } from '@tessora/contracts';
 import { catalog } from './catalog';
 import { axis, holes, center, inside, level, type Details } from './building';
@@ -33,7 +34,7 @@ export type View = {
   sceneId: string;
 };
 export type SceneData = {
-  finishes?: { active: number; plans: Record<string, number>[] };
+  finishes?: { active: number; plans: Record<string, Binding>[] };
   id: string;
   variantId: string;
   variantName?: string;
@@ -140,11 +141,7 @@ export function validScene(s: SceneData) {
       !Number.isInteger(f.active) ||
       !f.plans[f.active] ||
       !f.plans.every(
-        (p) =>
-          p &&
-          typeof p === 'object' &&
-          !Array.isArray(p) &&
-          Object.values(p).every((n) => Number.isInteger(n) && n >= 0 && n < 8),
+        (p) => p && typeof p === 'object' && !Array.isArray(p) && Object.values(p).every(validBinding),
       ))
   )
     return false;

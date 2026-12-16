@@ -66,7 +66,7 @@ export const samples = [
   ['金属', '#798491', 0.26, 0.72],
   ['玻璃', '#70b9cf', 0.08, 0],
 ] as const;
-export type Paint = Record<string, number>;
+export type Paint = Record<string, import('./material-catalog').Binding>;
 export function editor(
   scene: T.Scene,
   canvas: HTMLCanvasElement,
@@ -113,10 +113,12 @@ export function editor(
   }
   function display(paint: Paint, selected: string[], hover: string, preview: boolean) {
     for (const { m, base, slot } of meshes) {
-      const sample = samples[paint[slot.key]],
+      const binding = paint[slot.key],
+        sample = typeof binding === 'number' ? samples[binding] : undefined,
         mat = m.material as T.MeshStandardMaterial;
-      mat.userData.appearance = sample ? paint[slot.key] : undefined;
+      mat.userData.appearance = binding;
       mat.color.copy(base.color);
+      if (typeof binding === 'object') mat.color.set(binding.baseColor);
       if (sample) mat.color.set(sample[1]);
       mat.roughness = sample?.[2] ?? base.roughness;
       mat.metalness = sample?.[3] ?? base.metalness;

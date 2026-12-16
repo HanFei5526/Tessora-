@@ -49,8 +49,8 @@ with sync_playwright() as driver:
         shot(name)
     page.get_by_role('button',name='整户轴测',exact=True).click()
     shot('overview')
-    for name in ['墙漆','灰泥','木材','瓷砖','织物','石材','皮革','金属','玻璃']:
-        shot(name,name)
+    for name,label in zip(['墙漆','灰泥','木材','瓷砖','织物','石材','皮革','金属','玻璃'],['哑光墙漆','细砂灰泥','木纹原板','大理石砖','青灰织物','墨色石纹','棕色皮革','银灰金属','透明玻璃']):
+        shot(name,label)
     page.close()
     page.video.save_as(out/'workflow.webm')
     page.video.delete()

@@ -1370,7 +1370,7 @@ function Workbench() {
           <button onClick={()=>{void projectRepository.list().then(setProjects);setProductPage('projects');}}>我的项目</button>
           <span>/</span>
           <span className="breadcrumb-project">{activeProject.current?.name || '新建设计'}</span>
-          {activeProject.current && <span className={'save-pill' + (/失败|未保存/.test(saveNotice) ? ' is-warn' : '')} title={saveNotice}>{saveNotice.includes('自动保存中') || saveNotice.includes('等待') ? '保存中…' : /失败/.test(saveNotice) ? '保存异常' : '已保存'}</span>}
+          {activeProject.current && <span className={'save-pill' + (/失败|未保存/.test(saveNotice) ? ' is-warn' : '')} title={saveNotice}>{saveNotice.includes('正在自动保存') || saveNotice.includes('等待') ? '保存中…' : /失败/.test(saveNotice) ? '保存异常' : '已保存'}</span>}
         </> : null}</div>
         {((productPage === 'studio' && activeProject.current)) && (
           <div className="mode-switch workflow-tabs" role="tablist" aria-label="设计阶段">

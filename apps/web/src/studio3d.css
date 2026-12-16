@@ -260,7 +260,8 @@
   padding: 6px 2px;
   white-space: nowrap;
 }
-.space3.pure {
+.workbench-shell .space3.pure {
+  position: fixed;
   inset: 0;
   grid-template-columns: 1fr;
 }
@@ -565,4 +566,180 @@
 }
 .space3 .materials .materialGrid button[aria-pressed='true'] {
   border-color: #367bb0;
+}
+.space3 .customTint,
+.space3 .assetHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 10px 0;
+  font-size: 13px;
+}
+.space3 .customTint input {
+  width: 38px;
+  height: 26px;
+  padding: 0;
+  cursor: pointer;
+  border: 0;
+  background: white;
+}
+.space3 .assetHeading {
+  border-top: 1px solid #edf0f2;
+  padding-top: 10px;
+}
+.space3 .assetHeading button {
+  margin: 0;
+  padding: 4px 8px;
+  border: 0;
+  color: #236596;
+}
+.space3 .finishPanel .colorChips {
+  margin-top: 10px;
+  overflow: visible;
+}
+.space3 .colorChips button {
+  border-radius: 6px;
+  border: 1px solid #26384916;
+}
+.space3 .finishPanel .materialGrid {
+  max-height: none;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.space3 .materialGrid img {
+  height: clamp(48px, 7vh, 78px);
+}
+.space3 .materialGrid button:not(.favorite) {
+  background: white;
+  border-color: transparent;
+}
+.space3 .materialGrid .favorite[aria-pressed='false']:not(:focus-visible) {
+  opacity: 0;
+}
+.space3 .materialGrid > div:hover .favorite[aria-pressed='false'] {
+  opacity: 1;
+}
+.space3 .materialGrid button:hover,
+.space3 .colorChips button:hover {
+  outline: 1px solid #4785ad;
+}
+.space3 .materials .materialGrid button:first-child[aria-pressed='true'] {
+  border-color: #367bb0;
+  color: #236596;
+}
+.space3 .currentFinish i {
+  border-radius: 50%;
+}
+
+/* Room index and material plates */
+.space3 .library h3,
+.space3 .finishPanel h3 {
+  font-family: 'Songti SC', 'SimSun', serif;
+  font-weight: 600;
+  font-size: 20px;
+  line-height: 1.35;
+  letter-spacing: 0.045em;
+  margin: 7px 0 16px;
+}
+.space3 .library .rooms {
+  border-color: #303438;
+  max-height: 62vh;
+  overflow-y: auto;
+  gap: 14px;
+}
+.space3 .roomIndex {
+  font:
+    italic 15px Georgia,
+    serif;
+  margin-right: 10px;
+  color: #797770;
+}
+.space3 .library .rooms button {
+  line-height: 28px;
+  font-size: 13px;
+  border-radius: 0;
+}
+.space3 .library .rooms img,
+.space3 canvas,
+.space3 .materialGrid img,
+.space3 .currentFinish img {
+  border-radius: 2px;
+}
+.space3 .finishPanel {
+  background: white;
+  border-radius: 0;
+}
+.space3 .finishPanel .currentFinish {
+  border-top-color: #303438;
+}
+.space3 .parts {
+  gap: 14px;
+}
+.space3 .parts button {
+  background: white;
+  margin: 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  padding: 4px 0;
+  border-radius: 0;
+}
+.space3 .parts button[aria-pressed='true'] {
+  border-bottom-color: currentColor;
+}
+.space3 .materialGrid button:first-child {
+  border-radius: 3px;
+  padding: 2px;
+  line-height: 22px;
+}
+.space3 .materialGrid img {
+  height: auto;
+  aspect-ratio: 1.16;
+  margin-bottom: 2px;
+}
+.space3 .colorChips button {
+  border-radius: 2px;
+  min-height: 26px;
+  height: 3.5vh;
+}
+.space3 .caption strong {
+  font:
+    600 16px 'Songti SC',
+    SimSun,
+    serif;
+  letter-spacing: 0.05em;
+}
+.space3 .materials details {
+  border-top: 1px solid #ececea;
+  margin: 0;
+  padding: 12px 0;
+}
+.space3 .finishPanel .materialGrid {
+  margin-bottom: 16px;
+  row-gap: 10px;
+}
+.space3 .currentFinish small {
+  margin: 0;
+}
+.space3 .library details {
+  margin: 0;
+}
+.space3 .library .rooms + details {
+  margin-top: 14px;
+}
+.space3 .assetHeading strong,
+.space3 .finishPanel > strong {
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+@media (max-height: 800px) {
+  .space3 .library .rooms {
+    gap: 5px;
+  }
+  .space3 .currentFinish {
+    margin: 8px 0;
+    padding: 8px 0;
+  }
+  .space3 .materialGrid img {
+    height: 52px;
+  }
 }

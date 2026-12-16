@@ -134,7 +134,7 @@ export function lab(
     scene.updateMatrixWorld();
     try {
       scene.traverse((m) => {
-        if (m instanceof T.LineSegments && m.visible && tiles?.root.children.length) {
+        if (m instanceof T.LineSegments && !m.userData.selection && m.visible && tiles?.root.children.length) {
           hiddenLines.push(m);
           m.visible = false;
         }

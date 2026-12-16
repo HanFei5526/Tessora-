@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { groups, library, lookup, instance, type Binding, type MaterialInstance } from './material-catalog';
 import { rgb, hex, oklch, fromLch, type Triple } from './color-science';
 const palette = [
@@ -20,23 +20,19 @@ const palette = [
   '#8b4869',
 ];
 export function Library({
-  children,
   selected,
-  trial,
-  preview,
+  onChoose,
   used,
   preferred,
   disabled,
 }: {
-  children: ReactNode;
   selected?: Binding;
-  trial?: Binding;
-  preview: (b: Binding) => void;
+  onChoose: (b: Binding) => void;
   used: Binding[];
   preferred: number[];
   disabled: boolean;
 }) {
-  const [tab, open] = useState('材质库'),
+  const [more, open] = useState(false),
     [filter, category] = useState('适用'),
     [query, search] = useState('');
   const [stars, favorite] = useState<string[]>(() => {
@@ -47,8 +43,7 @@ export function Library({
       return [];
     }
   });
-  const value = trial ?? selected;
-  const current = typeof value === 'object' ? value : undefined;
+  const current = typeof selected === 'object' ? selected : undefined;
   const colors = used.filter((v): v is MaterialInstance => typeof v === 'object');
   const shown = library
     .filter(
@@ -62,101 +57,96 @@ export function Library({
     )
     .sort((a, b) => Number(preferred.includes(b.group)) - Number(preferred.includes(a.group)));
   const base = current ?? instance(lookup('Paint')!);
-  const apply = (baseColor: string) => preview({ ...base, baseColor });
+  const fixed = [3, 8].includes(lookup(base.asset)!.group) && !!lookup(base.asset)?.mm;
+  const apply = (baseColor: string) =>
+    onChoose({ ...(fixed ? instance(lookup('Paint')!) : base), baseColor });
   return (
     <>
-      <div className="materialTabs">
-        {['材质库', '颜色'].map((t) => (
-          <button key={t} aria-pressed={tab === t} onClick={() => open(t)}>
-            {t === '材质库' ? '材质' : t}
-          </button>
+      <strong>色卡</strong>
+      {fixed && <small>选色将替换为哑光漆</small>}
+      <div className="colorChips">
+        {palette.map((c) => (
+          <button
+            key={c}
+            aria-label={c}
+            disabled={disabled}
+            aria-pressed={!fixed && c === base.baseColor.toLowerCase()}
+            style={{ background: c }}
+            onClick={() => apply(c)}
+          />
         ))}
       </div>
-      {tab === '材质库' ? (
-        <>
-          <div className="materialSearch">
-            <input
-              type="search"
-              placeholder="搜索材质"
-              value={query}
-              onChange={(e) => search(e.target.value)}
-            />
-            <select aria-label="材质分类" value={filter} onChange={(e) => category(e.target.value)}>
-              {['适用', '全部', '收藏', '项目', ...groups].map((t) => (
-                <option key={t}>{t}</option>
-              ))}
-            </select>
-          </div>
-          <div className="materialGrid">
-            {shown.map((a) => (
-              <div key={a.id}>
-                <button
-                  disabled={disabled}
-                  aria-pressed={current?.asset === a.id}
-                  title={a.name}
-                  onClick={() => preview(instance(a))}
-                >
-                  <img loading="lazy" alt="" src={'/lab/previews/' + a.id + '.webp'} />
-                  {a.name}
-                </button>
-                <button
-                  className="favorite"
-                  aria-label={'收藏' + a.name}
-                  aria-pressed={stars.includes(a.id)}
-                  onClick={() => {
-                    const v = stars.includes(a.id) ? stars.filter((k) => k !== a.id) : [...stars, a.id];
-                    favorite(v);
-                    try {
-                      localStorage.setItem('tessora.materials', JSON.stringify(v));
-                    } catch {}
-                  }}
-                >
-                  {stars.includes(a.id) ? '★' : '☆'}
-                </button>
-              </div>
+      <label className="customTint">
+        自定义颜色
+        <input type="color" value={base.baseColor} onChange={(e) => apply(e.target.value)} />
+      </label>
+      <div className="assetHeading">
+        <strong>{more ? '全部素材' : '适用材质'}</strong>
+        <button
+          aria-expanded={more}
+          onClick={() => {
+            open(!more);
+            category(more ? '适用' : '全部');
+            search('');
+          }}
+        >
+          {more ? '收起' : '更多'}
+        </button>
+      </div>
+      {more && (
+        <div className="materialSearch">
+          <input
+            type="search"
+            placeholder="搜索材质"
+            value={query}
+            onChange={(e) => search(e.target.value)}
+          />
+          <select aria-label="材质分类" value={filter} onChange={(e) => category(e.target.value)}>
+            {['适用', '全部', '收藏', '项目', ...groups].map((t) => (
+              <option key={t}>{t}</option>
             ))}
-          </div>
-          {!shown.length && <p>当前分类没有匹配的材质。</p>}
-        </>
-      ) : (
-        <>
-          <p>
-            {lookup(base.asset)?.mm ? '纹理调色' : '基础色'} · {base.baseColor.toUpperCase()}
-          </p>
-          {!!lookup(base.asset)?.mm && <small>颜色会与纹理叠加。选择白色可保留纹理原色。</small>}
-          <div className="colorChips">
-            {[...new Set([...colors.map((v) => v.baseColor), ...palette])].map((c) => (
-              <button
-                key={c}
-                disabled={disabled}
-                aria-pressed={c.toLowerCase() === base.baseColor.toLowerCase()}
-                aria-label={c}
-                title={c}
-                style={{ background: c }}
-                onClick={() => apply(c)}
-              />
-            ))}
-          </div>
-          <details>
-            <summary>自定义颜色</summary>
-            <ColorEdit
-              key={base.asset + String(selected)}
-              color={base.baseColor}
-              disabled={disabled}
-              apply={apply}
-            />
-          </details>
-        </>
+          </select>
+        </div>
       )}
-      {current && <Adjust value={current} preview={preview} />}
+      <div className="materialGrid" key={filter}>
+        {shown.map((a) => (
+          <div key={a.id}>
+            <button
+              disabled={disabled}
+              aria-pressed={current?.asset === a.id}
+              title={a.name}
+              onClick={() => onChoose(instance(a))}
+            >
+              <img loading="lazy" alt="" src={'/lab/previews/' + a.id + '.webp'} />
+              {a.name}
+            </button>
+            <button
+              className="favorite"
+              aria-label={'收藏' + a.name}
+              aria-pressed={stars.includes(a.id)}
+              onClick={() => {
+                const v = stars.includes(a.id) ? stars.filter((k) => k !== a.id) : [...stars, a.id];
+                favorite(v);
+                try {
+                  localStorage.setItem('tessora.materials', JSON.stringify(v));
+                } catch {}
+              }}
+            >
+              {stars.includes(a.id) ? '★' : '☆'}
+            </button>
+          </div>
+        ))}
+      </div>
+      {!shown.length && <p>当前分类没有匹配的材质。</p>}
       <details>
-        <summary>快捷样本</summary>
-        {children}
+        <summary>精细调色</summary>
+        <ColorEdit color={base.baseColor} disabled={disabled} apply={apply} />
       </details>
+      {current && <Adjust value={current} onChoose={onChoose} />}
     </>
   );
 }
-function Adjust({ value, preview }: { value: MaterialInstance; preview: (v: MaterialInstance) => void }) {
+function Adjust({ value, onChoose }: { value: MaterialInstance; onChoose: (v: MaterialInstance) => void }) {
   const a = lookup(value.asset)!;
   if (!a.mm) return null;
   return (
@@ -173,7 +163,7 @@ function Adjust({ value, preview }: { value: MaterialInstance; preview: (v: Mate
           max="4"
           step=".05"
           value={value.scale}
-          onChange={(e) => preview({ ...value, scale: +e.target.value })}
+          onChange={(e) => onChoose({ ...value, scale: +e.target.value })}
         />
       </label>
       <label>
@@ -184,7 +174,7 @@ function Adjust({ value, preview }: { value: MaterialInstance; preview: (v: Mate
           max="360"
           step="5"
           value={(value.rotation * 180) / Math.PI}
-          onChange={(e) => preview({ ...value, rotation: (+e.target.value * Math.PI) / 180 })}
+          onChange={(e) => onChoose({ ...value, rotation: (+e.target.value * Math.PI) / 180 })}
         />
       </label>
       {(['水平偏移', '垂直偏移'] as const).map((name, i) => (
@@ -199,7 +189,7 @@ function Adjust({ value, preview }: { value: MaterialInstance; preview: (v: Mate
             onChange={(e) => {
               const offset: [number, number] = [...value.offset];
               offset[i] = +e.target.value;
-              preview({ ...value, offset });
+              onChoose({ ...value, offset });
             }}
           />
         </label>
@@ -222,7 +212,6 @@ function ColorEdit({
   if (lch[1] < 0.00001) lch[2] = hue;
   return (
     <fieldset disabled={disabled}>
-      <input type="color" value={color} onChange={(e) => apply(e.target.value)} />
       <input
         aria-label="HEX"
         key={color}

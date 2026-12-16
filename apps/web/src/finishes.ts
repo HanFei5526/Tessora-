@@ -111,7 +111,57 @@ export function editor(
       return m.userData.slot;
     }
   }
-  function display(paint: Paint, selected: string[], hover: string, preview: boolean) {
+  // Smooth upholstery has no sharp edges. Expand its back faces in screen
+  // space so the selection stays fine at different camera distances.
+  const rims = new Map<T.Mesh, T.Mesh>();
+  const rim = new T.ShaderMaterial({
+    side: T.BackSide,
+    transparent: true,
+    depthWrite: false,
+    uniforms: { size: { value: new T.Vector2() } },
+    vertexShader: `
+      uniform vec2 size;
+      void main() {
+        vec4 p = projectionMatrix * modelViewMatrix * vec4(position,1.);
+        vec2 n = (normalMatrix * normal).xy;
+        p.xy += 3. * p.w * n / (max(length(n),0.001) * size);
+        gl_Position = p;
+      }`,
+    fragmentShader: `void main(){ gl_FragColor = vec4(0.10,0.59,0.89,1.); }`,
+  });
+  function silhouette(mesh: T.Mesh, visible: boolean) {
+    let border = rims.get(mesh);
+    if (visible && !border) {
+      border = new T.Mesh(mesh.geometry, rim);
+      border.raycast = () => {};
+      border.onBeforeRender = () =>
+        rim.uniforms.size.value.set(canvas.clientWidth || 1, canvas.clientHeight || 1);
+      border.renderOrder = 100;
+      mesh.add(border);
+      rims.set(mesh, border);
+    }
+    if (border) border.visible = visible;
+  }
+  const outlines = new Map<T.Mesh, T.LineSegments>();
+  const accent = new T.LineBasicMaterial({
+    color: 0x2394d5,
+    toneMapped: false,
+    transparent: true,
+    depthWrite: false,
+  });
+  function outline(mesh: T.Mesh, visible: boolean) {
+    let line = outlines.get(mesh);
+    if (visible && !line) {
+      line = new T.LineSegments(new T.EdgesGeometry(mesh.geometry, 38), accent);
+      line.userData.selection = true;
+      line.raycast = () => {};
+      line.renderOrder = 100;
+      mesh.add(line);
+      outlines.set(mesh, line);
+    }
+    if (line) line.visible = visible;
+  }
+  function display(paint: Paint, selected: string[], hover: string, _preview: boolean) {
     for (const { m, base, slot } of meshes) {
       const binding = paint[slot.key],
         sample = typeof binding === 'number' ? samples[binding] : undefined,
@@ -122,9 +172,10 @@ export function editor(
       if (sample) mat.color.set(sample[1]);
       mat.roughness = sample?.[2] ?? base.roughness;
       mat.metalness = sample?.[3] ?? base.metalness;
-      mat.emissive.setHex(
-        selected.includes(slot.key) ? (preview ? 0x050505 : 0x211404) : hover === slot.key ? 0x101010 : 0,
-      );
+      const chosen = selected.includes(slot.key);
+      if (m.userData.original) silhouette(m, chosen);
+      else outline(m, chosen);
+      mat.emissive.setHex(!chosen && hover === slot.key ? 0x101010 : 0);
     }
     render();
   }
@@ -133,7 +184,16 @@ export function editor(
     slots,
     pick,
     display,
-    releaseBases: () => meshes.forEach(({ base }) => base.dispose()),
+    releaseBases: () => {
+      outlines.forEach((line) => {
+        line.removeFromParent();
+        line.geometry.dispose();
+      });
+      accent.dispose();
+      rims.forEach((mesh) => mesh.removeFromParent());
+      rim.dispose();
+      meshes.forEach(({ base }) => base.dispose());
+    },
   };
 }
 

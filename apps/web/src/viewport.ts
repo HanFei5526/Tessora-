@@ -72,7 +72,7 @@ export function viewport(
   let pipeline: ReturnType<typeof import('./render-lab').lab> | undefined;
   let options: import('./render-lab').LabOptions | undefined;
   let version = 0;
-  async function configure(o: import('./render-lab').LabOptions) {
+  async function configure(o: import('./render-lab').LabOptions, prepareOnly = false) {
     const token = ++version;
     if (!pipeline && o.stage !== 'A') {
       const { lab } = await import('./render-lab');
@@ -93,6 +93,8 @@ export function viewport(
     }
     if (pipeline && o.stage !== 'A') await pipeline.prepare(o);
     if (dead || token !== version) return;
+    // Pending edits prepare textures without drawing an intermediate frame.
+    if (prepareOnly) return;
     options = o;
     const pixelRatio = Math.min(devicePixelRatio, o.stage === 'A' ? 2 : o.quality);
     if (renderer.getPixelRatio() !== pixelRatio) renderer.setPixelRatio(pixelRatio);

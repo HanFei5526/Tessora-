@@ -1,6 +1,6 @@
 import { defaultAsset } from './lab-assets';
 import { Library } from './material-library';
-import { quickAssets, lookup, library, instance, type Binding } from './material-catalog';
+import { quickAssets, lookup, instance, type Binding } from './material-catalog';
 function materialName(v?: Binding) {
   return typeof v === 'object' ? lookup(v.asset)?.name : typeof v === 'number' ? samples[v]?.[0] : undefined;
 }
@@ -34,7 +34,6 @@ export default function Studio3D({
   recommendations,
   layers,
   change,
-  close,
 }: Props) {
   const p = draft.plan,
     d = draft.details ?? {},
@@ -71,8 +70,9 @@ export default function Studio3D({
     [hover, over] = useState(''),
     [white, setWhite] = useState(!scene.finishes),
     [clean, pure] = useState(false);
-  const [trial, preview] = useState<Binding>(),
+  const [pending, queueFinish] = useState<Binding>(),
     [scope, range] = useState('单选');
+  const panel = useRef<HTMLElement>(null);
   const moved = useRef(false);
   const slots = api.current?.finish.slots,
     list = [...(slots?.values() ?? [])],
@@ -82,8 +82,11 @@ export default function Studio3D({
     plans: [{} as Paint],
   };
   const paint = plans[active];
-  const recommend = (part: string) =>
-    part === '玻璃'
+  function recommend(slot: Slot) {
+    const { part } = slot;
+    if (['主体', '软垫'].includes(part) && !['Fabric030', 'Leather001'].includes(defaultAsset(slot)))
+      return [2, 6, 3];
+    return part === '玻璃'
       ? [7]
       : part === '地面'
         ? [2, 3, 8]
@@ -92,6 +95,7 @@ export default function Studio3D({
           : ['主体', '软垫'].includes(part)
             ? [4, 5]
             : [2, 6];
+  }
   const targets = target
     ? scope === '单选'
       ? selected
@@ -99,14 +103,18 @@ export default function Studio3D({
           .filter((s) =>
             scope === '同类'
               ? !!target.room && s.room === target.room && s.part === target.part
-              : s.id === target.id && recommend(s.part).join() === recommend(target.part).join(),
+              : s.id === target.id && recommend(s).join() === recommend(target).join(),
           )
           .map((s) => s.key)
     : [];
+  const batch = targets.length > 1;
   const next = { ...paint };
-  if (trial !== undefined) for (const key of targets) next[key] = trial;
+  if (pending !== undefined) for (const key of targets) next[key] = pending;
   function choose(slot?: Slot, multi = false) {
-    preview(undefined);
+    queueFinish(undefined);
+    fail('');
+    if (slot && slot.key !== target?.key) panel.current?.scrollTo(0, 0);
+    over('');
     range('单选');
     select(
       !slot
@@ -117,21 +125,16 @@ export default function Studio3D({
     );
   }
   useEffect(() => {
-    preview(undefined);
+    queueFinish(undefined);
   }, [scene]);
   useEffect(() => {
-    api.current?.finish.display(
-      trial !== undefined ? next : white ? {} : paint,
-      clean ? [] : targets,
-      clean ? '' : hover,
-      trial !== undefined,
-    );
-  }, [ready, pics, scene, white, clean, selected, hover, trial, scope, geo]);
+    api.current?.finish.display(white ? {} : paint, clean ? [] : targets, clean ? '' : hover, false);
+  }, [ready, pics, scene, white, clean, selected, hover, scope, geo]);
   useEffect(() => {
     function keys(e: KeyboardEvent) {
       if (e.key === 'Escape') {
         pure(false);
-        preview(undefined);
+        choose();
         return;
       }
       if (!(e.ctrlKey || e.metaKey) || (e.target as HTMLElement)?.closest('input,textarea,select')) return;
@@ -144,32 +147,34 @@ export default function Studio3D({
     window.addEventListener('keydown', keys);
     return () => window.removeEventListener('keydown', keys);
   }, [history]);
-  const experiment = new URLSearchParams(location.search).has('lab');
-  const [lab, setLab] = useState({
-    stage: 'A',
-    sample: '',
-    ao: true,
-    reflection: true,
-    tone: 'Neutral',
-    exposure: 1.08,
-    quality: 2,
-    light: '柔和日光',
-  });
+
+  const lab = useMemo(
+    () => ({
+      sample: '',
+      ao: true,
+      reflection: true,
+      tone: 'Neutral',
+      exposure: 1.08,
+      quality: 2,
+      light: '柔和日光',
+    }),
+    [],
+  );
   const [loading, busy] = useState(false);
   const [materialError, fail] = useState('');
   const assetIds = JSON.stringify(
     [
       ...new Set(
-        Object.values(trial !== undefined ? next : white ? {} : paint).flatMap((v) =>
+        Object.values(pending !== undefined ? next : white ? {} : paint).flatMap((v) =>
           typeof v === 'object' ? [v.asset] : [quickAssets[v]],
         ),
       ),
     ].sort(),
   );
-  const showWhite = white && trial === undefined && !lab.sample;
-  const stage = showWhite ? 'A' : lab.stage === 'A' ? 'D' : lab.stage;
+  const showWhite = white;
+  const stage = showWhite && pending === undefined ? 'A' : 'D';
   const stored = target ? paint[target.key] : undefined;
-  const binding = trial ?? stored;
+  const binding = stored;
   const current = target
     ? typeof binding === 'object'
       ? binding
@@ -201,23 +206,41 @@ export default function Studio3D({
     return rooms;
   }, [p, layers]);
   const protectedFloor =
-    trial !== undefined &&
-    typeof trial === 'object' &&
-    !!lookup(trial.asset)?.mm &&
+    pending !== undefined &&
+    typeof pending === 'object' &&
+    !!lookup(pending.asset)?.mm &&
     targets.some((k) => {
       const s = slots?.get(k);
       return s?.part === '地面' && tiledRooms.has(s.room);
     });
 
+  function commit() {
+    if (pending === undefined || protectedFloor) return;
+    if (targets.some((key) => JSON.stringify(paint[key]) !== JSON.stringify(pending)))
+      persist({ finishes: { active, plans: plans.map((v, i) => (i === active ? next : v)) } });
+    queueFinish(undefined);
+    range('单选');
+    setWhite(false);
+  }
   useEffect(() => {
+    if (protectedFloor) {
+      busy(false);
+      fail('已保留原铺贴，请在铺贴设计中更换砖面。');
+      queueFinish(undefined);
+      return;
+    }
     if (!ready || !api.current) return;
     let active = true;
     busy(true);
-    fail('');
     api.current
-      .configure({ ...lab, stage, assets: JSON.parse(assetIds) })
-      .catch((e) => {
-        if (active) fail('材质加载失败，请取消后重试。' + String(e));
+      .configure({ ...lab, stage, assets: JSON.parse(assetIds) }, pending !== undefined)
+      .then(() => {
+        if (active && !batch && pending !== undefined) commit();
+      })
+      .catch(() => {
+        if (!active) return;
+        fail('材质加载失败，已保留原有设计。请重试。');
+        queueFinish(undefined);
       })
       .finally(() => {
         if (active) busy(false);
@@ -225,7 +248,7 @@ export default function Studio3D({
     return () => {
       active = false;
     };
-  }, [lab, stage, ready, assetIds, pics]);
+  }, [lab, stage, ready, assetIds, pics, pending, protectedFloor, scene]);
   const pad = Math.max(box.w, box.h) * 0.13;
   const patch = (v: Partial<Lens>) => set({ ...l, ...v });
   const locate = (room: string) => {
@@ -237,14 +260,9 @@ export default function Studio3D({
     const c = document.createElement('canvas');
     c.width = 224;
     c.height = Math.round((c.width * canvas.current!.height) / canvas.current!.width);
-    api.current?.finish.display(trial !== undefined ? next : white ? {} : paint, [], '', false);
+    api.current?.finish.display(white ? {} : paint, [], '', false);
     c.getContext('2d')!.drawImage(canvas.current!, 0, 0, c.width, c.height);
-    api.current?.finish.display(
-      trial !== undefined ? next : white ? {} : paint,
-      clean ? [] : targets,
-      clean ? '' : hover,
-      trial !== undefined,
-    );
+    api.current?.finish.display(white ? {} : paint, clean ? [] : targets, clean ? '' : hover, false);
     return c.toDataURL('image/jpeg', 0.84);
   };
   useEffect(() => {
@@ -355,17 +373,25 @@ export default function Studio3D({
   return (
     <div className={clean ? 'space3 pure' : 'space3'} role="region" aria-label="空间色彩预览">
       <aside className="library">
-        <h3>房间</h3>{' '}
+        <h3>空间索引</h3>{' '}
         <div className="rooms">
           {p.rooms.map((v, i) => (
             <button key={v.id} onClick={() => locate(v.id)} aria-pressed={v.id === r.id && indoor}>
               {pics[v.id] && <img src={pics[v.id]} alt="" />}
+              <span aria-hidden="true" className="roomIndex">
+                {String(i + 1).padStart(2, '0')}
+              </span>
               {v.name || '房间 ' + (i + 1)}
             </button>
           ))}
         </div>
         <details>
           <summary>更多视角</summary>
+          <button onClick={() => set({ ...all(r.id), mode: '顶视', tiles: l.tiles })}>顶视</button>
+          <button onClick={() => set({ ...all(r.id), mode: '自由', tiles: l.tiles })}>自由观察</button>
+          <button aria-pressed={l.tiles} onClick={() => patch({ tiles: !l.tiles })}>
+            砖缝
+          </button>
           {choices.map((c, i) => (
             <button key={i} onClick={() => set({ ...c.lens, tiles: l.tiles })} aria-pressed={choice === i}>
               {i ? '辅助 ' + i : '推荐视角'}
@@ -502,102 +528,6 @@ export default function Studio3D({
             </div>
           ))}
         </details>{' '}
-        {experiment && (
-          <details>
-            <summary>渲染实验</summary>
-            <div className="lab">
-              <h2>材质与光照实验室</h2>
-              <p>光照与样本仅供观察，确认应用的材质随项目保存</p>
-              {['A 白模', 'B 基础材质', 'C 环境与窗光', 'D 输出与抗锯齿'].map((v) => (
-                <button
-                  key={v}
-                  disabled={loading}
-                  aria-pressed={v[0] === stage && !lab.sample}
-                  onClick={() => {
-                    preview(undefined);
-                    setWhite(v[0] === 'A');
-                    setLab({ ...lab, sample: '', stage: v[0] });
-                  }}
-                >
-                  {v}
-                </button>
-              ))}
-              <h3>{loading ? '正在准备材质…' : '色调映射'}</h3>
-              {['Neutral', 'ACES'].map((tone) => (
-                <button
-                  key={tone}
-                  disabled={!!lab.sample || stage === 'A'}
-                  aria-pressed={lab.tone === tone}
-                  onClick={() => setLab({ ...lab, tone })}
-                >
-                  {tone}
-                </button>
-              ))}
-              <h3>室内照明 · C / D</h3>
-              {['柔和日光', '明亮日间', '暖光', '中性', '冷光'].map((light) => (
-                <button
-                  key={light}
-                  disabled={!!lab.sample || stage < 'C'}
-                  aria-pressed={lab.light === light}
-                  onClick={() => setLab({ ...lab, light })}
-                >
-                  {light}
-                </button>
-              ))}
-              <label>
-                曝光 {lab.exposure}
-                <input
-                  type="range"
-                  min=".5"
-                  max="2"
-                  step=".01"
-                  disabled={!!lab.sample || stage === 'A'}
-                  value={lab.exposure}
-                  onChange={(e) => setLab({ ...lab, exposure: +e.target.value })}
-                />
-              </label>
-              <button
-                disabled={!!lab.sample || stage !== 'D'}
-                aria-pressed={lab.ao}
-                onClick={() => setLab({ ...lab, ao: !lab.ao })}
-              >
-                透视接触阴影
-              </button>
-              <button
-                disabled={!!lab.sample || stage !== 'D'}
-                aria-pressed={lab.reflection}
-                onClick={() => setLab({ ...lab, reflection: !lab.reflection })}
-              >
-                地面反射
-              </button>
-              <h3>像素比上限</h3>
-              {[0.75, 1, 2].map((quality) => (
-                <button
-                  key={quality}
-                  aria-pressed={lab.quality === quality}
-                  onClick={() => setLab({ ...lab, quality })}
-                >
-                  {quality}×
-                </button>
-              ))}
-              <h3>标准样本 · 固定中性照明</h3>
-              {library.map(({ id: sample, name }) => (
-                <button
-                  key={sample}
-                  aria-pressed={sample === lab.sample}
-                  disabled={loading}
-                  onClick={() => setLab({ ...lab, stage: 'D', sample })}
-                >
-                  {name}
-                </button>
-              ))}
-              {lab.sample && <p>点击 A–D 返回空间。样本显示完整纹理，非尺寸参照。</p>}
-              <h3>当前表面</h3>
-              <p>{target ? target.label + ' · ' + target.part : '点击场景查看表面'}</p>
-              <p>{error}</p>
-            </div>
-          </details>
-        )}
       </aside>
       {clean && (
         <button className="leavePure" onClick={() => pure(false)}>
@@ -610,9 +540,8 @@ export default function Studio3D({
             <button
               aria-pressed={showWhite}
               onClick={() => {
-                preview(undefined);
+                queueFinish(undefined);
                 setWhite(true);
-                setLab({ ...lab, stage: 'A', sample: '' });
               }}
             >
               白模
@@ -621,7 +550,6 @@ export default function Studio3D({
               aria-pressed={!showWhite}
               onClick={() => {
                 setWhite(false);
-                setLab({ ...lab, stage: 'D', sample: '' });
               }}
             >
               材质效果
@@ -642,42 +570,6 @@ export default function Studio3D({
             </button>
           </div>
           <button onClick={() => pure(true)}>纯净预览</button>
-          <details className="more">
-            <summary>更多</summary>
-            <div>
-              <button
-                onClick={() => {
-                  if (ok) persist({ lens: l });
-                  close(r.id);
-                }}
-              >
-                ← 返回二维建模
-              </button>
-              <div>
-                {(['轴测', '顶视', '室内', '自由'] as const).map((mode, i) => (
-                  <button
-                    key={mode}
-                    aria-pressed={mode === l.mode}
-                    onClick={() =>
-                      mode === '室内' ? locate(r.id) : set({ ...all(r.id), mode, tiles: l.tiles })
-                    }
-                  >
-                    {['整户轴测', '顶视', '室内透视', '自由观察'][i]}
-                  </button>
-                ))}
-              </div>
-              <button aria-pressed={l.tiles} onClick={() => patch({ tiles: !l.tiles })}>
-                砖缝
-              </button>
-            </div>
-          </details>
-          <button
-            className="saveVariant"
-            disabled={trial !== undefined || loading}
-            onClick={() => persist({ finishes: { plans: [...plans, { ...paint }], active: plans.length } })}
-          >
-            保存方案
-          </button>
         </div>
         <div className="viewport">
           <canvas
@@ -693,7 +585,6 @@ export default function Studio3D({
             }
             onContextMenu={(e) => e.preventDefault()}
             onPointerDown={(e) => {
-              if (lab.sample) return;
               moved.current = !e.isPrimary || e.button !== 0;
               if (!e.isPrimary) return;
               e.currentTarget.setPointerCapture(e.pointerId);
@@ -707,7 +598,7 @@ export default function Studio3D({
             onPointerMove={(e) => {
               const g = drag.current;
               if (!g) {
-                if (!clean && ready && !lab.sample)
+                if (!clean && ready)
                   over(api.current?.finish.pick(e.clientX, e.clientY, e.altKey)?.key ?? '');
                 return;
               }
@@ -733,46 +624,46 @@ export default function Studio3D({
             onPointerLeave={() => over('')}
             onPointerUp={(e) => {
               const g = drag.current;
-              if (g && !clean && ready && !moved.current && Math.hypot(e.clientX - g.x, e.clientY - g.y) < 5)
-                choose(api.current?.finish.pick(e.clientX, e.clientY, e.altKey), e.shiftKey);
+              if (g && ready && !moved.current && Math.hypot(e.clientX - g.x, e.clientY - g.y) < 5) {
+                if (clean) pure(false);
+                else choose(api.current?.finish.pick(e.clientX, e.clientY, e.altKey), e.shiftKey);
+              }
             }}
             onLostPointerCapture={() => {
               drag.current = undefined;
             }}
-            onWheel={(e) =>
-              !lab.sample &&
-              ((moved.current = true),
+            onWheel={(e) => (
+              (moved.current = true),
               patch(
                 indoor
                   ? { fov: clamp(l.fov + Math.sign(e.deltaY) * 2, 20, 85) }
                   : {
                       zoom: clamp(l.zoom * Math.exp(-e.deltaY * 0.001), 0.3, 6),
                     },
-              ))
-            }
+              )
+            )}
           />
         </div>
         <div className="caption">
           <div>
             <strong>{title}</strong>
             <footer role="status">
-              {error ||
-                (!ok
-                  ? '机位失效，请重新选择房间'
-                  : !ready
-                    ? '正在载入空间…'
-                    : loading
-                      ? '正在准备材质…'
-                      : '')}
+              {error || (!ok ? '机位失效，请重新选择房间' : !ready ? '正在载入空间…' : '')}
             </footer>
           </div>
           <div className="variants">
+            <button
+              disabled={pending !== undefined || loading}
+              onClick={() => persist({ finishes: { plans: [...plans, { ...paint }], active: plans.length } })}
+            >
+              另存为新方案
+            </button>
             {plans.length > 1 &&
               plans.map((_, i) => (
                 <button
                   key={i}
                   aria-pressed={i === active}
-                  disabled={trial !== undefined}
+                  disabled={pending !== undefined}
                   onClick={() => {
                     setWhite(false);
                     persist({ finishes: { plans, active: i } });
@@ -801,135 +692,84 @@ export default function Studio3D({
           </button>
         </div>
       </section>
-      <aside className="materials">
-        {lab.sample ? (
-          <button onClick={() => setLab({ ...lab, sample: '' })}>返回空间编辑</button>
-        ) : (
-          <>
-            {materialError && <p role="alert">{materialError}</p>}
-            {ready && Object.keys(paint).some((k) => !slots?.has(k)) && (
-              <p>部分绑定失效，请核对空间或家具变更。</p>
-            )}
-            {target ? (
-              <div className="finishPanel">
-                <h3>
-                  {target.label === '墙体'
-                    ? (p.rooms.find((a) => a.id === target.room)?.name ?? '外侧')
-                    : target.label}{' '}
-                  · {partName(target)}
-                </h3>
-                {similar.length > 1 && (
-                  <div className="parts">
-                    {similar.map((v) => (
-                      <button key={v.key} aria-pressed={selected.includes(v.key)} onClick={() => choose(v)}>
-                        {v.label === '墙体'
-                          ? (p.rooms.find((a) => a.id === v.room)?.name ?? '外侧')
-                          : partName(v)}
-                      </button>
-                    ))}
-                  </div>
-                )}
-                {current && (
-                  <div className="currentFinish" aria-live="polite">
-                    <img src={'/lab/previews/' + current.asset + '.webp'} alt="" />
-                    <div>
-                      <small>
-                        {trial !== undefined
-                          ? materialError
-                            ? '加载失败'
-                            : loading
-                              ? '正在加载'
-                              : '预览中 · 尚未应用'
-                          : stored === undefined
-                            ? '默认材质'
-                            : '已应用'}
-                      </small>
-                      <strong>{materialName(current)}</strong>
-                    </div>
-                    <i title={'基础色 ' + current.baseColor} style={{ background: current.baseColor }} />
-                  </div>
-                )}
-                <Library
-                  key={target.key}
-                  selected={current}
-                  trial={trial}
-                  preview={preview}
-                  used={Object.values(paint)}
-                  preferred={recommend(target?.part ?? '')}
-                  disabled={!target}
-                >
-                  <div className="swatches">
-                    {samples
-                      .map((v, i) => ({ v, i }))
-                      .sort(
-                        (a, b) =>
-                          Number(recommend(target?.part ?? '').includes(b.i)) -
-                          Number(recommend(target?.part ?? '').includes(a.i)),
-                      )
-                      .map(({ v, i }) => (
-                        <button
-                          key={i}
-                          disabled={!target}
-                          aria-pressed={trial === i}
-                          onClick={() => preview(i)}
-                        >
-                          <i style={{ background: v[1] }} />
-                          {v[0]}
-                        </button>
-                      ))}
-                  </div>
-                </Library>
-                <details>
-                  <summary>应用范围 · {targets.length} 处</summary>
-                  <select
-                    value={scope}
-                    onChange={(e) => {
-                      range(e.target.value);
-                      preview(undefined);
-                    }}
-                  >
-                    <option value="单选">当前选择</option>
-                    <option value="兼容">对象兼容区域</option>
-                    <option disabled={!target.room} value="同类">
-                      本房间同类表面
-                    </option>
-                  </select>
-                </details>
-                {target.part === '地面' && <p>仅调整外观。更换瓷砖或规格请返回铺贴设计。</p>}
-                {trial !== undefined && (
-                  <>
-                    {targets.some(
-                      (k) =>
-                        !recommend(slots?.get(k)?.part ?? '').includes(
-                          typeof trial === 'number' ? trial : lookup(trial.asset)!.group,
-                        ),
-                    ) && <p>这款材质较少用于所选区域，请先查看效果。</p>}
-                    {protectedFloor && <p>所选地面已有铺贴。请在铺贴设计中更换砖面。</p>}
-                    <div className="applyBar">
-                      <button
-                        disabled={loading || !!materialError || protectedFloor}
-                        onClick={() => {
-                          persist({
-                            finishes: {
-                              active,
-                              plans: plans.map((v, i) => (i === active ? next : v)),
-                            },
-                          });
-                          preview(undefined);
-                          setWhite(false);
-                        }}
-                      >
-                        确认应用 · {targets.length} 处
-                      </button>
-                      <button onClick={() => preview(undefined)}>取消预览</button>
-                    </div>
-                  </>
-                )}
+      <aside className="materials" ref={panel}>
+        {materialError && <p role="alert">{materialError}</p>}
+        {ready && Object.keys(paint).some((k) => !slots?.has(k)) && (
+          <p>部分绑定失效，请核对空间或家具变更。</p>
+        )}
+        {target ? (
+          <div className="finishPanel" key={target.key}>
+            <h3>
+              {target.label === '墙体'
+                ? (p.rooms.find((a) => a.id === target.room)?.name ?? '外侧')
+                : target.label}{' '}
+              · {partName(target)}
+            </h3>
+            {similar.length > 1 && target.label !== '墙体' && (
+              <div className="parts">
+                {similar.map((v) => (
+                  <button key={v.key} aria-pressed={selected.includes(v.key)} onClick={() => choose(v)}>
+                    {partName(v)}
+                  </button>
+                ))}
               </div>
-            ) : (
-              <p className="emptyGuide">点击空间中的墙面或家具，开始搭配颜色与材质。</p>
             )}
-          </>
+            {current && (
+              <div className="currentFinish" aria-live="polite">
+                <img src={'/lab/previews/' + current.asset + '.webp'} alt="" />
+                <div>
+                  <small>
+                    {loading && pending !== undefined
+                      ? '加载中 · ' + materialName(pending)
+                      : stored === undefined
+                        ? '默认材质'
+                        : '当前材质'}
+                  </small>
+                  <strong>{materialName(current)}</strong>
+                </div>
+                <i title={'基础色 ' + current.baseColor} style={{ background: current.baseColor }} />
+              </div>
+            )}
+            <Library
+              key={target.key}
+              selected={current}
+              onChoose={(value) => {
+                fail('');
+                queueFinish(value);
+              }}
+              used={Object.values(paint)}
+              preferred={recommend(target)}
+              disabled={false}
+            />
+            <details>
+              <summary>应用范围 · {targets.length} 处</summary>
+              <select
+                value={scope}
+                onChange={(e) => {
+                  range(e.target.value);
+                  queueFinish(undefined);
+                }}
+              >
+                <option value="单选">当前选择</option>
+                <option value="兼容">对象兼容区域</option>
+                <option disabled={!target.room} value="同类">
+                  本房间同类表面
+                </option>
+              </select>
+            </details>
+            {target.part === '地面' && <p>仅调整外观。更换瓷砖或规格请返回铺贴设计。</p>}
+
+            {batch && pending !== undefined && !protectedFloor && (
+              <div className="applyBar">
+                <button disabled={loading || !!materialError} onClick={commit}>
+                  将{materialName(pending)}应用到 {targets.length} 处
+                </button>
+                <button onClick={() => queueFinish(undefined)}>取消</button>
+              </div>
+            )}
+          </div>
+        ) : (
+          <p className="emptyGuide">点击空间中的墙面或家具，开始搭配颜色与材质。</p>
         )}
       </aside>
     </div>

@@ -16,20 +16,48 @@ export function defaultAsset(s: Slot) {
 }
 export function resources(renderer: T.WebGLRenderer) {
   const textures = new Map<string, T.Texture>(),
-    loader = new T.TextureLoader();
+    loader = new T.ImageLoader();
   let disposed = false,
     env: T.WebGLRenderTarget | undefined;
   async function load(url: string, srgb: boolean) {
     if (textures.has(url)) return;
-    const t = await loader.loadAsync(url);
-    if (disposed) {
-      t.dispose();
-      throw Error('已退出实验室');
+    // The image load event only guarantees decoding. Keep the previous
+    // binding until the actual WebGL transfer also succeeds.
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    const image = await Promise.race([
+      loader.loadAsync(url),
+      new Promise<never>((_, reject) => {
+        timeout = setTimeout(() => reject(Error('材质加载超时')), 15000);
+      }),
+    ]).finally(() => clearTimeout(timeout));
+    if (disposed) throw Error('已退出场景');
+    const canvas = document.createElement('canvas');
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const ctx = canvas.getContext('2d');
+    if (!ctx || !canvas.width || !canvas.height) throw Error('材质图片解码失败');
+    ctx.drawImage(image, 0, 0);
+    const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+    if (srgb && !pixels.some((channel, i) => i % 4 !== 3 && channel > 0)) throw Error('材质颜色数据为空');
+    const texture = new T.DataTexture(new Uint8Array(pixels.buffer), canvas.width, canvas.height);
+    texture.flipY = true;
+    texture.generateMipmaps = true;
+    texture.minFilter = T.LinearMipmapLinearFilter;
+    texture.magFilter = T.LinearFilter;
+    texture.colorSpace = srgb ? T.SRGBColorSpace : T.NoColorSpace;
+    texture.wrapS = texture.wrapT = T.RepeatWrapping;
+    texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    texture.needsUpdate = true;
+    const gl = renderer.getContext();
+    try {
+      if (gl.isContextLost()) throw Error('渲染上下文已中断');
+      renderer.initTexture(texture);
+      if (gl.getError() !== gl.NO_ERROR || gl.isContextLost()) throw Error('材质上传失败');
+      textures.set(url, texture);
+    } catch (error) {
+      texture.dispose();
+      throw error;
     }
-    t.colorSpace = srgb ? T.SRGBColorSpace : T.NoColorSpace;
-    t.wrapS = t.wrapT = T.RepeatWrapping;
-    t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-    textures.set(url, t);
   }
   const ready = new Set<string>();
   const jobs = new Map<string, Promise<void>>();
@@ -92,11 +120,14 @@ export function resources(renderer: T.WebGLRenderer) {
       const v = a.local;
       const tex = (k: string) => textures.get((v.urls as Record<string, string>)[k]) ?? null;
       return new T.MeshPhysicalMaterial({
-        color: a.color,
+        color: tex('basecolor')
+          ? 0xffffff
+          : new T.Color().setRGB(...(v.base_color_srgb as [number, number, number]), T.SRGBColorSpace),
         map: tex('basecolor'),
         normalMap: tex('normal'),
         normalScale: new T.Vector2(v.normal_strength, v.normal_strength),
-        roughness: v.roughness,
+        // Local maps already encode the authored roughness around its mean.
+        roughness: tex('roughness') ? 1 : v.roughness,
         roughnessMap: tex('roughness'),
         metalness: v.metallic,
         transmission: v.transmission,

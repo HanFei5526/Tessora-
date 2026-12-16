@@ -55,6 +55,7 @@ export default function Studio3D({
     ...(main(first.id) ?? all(first.id)),
     tiles: scene.lens.tiles,
   }));
+  const [contextRevision, restored] = useState(0);
   const [ratio, setRatio] = useState(1),
     [error, report] = useState(''),
     [name, rename] = useState(''),
@@ -236,8 +237,8 @@ export default function Studio3D({
         { ...lab, stage, progressive: mode !== '材质效果', assets: JSON.parse(assetIds) },
         pending !== undefined,
       )
-      .then(() => {
-        if (active && !batch && pending !== undefined) commit();
+      .then((prepared) => {
+        if (prepared && active && !batch && pending !== undefined) commit();
       })
       .catch(() => {
         if (!active) return;
@@ -274,6 +275,15 @@ export default function Studio3D({
       report('');
       const view = viewport(canvas.current!, p, d, geo, layers, report);
       api.current = view;
+      const element = canvas.current!;
+      const onLost = () => {
+        loaded(false);
+        queueFinish(undefined);
+        report('显示中断，正在恢复…');
+      };
+      const onRestored = () => restored(v => v + 1);
+      element.addEventListener('webglcontextlost', onLost);
+      element.addEventListener('webglcontextrestored', onRestored);
       view.sync(items, []);
       const watch = setInterval(() => {
         if (!view.ready()) return;
@@ -288,16 +298,18 @@ export default function Studio3D({
       }, 80);
       return () => {
         clearInterval(watch);
+        element.removeEventListener('webglcontextlost', onLost);
+        element.removeEventListener('webglcontextrestored', onRestored);
         view.dispose();
         api.current = undefined;
       };
     } catch (e) {
       report(String(e));
     }
-  }, [p, geo, items, draft.details, recommendations]);
+  }, [p, geo, items, draft.details, recommendations, contextRevision]);
   useEffect(() => {
     api.current?.update(ok ? l : all(r.id));
-  }, [geo, l, ok, p, items, draft.details]);
+  }, [geo, l, ok, p, items, draft.details, contextRevision]);
   useEffect(() => {
     api.current?.tileUpdate(layers);
   }, [geo, layers]);

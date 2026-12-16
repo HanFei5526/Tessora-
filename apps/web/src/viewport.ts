@@ -72,33 +72,40 @@ export function viewport(
   let pipeline: ReturnType<typeof import('./render-lab').lab> | undefined;
   let options: import('./render-lab').LabOptions | undefined;
   let version = 0;
+  let initializing: Promise<void> | undefined;
+  async function initialize() {
+    const { lab } = await import('./render-lab');
+    if (dead) return;
+    const next = lab(renderer, scene, p, d, sun, ambient, windowFill, light, render, error);
+    try {
+      await next.init();
+      if (dead) next.dispose();
+      else pipeline = next;
+    } catch (e) {
+      next.dispose();
+      throw e;
+    }
+  }
   async function configure(o: import('./render-lab').LabOptions, prepareOnly = false) {
     const token = ++version;
+    // Rapid selections share a single HDR load and PMREM allocation.
     if (!pipeline && o.stage !== 'A') {
-      const { lab } = await import('./render-lab');
-      if (dead || token !== version) return;
-      const next = lab(renderer, scene, p, d, sun, ambient, windowFill, light, render, error);
-      try {
-        await next.init();
-      } catch (e) {
-        next.dispose();
-        if (token === version && !dead) throw e;
-        return;
-      }
-      if (dead || token !== version) {
-        next.dispose();
-        return;
-      }
-      pipeline = next;
+      initializing ??= initialize().finally(() => {
+        initializing = undefined;
+      });
+      await initializing;
+      if (dead || token !== version) return false;
     }
     if (pipeline && o.stage !== 'A') await pipeline.prepare(o);
-    if (dead || token !== version) return;
+    if (dead || token !== version) return false;
+    if (renderer.getContext().isContextLost()) throw Error('渲染上下文已中断');
     // Pending edits prepare textures without drawing an intermediate frame.
-    if (prepareOnly) return;
+    if (prepareOnly) return true;
     options = o;
     const pixelRatio = Math.min(devicePixelRatio, o.stage === 'A' ? 2 : o.quality);
     if (renderer.getPixelRatio() !== pixelRatio) renderer.setPixelRatio(pixelRatio);
     if (lens) update(lens);
+    return true;
   }
   const render = () => {
     if (camera && !dead) {

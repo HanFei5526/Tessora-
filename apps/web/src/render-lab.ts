@@ -135,6 +135,7 @@ export function lab(
           previous?.material.dispose();
           previous?.geometry.dispose();
           const material = cache.create(id);
+          material.userData.nativeColor = material.color.clone();
           material.side = id === 'Glass' ? T.DoubleSide : m.material.side;
           const geometry = mapped(
             m,
@@ -151,7 +152,9 @@ export function lab(
         const obj = objects.get(m)!;
 
         setSwatchMode(obj.material, usesSwatch(custom));
-        obj.material.color.copy(m.material.color);
+        obj.material.color.copy(
+          custom && !usesSwatch(custom) ? obj.material.userData.nativeColor : m.material.color,
+        );
         // Local IBL keeps the white shell and unedited furniture under their original lights.
         obj.material.envMap = o.progressive ? (cache.environment() ?? null) : null;
         obj.material.envMapIntensity = o.progressive ? 0.32 : 1;

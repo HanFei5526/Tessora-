@@ -64,3 +64,5 @@
   stroke-width: 1.5;
   vector-effect: non-scaling-stroke;
 }
+.layout-grid button { display:flex; flex-direction:column; align-items:center; gap:5px; line-height:1.5; text-align:center; }
+.layout-grid button img { flex:none; object-fit:contain; }

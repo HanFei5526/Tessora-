@@ -112,7 +112,7 @@ export function viewport(
           renderer.render(scene, camera);
         }
       } else renderer.render(scene, camera);
-      if(options?.stage==="A") delete canvas.dataset.audit;
+      if (options?.stage === 'A') delete canvas.dataset.audit;
       if (options) {
         canvas.dataset.lens = JSON.stringify(lens);
       }
@@ -220,7 +220,7 @@ export function viewport(
         scene.add(node);
         const t = performance.now();
         loader.load(
-          '/studio/' + i.asset + '.glb',
+          catalog.find((a) => a.id === i.asset)?.url ?? '/studio/' + i.asset + '.glb',
           (g) => {
             if (dead || !holder.parent) {
               release(g.scene);
@@ -244,7 +244,55 @@ export function viewport(
                         upholstery: '主体',
                         cushion: '软垫',
                       } as Record<string, string>
-                    )[m.material.name] ?? '区域 ' + idx,
+                    )[m.material.name] ??
+                      (
+                        {
+                          accent: '装饰',
+                          artwork: '画面',
+                          artwork_dark: '深色画面',
+                          bed_frame: '床架',
+                          blade: '刀身',
+                          case: '柜体',
+                          dark: '深色部件',
+                          duvet: '被褥',
+                          front_0_red: '红色柜门一',
+                          front_0_white: '白色柜门一',
+                          front_1_red: '红色柜门二',
+                          front_1_white: '白色柜门二',
+                          handle: '手柄',
+                          handles: '把手',
+                          head: '灯头',
+                          headboard: '床头',
+                          mount: '安装件',
+                          panel: '面板',
+                          rail: '横杆',
+                          rug: '毯面',
+                          screen: '屏幕',
+                          shelf: '层板',
+                          shelves: '层板',
+                          stand: '支架',
+                          stem: '立杆',
+                          tines: '叉齿',
+                          track: '轨道',
+                          base: '底座',
+                          seat: '坐垫',
+                          back: '靠背',
+                          arms: '扶手',
+                          frame: '框架',
+                          armrest: '扶手',
+                          top: '桌面',
+                          legs: '支脚',
+                          fabric: '织物',
+                          glass: '玻璃',
+                          shade: '灯罩',
+                          emitter: '发光部件',
+                          body: '主体',
+                          pillow: '枕头',
+                          mattress: '床垫',
+                          blanket: '被褥',
+                        } as Record<string, string>
+                      )[m.material.name.split('__').at(-1)!] ??
+                      '区域 ' + idx,
                     i.asset + ':' + idx,
                   );
                 m.userData.original = m.material;
@@ -288,7 +336,7 @@ export function viewport(
         );
       }
       const room = p.rooms.find((r) => inside([i.x, i.y], r.boundary));
-      node.position.set(i.x, i.y, room ? level(room, d).base : 0);
+      node.position.set(i.x, i.y, (room ? level(room, d).base : 0) + (i.elevation ?? 0));
       node.rotation.z = (i.angle * Math.PI) / 180;
       const [x, y, z] = i.factors ?? [1, 1, 1];
       node.scale.set(x, y, z).multiplyScalar(1000 * i.scale);

@@ -17,3 +17,7 @@ Thumbs.db
 node_modules/
 dist/
 coverage/
+/apps/web/public/local/
+/Tessora_72_Furniture_GLB.zip
+/Tessora_COLOR_003_80_Materials.zip
+/evidence/local-assets/*.webm

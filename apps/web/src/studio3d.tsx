@@ -84,6 +84,7 @@ export default function Studio3D({
   const white = mode === '白模' || (mode === '逐件搭配' && !Object.keys(paint).length);
   function recommend(slot: Slot) {
     const { part } = slot;
+    if (['坐垫', '靠背', '扶手', '被褥', '枕头', '床垫', '织物'].includes(part)) return [4, 5];
     if (['主体', '软垫'].includes(part) && !['Fabric030', 'Leather001'].includes(defaultAsset(slot)))
       return [2, 6, 3];
     return part === '玻璃'
@@ -712,7 +713,12 @@ export default function Studio3D({
             )}
             {current && (
               <div className="currentFinish" aria-live="polite">
-                {stored !== undefined && <img src={'/lab/previews/' + current.asset + '.webp'} alt="" />}
+                {stored !== undefined && (
+                  <img
+                    src={lookup(current.asset)?.preview ?? '/lab/previews/' + current.asset + '.webp'}
+                    alt=""
+                  />
+                )}
                 <div>
                   <small>
                     {loading && pending !== undefined

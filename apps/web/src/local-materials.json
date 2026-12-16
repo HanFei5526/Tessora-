@@ -1,0 +1,4376 @@
+[
+  {
+    "id": "wall_01",
+    "name": "雪白墙漆",
+    "category": "wall",
+    "source": "AI_generated_flat_swatch",
+    "source_atlas": "wall_atlas.png",
+    "source_crop_xyxy": [
+      3,
+      3,
+      394,
+      393
+    ],
+    "source_resolution_px": [
+      391,
+      390
+    ],
+    "source_sha256": "5612a1885ed23ba2b91b74913bea686eddba483e544af5e17275539986c795aa",
+    "quality": "ai_swatch_draft_not_measured",
+    "tile_method": "mirror_quadrants",
+    "tile_size_m": [
+      2.0,
+      1.995
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      1,
+      1,
+      1
+    ],
+    "metallic": 0,
+    "roughness": 0.82,
+    "normal_strength": 0.35,
+    "tintable": false,
+    "ior": 1.46,
+    "transmission": 0,
+    "apply_to": [
+      "wall",
+      "ceiling"
+    ],
+    "maps": {
+      "basecolor": "basecolor.png",
+      "normal": "normal.png",
+      "roughness": "roughness.png",
+      "height": "height.png",
+      "preview": "preview.png"
+    },
+    "notes": "AI colour sample may contain residual light/shading; upsampled draft, not true HD. Normal, height, roughness and real-world scale are estimated. Mirror tiling can repeat visibly. Do not apply height as displacement without review.",
+    "group": 1,
+    "mm": 2000.0,
+    "color": "#ffffff",
+    "preview": "/local/materials/materials/wall_01/preview.png",
+    "urls": {
+      "basecolor": "/local/materials/materials/wall_01/basecolor.png",
+      "normal": "/local/materials/materials/wall_01/normal.png",
+      "roughness": "/local/materials/materials/wall_01/roughness.png",
+      "height": "/local/materials/materials/wall_01/height.png",
+      "preview": "/local/materials/materials/wall_01/preview.png"
+    }
+  },
+  {
+    "id": "wall_02",
+    "name": "象牙白墙漆",
+    "category": "wall",
+    "source": "AI_generated_flat_swatch",
+    "source_atlas": "wall_atlas.png",
+    "source_crop_xyxy": [
+      400,
+      3,
+      790,
+      393
+    ],
+    "source_resolution_px": [
+      390,
+      390
+    ],
+    "source_sha256": "e8570df8d2fe2a2f2c72ba220eee041d006a1fd604bb5d190f13fed33df30f41",
+    "quality": "ai_swatch_draft_not_measured",
+    "tile_method": "mirror_quadrants",
+    "tile_size_m": [
+      2.0,
+      2.0
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      1,
+      1,
+      1
+    ],
+    "metallic": 0,
+    "roughness": 0.82,
+    "normal_strength": 0.35,
+    "tintable": false,
+    "ior": 1.46,
+    "transmission": 0,
+    "apply_to": [
+      "wall",
+      "ceiling"
+    ],
+    "maps": {
+      "basecolor": "basecolor.png",
+      "normal": "normal.png",
+      "roughness": "roughness.png",
+      "height": "height.png",
+      "preview": "preview.png"
+    },
+    "notes": "AI colour sample may contain residual light/shading; upsampled draft, not true HD. Normal, height, roughness and real-world scale are estimated. Mirror tiling can repeat visibly. Do not apply height as displacement without review.",
+    "group": 1,
+    "mm": 2000.0,
+    "color": "#ffffff",
+    "preview": "/local/materials/materials/wall_02/preview.png",
+    "urls": {
+      "basecolor": "/local/materials/materials/wall_02/basecolor.png",
+      "normal": "/local/materials/materials/wall_02/normal.png",
+      "roughness": "/local/materials/materials/wall_02/roughness.png",
+      "height": "/local/materials/materials/wall_02/height.png",
+      "preview": "/local/materials/materials/wall_02/preview.png"
+    }
+  },
+  {
+    "id": "wall_03",
+    "name": "冷灰墙漆",
+    "category": "wall",
+    "source": "AI_generated_flat_swatch",
+    "source_atlas": "wall_atlas.png",
+    "source_crop_xyxy": [
+      796,
+      3,
+      1187,
+      393
+    ],
+    "source_resolution_px": [
+      391,
+      390
+    ],
+    "source_sha256": "5c4f2b179253f5b64f34645133b140fbc8a1c8a00f343221292e6d5f38d57b37",
+    "quality": "ai_swatch_draft_not_measured",
+    "tile_method": "mirror_quadrants",
+    "tile_size_m": [
+      2.0,
+      1.995
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      1,
+      1,
+      1
+    ],
+    "metallic": 0,
+    "roughness": 0.82,
+    "normal_strength": 0.35,
+    "tintable": false,
+    "ior": 1.46,
+    "transmission": 0,
+    "apply_to": [
+      "wall",
+      "ceiling"
+    ],
+    "maps": {
+      "basecolor": "basecolor.png",
+      "normal": "normal.png",
+      "roughness": "roughness.png",
+      "height": "height.png",
+      "preview": "preview.png"
+    },
+    "notes": "AI colour sample may contain residual light/shading; upsampled draft, not true HD. Normal, height, roughness and real-world scale are estimated. Mirror tiling can repeat visibly. Do not apply height as displacement without review.",
+    "group": 1,
+    "mm": 2000.0,
+    "color": "#ffffff",
+    "preview": "/local/materials/materials/wall_03/preview.png",
+    "urls": {
+      "basecolor": "/local/materials/materials/wall_03/basecolor.png",
+      "normal": "/local/materials/materials/wall_03/normal.png",
+      "roughness": "/local/materials/materials/wall_03/roughness.png",
+      "height": "/local/materials/materials/wall_03/height.png",
+      "preview": "/local/materials/materials/wall_03/preview.png"
+    }
+  },
+  {
+    "id": "wall_04",
+    "name": "雾蓝墙漆",
+    "category": "wall",
+    "source": "AI_generated_flat_swatch",
+    "source_atlas": "wall_atlas.png",
+    "source_crop_xyxy": [
+      1193,
+      3,
+      1583,
+      393
+    ],
+    "source_resolution_px": [
+      390,
+      390
+    ],
+    "source_sha256": "c56545521abd2622690649dfbe7f8be903c8d8b4104f6911ea829ff07740f657",
+    "quality": "ai_swatch_draft_not_measured",
+    "tile_method": "mirror_quadrants",
+    "tile_size_m": [
+      2.0,
+      2.0
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      1,
+      1,
+      1
+    ],
+    "metallic": 0,
+    "roughness": 0.82,
+    "normal_strength": 0.35,
+    "tintable": false,
+    "ior": 1.46,
+    "transmission": 0,
+    "apply_to": [
+      "wall",
+      "ceiling"
+    ],
+    "maps": {
+      "basecolor": "basecolor.png",
+      "normal": "normal.png",
+      "roughness": "roughness.png",
+      "height": "height.png",
+      "preview": "preview.png"
+    },
+    "notes": "AI colour sample may contain residual light/shading; upsampled draft, not true HD. Normal, height, roughness and real-world scale are estimated. Mirror tiling can repeat visibly. Do not apply height as displacement without review.",
+    "group": 1,
+    "mm": 2000.0,
+    "color": "#ffffff",
+    "preview": "/local/materials/materials/wall_04/preview.png",
+    "urls": {
+      "basecolor": "/local/materials/materials/wall_04/basecolor.png",
+      "normal": "/local/materials/materials/wall_04/normal.png",
+      "roughness": "/local/materials/materials/wall_04/roughness.png",
+      "height": "/local/materials/materials/wall_04/height.png",
+      "preview": "/local/materials/materials/wall_04/preview.png"
+    }
+  },
+  {
+    "id": "wall_05",
+    "name": "鼠尾草绿墙漆",
+    "category": "wall",
+    "source": "AI_generated_flat_swatch",
+    "source_atlas": "wall_atlas.png",
+    "source_crop_xyxy": [
+      1589,
+      3,
+      1980,
+      393
+    ],
+    "source_resolution_px": [
+      391,
+      390
+    ],
+    "source_sha256": "c8646c689c6711795156edb59ba902ecee92d94ecd905bdd944f6153088a3277",
+    "quality": "ai_swatch_draft_not_measured",
+    "tile_method": "mirror_quadrants",
+    "tile_size_m": [
+      2.0,
+      1.995
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      1,
+      1,
+      1
+    ],
+    "metallic": 0,
+    "roughness": 0.82,
+    "normal_strength": 0.35,
+    "tintable": false,
+    "ior": 1.46,
+    "transmission": 0,
+    "apply_to": [
+      "wall",
+      "ceiling"
+    ],
+    "maps": {
+      "basecolor": "basecolor.png",
+      "normal": "normal.png",
+      "roughness": "roughness.png",
+      "height": "height.png",
+      "preview": "preview.png"
+    },
+    "notes": "AI colour sample may contain residual light/shading; upsampled draft, not true HD. Normal, height, roughness and real-world scale are estimated. Mirror tiling can repeat visibly. Do not apply height as displacement without review.",
+    "group": 1,
+    "mm": 2000.0,
+    "color": "#ffffff",
+    "preview": "/local/materials/materials/wall_05/preview.png",
+    "urls": {
+      "basecolor": "/local/materials/materials/wall_05/basecolor.png",
+      "normal": "/local/materials/materials/wall_05/normal.png",
+      "roughness": "/local/materials/materials/wall_05/roughness.png",
+      "height": "/local/materials/materials/wall_05/height.png",
+      "preview": "/local/materials/materials/wall_05/preview.png"
+    }
+  },
+  {
+    "id": "wall_06",
+    "name": "砂米灰泥",
+    "category": "wall",
+    "source": "AI_generated_flat_swatch",
+    "source_atlas": "wall_atlas.png",
+    "source_crop_xyxy": [
+      3,
+      399,
+      394,
+      790
+    ],
+    "source_resolution_px": [
+      391,
+      391
+    ],
+    "source_sha256": "dd56e4ea44f2ffc9f5a702bdca8587e42ed7ba99f995c1c3531bfeca3758d724",
+    "quality": "ai_swatch_draft_not_measured",
+    "tile_method": "mirror_quadrants",
+    "tile_size_m": [
+      2.0,
+      2.0
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      1,
+      1,
+      1
+    ],
+    "metallic": 0,
+    "roughness": 0.82,
+    "normal_strength": 0.35,
+    "tintable": false,
+    "ior": 1.46,
+    "transmission": 0,
+    "apply_to": [
+      "wall",
+      "ceiling"
+    ],
+    "maps": {
+      "basecolor": "basecolor.png",
+      "normal": "normal.png",
+      "roughness": "roughness.png",
+      "height": "height.png",
+      "preview": "preview.png"
+    },
+    "notes": "AI colour sample may contain residual light/shading; upsampled draft, not true HD. Normal, height, roughness and real-world scale are estimated. Mirror tiling can repeat visibly. Do not apply height as displacement without review.",
+    "group": 1,
+    "mm": 2000.0,
+    "color": "#ffffff",
+    "preview": "/local/materials/materials/wall_06/preview.png",
+    "urls": {
+      "basecolor": "/local/materials/materials/wall_06/basecolor.png",
+      "normal": "/local/materials/materials/wall_06/normal.png",
+      "roughness": "/local/materials/materials/wall_06/roughness.png",
+      "height": "/local/materials/materials/wall_06/height.png",
+      "preview": "/local/materials/materials/wall_06/preview.png"
+    }
+  },
+  {
+    "id": "wall_07",
+    "name": "灰褐灰泥",
+    "category": "wall",
+    "source": "AI_generated_flat_swatch",
+    "source_atlas": "wall_atlas.png",
+    "source_crop_xyxy": [
+      400,
+      399,
+      790,
+      790
+    ],
+    "source_resolution_px": [
+      390,
+      391
+    ],
+    "source_sha256": "65200e27170fc4c3e138cd066a9fe14026a43720e11fdfe17ae7fe6e17512adf",
+    "quality": "ai_swatch_draft_not_measured",
+    "tile_method": "mirror_quadrants",
+    "tile_size_m": [
+      1.995,
+      2.0
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      1,
+      1,
+      1
+    ],
+    "metallic": 0,
+    "roughness": 0.82,
+    "normal_strength": 0.35,
+    "tintable": false,
+    "ior": 1.46,
+    "transmission": 0,
+    "apply_to": [
+      "wall",
+      "ceiling"
+    ],
+    "maps": {
+      "basecolor": "basecolor.png",
+      "normal": "normal.png",
+      "roughness": "roughness.png",
+      "height": "height.png",
+      "preview": "preview.png"
+    },
+    "notes": "AI colour sample may contain residual light/shading; upsampled draft, not true HD. Normal, height, roughness and real-world scale are estimated. Mirror tiling can repeat visibly. Do not apply height as displacement without review.",
+    "group": 1,
+    "mm": 1995.0,
+    "color": "#ffffff",
+    "preview": "/local/materials/materials/wall_07/preview.png",
+    "urls": {
+      "basecolor": "/local/materials/materials/wall_07/basecolor.png",
+      "normal": "/local/materials/materials/wall_07/normal.png",
+      "roughness": "/local/materials/materials/wall_07/roughness.png",
+      "height": "/local/materials/materials/wall_07/height.png",
+      "preview": "/local/materials/materials/wall_07/preview.png"
+    }
+  },
+  {
+    "id": "wall_08",
+    "name": "暖灰微水泥",
+    "category": "wall",
+    "source": "AI_generated_flat_swatch",
+    "source_atlas": "wall_atlas.png",
+    "source_crop_xyxy": [
+      796,
+      399,
+      1187,
+      790
+    ],
+    "source_resolution_px": [
+      391,
+      391
+    ],
+    "source_sha256": "723bd94be716d21fcd82c1c1f09a463b0aeccacc91a8aa7eb38935fafc1d9551",
+    "quality": "ai_swatch_draft_not_measured",
+    "tile_method": "mirror_quadrants",
+    "tile_size_m": [
+      2.0,
+      2.0
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      1,
+      1,
+      1
+    ],
+    "metallic": 0,
+    "roughness": 0.82,
+    "normal_strength": 0.35,
+    "tintable": false,
+    "ior": 1.46,
+    "transmission": 0,
+    "apply_to": [
+      "wall",
+      "ceiling"
+    ],
+    "maps": {
+      "basecolor": "basecolor.png",
+      "normal": "normal.png",
+      "roughness": "roughness.png",
+      "height": "height.png",
+      "preview": "preview.png"
+    },
+    "notes": "AI colour sample may contain residual light/shading; upsampled draft, not true HD. Normal, height, roughness and real-world scale are estimated. Mirror tiling can repeat visibly. Do not apply height as displacement without review.",
+    "group": 1,
+    "mm": 2000.0,
+    "color": "#ffffff",
+    "preview": "/local/materials/materials/wall_08/preview.png",
+    "urls": {
+      "basecolor": "/local/materials/materials/wall_08/basecolor.png",
+      "normal": "/local/materials/materials/wall_08/normal.png",
+      "roughness": "/local/materials/materials/wall_08/roughness.png",
+      "height": "/local/materials/materials/wall_08/height.png",
+      "preview": "/local/materials/materials/wall_08/preview.png"
+    }
+  },
+  {
+    "id": "wall_09",
+    "name": "陶土灰泥",
+    "category": "wall",
+    "source": "AI_generated_flat_swatch",
+    "source_atlas": "wall_atlas.png",
+    "source_crop_xyxy": [
+      1193,
+      399,
+      1583,
+      790
+    ],
+    "source_resolution_px": [
+      390,
+      391
+    ],
+    "source_sha256": "9568602b4d7766eed3505d31e747b0b5d1567572e6f19a53cec69f7cfb728a34",
+    "quality": "ai_swatch_draft_not_measured",
+    "tile_method": "mirror_quadrants",
+    "tile_size_m": [
+      1.995,
+      2.0
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      1,
+      1,
+      1
+    ],
+    "metallic": 0,
+    "roughness": 0.82,
+    "normal_strength": 0.35,
+    "tintable": false,
+    "ior": 1.46,
+    "transmission": 0,
+    "apply_to": [
+      "wall",
+      "ceiling"
+    ],
+    "maps": {
+      "basecolor": "basecolor.png",
+      "normal": "normal.png",
+      "roughness": "roughness.png",
+      "height": "height.png",
+      "preview": "preview.png"
+    },
+    "notes": "AI colour sample may contain residual light/shading; upsampled draft, not true HD. Normal, height, roughness and real-world scale are estimated. Mirror tiling can repeat visibly. Do not apply height as displacement without review.",
+    "group": 1,
+    "mm": 1995.0,
+    "color": "#ffffff",
+    "preview": "/local/materials/materials/wall_09/preview.png",
+    "urls": {
+      "basecolor": "/local/materials/materials/wall_09/basecolor.png",
+      "normal": "/local/materials/materials/wall_09/normal.png",
+      "roughness": "/local/materials/materials/wall_09/roughness.png",
+      "height": "/local/materials/materials/wall_09/height.png",
+      "preview": "/local/materials/materials/wall_09/preview.png"
+    }
+  },
+  {
+    "id": "wall_10",
+    "name": "炭灰灰泥",
+    "category": "wall",
+    "source": "AI_generated_flat_swatch",
+    "source_atlas": "wall_atlas.png",
+    "source_crop_xyxy": [
+      1589,
+      399,
+      1980,
+      790
+    ],
+    "source_resolution_px": [
+      391,
+      391
+    ],
+    "source_sha256": "d937a96b0963b2afd35eceb954e816cf04712f7aa8aae8f039d341132f17efe0",
+    "quality": "ai_swatch_draft_not_measured",
+    "tile_method": "mirror_quadrants",
+    "tile_size_m": [
+      2.0,
+      2.0
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      1,
+      1,
+      1
+    ],
+    "metallic": 0,
+    "roughness": 0.82,
+    "normal_strength": 0.35,
+    "tintable": false,
+    "ior": 1.46,
+    "transmission": 0,
+    "apply_to": [
+      "wall",
+      "ceiling"
+    ],
+    "maps": {
+      "basecolor": "basecolor.png",
+      "normal": "normal.png",
+      "roughness": "roughness.png",
+      "height": "height.png",
+      "preview": "preview.png"
+    },
+    "notes": "AI colour sample may contain residual light/shading; upsampled draft, not true HD. Normal, height, roughness and real-world scale are estimated. Mirror tiling can repeat visibly. Do not apply height as displacement without review.",
+    "group": 1,
+    "mm": 2000.0,
+    "color": "#ffffff",
+    "preview": "/local/materials/materials/wall_10/preview.png",
+    "urls": {
+      "basecolor": "/local/materials/materials/wall_10/basecolor.png",
+      "normal": "/local/materials/materials/wall_10/normal.png",
+      "roughness": "/local/materials/materials/wall_10/roughness.png",
+      "height": "/local/materials/materials/wall_10/height.png",
+      "preview": "/local/materials/materials/wall_10/preview.png"
+    }
+  },
+  {
+    "id": "wood_01",
+    "name": "白橡木",
+    "category": "wood",
+    "source": "AI_generated_flat_swatch",
+    "source_atlas": "flat_atlas.png",
+    "source_crop_xyxy": [
+      795,
+      47,
+      920,
+      112
+    ],
+    "source_resolution_px": [
+      125,
+      65
+    ],
+    "source_sha256": "6bb876dc18a8f83684c81669985e97ab1df08b302e1e54bb37dbd8a779dc46f9",
+    "quality": "ai_swatch_draft_not_measured",
+    "tile_method": "mirror_quadrants",
+    "tile_size_m": [
+      1.4,
+      0.728
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      1,
+      1,
+      1
+    ],
+    "metallic": 0,
+    "roughness": 0.49,
+    "normal_strength": 0.35,
+    "tintable": false,
+    "ior": 1.46,
+    "transmission": 0,
+    "apply_to": [
+      "wall",
+      "floor",
+      "furniture_frame",
+      "tabletop"
+    ],
+    "maps": {
+      "basecolor": "basecolor.png",
+      "normal": "normal.png",
+      "roughness": "roughness.png",
+      "height": "height.png",
+      "preview": "preview.png"
+    },
+    "notes": "AI colour sample may contain residual light/shading; upsampled draft, not true HD. Normal, height, roughness and real-world scale are estimated. Mirror tiling can repeat visibly. Do not apply height as displacement without review.",
+    "group": 2,
+    "mm": 1400.0,
+    "color": "#ffffff",
+    "preview": "/local/materials/materials/wood_01/preview.png",
+    "urls": {
+      "basecolor": "/local/materials/materials/wood_01/basecolor.png",
+      "normal": "/local/materials/materials/wood_01/normal.png",
+      "roughness": "/local/materials/materials/wood_01/roughness.png",
+      "height": "/local/materials/materials/wood_01/height.png",
+      "preview": "/local/materials/materials/wood_01/preview.png"
+    }
+  },
+  {
+    "id": "wood_02",
+    "name": "自然橡木",
+    "category": "wood",
+    "source": "AI_generated_flat_swatch",
+    "source_atlas": "flat_atlas.png",
+    "source_crop_xyxy": [
+      944,
+      47,
+      1069,
+      112
+    ],
+    "source_resolution_px": [
+      125,
+      65
+    ],
+    "source_sha256": "2ecd4c99898c827bf7cd7a6f552165776c4cff6e88a8aa9c94e82c9778de7916",
+    "quality": "ai_swatch_draft_not_measured",
+    "tile_method": "mirror_quadrants",
+    "tile_size_m": [
+      1.4,
+      0.728
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      1,
+      1,
+      1
+    ],
+    "metallic": 0,
+    "roughness": 0.49,
+    "normal_strength": 0.35,
+    "tintable": false,
+    "ior": 1.46,
+    "transmission": 0,
+    "apply_to": [
+      "wall",
+      "floor",
+      "furniture_frame",
+      "tabletop"
+    ],
+    "maps": {
+      "basecolor": "basecolor.png",
+      "normal": "normal.png",
+      "roughness": "roughness.png",
+      "height": "height.png",
+      "preview": "preview.png"
+    },
+    "notes": "AI colour sample may contain residual light/shading; upsampled draft, not true HD. Normal, height, roughness and real-world scale are estimated. Mirror tiling can repeat visibly. Do not apply height as displacement without review.",
+    "group": 2,
+    "mm": 1400.0,
+    "color": "#ffffff",
+    "preview": "/local/materials/materials/wood_02/preview.png",
+    "urls": {
+      "basecolor": "/local/materials/materials/wood_02/basecolor.png",
+      "normal": "/local/materials/materials/wood_02/normal.png",
+      "roughness": "/local/materials/materials/wood_02/roughness.png",
+      "height": "/local/materials/materials/wood_02/height.png",
+      "preview": "/local/materials/materials/wood_02/preview.png"
+    }
+  },
+  {
+    "id": "wood_03",
+    "name": "烟熏橡木",
+    "category": "wood",
+    "source": "AI_generated_flat_swatch",
+    "source_atlas": "flat_atlas.png",
+    "source_crop_xyxy": [
+      1092,
+      47,
+      1217,
+      112
+    ],
+    "source_resolution_px": [
+      125,
+      65
+    ],
+    "source_sha256": "0812dca7a58ab7ebb56fd2105e9f45c18df3956085dccaf9f3d93234b480ac85",
+    "quality": "ai_swatch_draft_not_measured",
+    "tile_method": "mirror_quadrants",
+    "tile_size_m": [
+      1.4,
+      0.728
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      1,
+      1,
+      1
+    ],
+    "metallic": 0,
+    "roughness": 0.49,
+    "normal_strength": 0.35,
+    "tintable": false,
+    "ior": 1.46,
+    "transmission": 0,
+    "apply_to": [
+      "wall",
+      "floor",
+      "furniture_frame",
+      "tabletop"
+    ],
+    "maps": {
+      "basecolor": "basecolor.png",
+      "normal": "normal.png",
+      "roughness": "roughness.png",
+      "height": "height.png",
+      "preview": "preview.png"
+    },
+    "notes": "AI colour sample may contain residual light/shading; upsampled draft, not true HD. Normal, height, roughness and real-world scale are estimated. Mirror tiling can repeat visibly. Do not apply height as displacement without review.",
+    "group": 2,
+    "mm": 1400.0,
+    "color": "#ffffff",
+    "preview": "/local/materials/materials/wood_03/preview.png",
+    "urls": {
+      "basecolor": "/local/materials/materials/wood_03/basecolor.png",
+      "normal": "/local/materials/materials/wood_03/normal.png",
+      "roughness": "/local/materials/materials/wood_03/roughness.png",
+      "height": "/local/materials/materials/wood_03/height.png",
+      "preview": "/local/materials/materials/wood_03/preview.png"
+    }
+  },
+  {
+    "id": "wood_04",
+    "name": "胡桃木",
+    "category": "wood",
+    "source": "AI_generated_flat_swatch",
+    "source_atlas": "flat_atlas.png",
+    "source_crop_xyxy": [
+      1240,
+      47,
+      1365,
+      112
+    ],
+    "source_resolution_px": [
+      125,
+      65
+    ],
+    "source_sha256": "6a4a1a3f75ad0536aa8e03276715fb413902f965e0bb4ef24181b356ed55f552",
+    "quality": "ai_swatch_draft_not_measured",
+    "tile_method": "mirror_quadrants",
+    "tile_size_m": [
+      1.4,
+      0.728
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      1,
+      1,
+      1
+    ],
+    "metallic": 0,
+    "roughness": 0.49,
+    "normal_strength": 0.35,
+    "tintable": false,
+    "ior": 1.46,
+    "transmission": 0,
+    "apply_to": [
+      "wall",
+      "floor",
+      "furniture_frame",
+      "tabletop"
+    ],
+    "maps": {
+      "basecolor": "basecolor.png",
+      "normal": "normal.png",
+      "roughness": "roughness.png",
+      "height": "height.png",
+      "preview": "preview.png"
+    },
+    "notes": "AI colour sample may contain residual light/shading; upsampled draft, not true HD. Normal, height, roughness and real-world scale are estimated. Mirror tiling can repeat visibly. Do not apply height as displacement without review.",
+    "group": 2,
+    "mm": 1400.0,
+    "color": "#ffffff",
+    "preview": "/local/materials/materials/wood_04/preview.png",
+    "urls": {
+      "basecolor": "/local/materials/materials/wood_04/basecolor.png",
+      "normal": "/local/materials/materials/wood_04/normal.png",
+      "roughness": "/local/materials/materials/wood_04/roughness.png",
+      "height": "/local/materials/materials/wood_04/height.png",
+      "preview": "/local/materials/materials/wood_04/preview.png"
+    }
+  },
+  {
+    "id": "wood_05",
+    "name": "深胡桃木",
+    "category": "wood",
+    "source": "AI_generated_flat_swatch",
+    "source_atlas": "flat_atlas.png",
+    "source_crop_xyxy": [
+      1389,
+      47,
+      1514,
+      112
+    ],
+    "source_resolution_px": [
+      125,
+      65
+    ],
+    "source_sha256": "03e4077700d0b05edeb198024156cad549f9050536494a867d69cfd9c108fd06",
+    "quality": "ai_swatch_draft_not_measured",
+    "tile_method": "mirror_quadrants",
+    "tile_size_m": [
+      1.4,
+      0.728
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      1,
+      1,
+      1
+    ],
+    "metallic": 0,
+    "roughness": 0.49,
+    "normal_strength": 0.35,
+    "tintable": false,
+    "ior": 1.46,
+    "transmission": 0,
+    "apply_to": [
+      "wall",
+      "floor",
+      "furniture_frame",
+      "tabletop"
+    ],
+    "maps": {
+      "basecolor": "basecolor.png",
+      "normal": "normal.png",
+      "roughness": "roughness.png",
+      "height": "height.png",
+      "preview": "preview.png"
+    },
+    "notes": "AI colour sample may contain residual light/shading; upsampled draft, not true HD. Normal, height, roughness and real-world scale are estimated. Mirror tiling can repeat visibly. Do not apply height as displacement without review.",
+    "group": 2,
+    "mm": 1400.0,
+    "color": "#ffffff",
+    "preview": "/local/materials/materials/wood_05/preview.png",
+    "urls": {
+      "basecolor": "/local/materials/materials/wood_05/basecolor.png",
+      "normal": "/local/materials/materials/wood_05/normal.png",
+      "roughness": "/local/materials/materials/wood_05/roughness.png",
+      "height": "/local/materials/materials/wood_05/height.png",
+      "preview": "/local/materials/materials/wood_05/preview.png"
+    }
+  },
+  {
+    "id": "wood_06",
+    "name": "枫木",
+    "category": "wood",
+    "source": "AI_generated_flat_swatch",
+    "source_atlas": "flat_atlas.png",
+    "source_crop_xyxy": [
+      795,
+      157,
+      920,
+      222
+    ],
+    "source_resolution_px": [
+      125,
+      65
+    ],
+    "source_sha256": "f84f92113f27a8a03400027e4eaad0ec1e989aad878a3e1e5a1e5fa261841ff1",
+    "quality": "ai_swatch_draft_not_measured",
+    "tile_method": "mirror_quadrants",
+    "tile_size_m": [
+      1.4,
+      0.728
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      1,
+      1,
+      1
+    ],
+    "metallic": 0,
+    "roughness": 0.49,
+    "normal_strength": 0.35,
+    "tintable": false,
+    "ior": 1.46,
+    "transmission": 0,
+    "apply_to": [
+      "wall",
+      "floor",
+      "furniture_frame",
+      "tabletop"
+    ],
+    "maps": {
+      "basecolor": "basecolor.png",
+      "normal": "normal.png",
+      "roughness": "roughness.png",
+      "height": "height.png",
+      "preview": "preview.png"
+    },
+    "notes": "AI colour sample may contain residual light/shading; upsampled draft, not true HD. Normal, height, roughness and real-world scale are estimated. Mirror tiling can repeat visibly. Do not apply height as displacement without review.",
+    "group": 2,
+    "mm": 1400.0,
+    "color": "#ffffff",
+    "preview": "/local/materials/materials/wood_06/preview.png",
+    "urls": {
+      "basecolor": "/local/materials/materials/wood_06/basecolor.png",
+      "normal": "/local/materials/materials/wood_06/normal.png",
+      "roughness": "/local/materials/materials/wood_06/roughness.png",
+      "height": "/local/materials/materials/wood_06/height.png",
+      "preview": "/local/materials/materials/wood_06/preview.png"
+    }
+  },
+  {
+    "id": "wood_07",
+    "name": "樱桃木",
+    "category": "wood",
+    "source": "AI_generated_flat_swatch",
+    "source_atlas": "flat_atlas.png",
+    "source_crop_xyxy": [
+      944,
+      157,
+      1069,
+      222
+    ],
+    "source_resolution_px": [
+      125,
+      65
+    ],
+    "source_sha256": "01f97860803d4c9103e2c9c39076a5fa6f3f131829ddd3543401d7a7e2a6d8f9",
+    "quality": "ai_swatch_draft_not_measured",
+    "tile_method": "mirror_quadrants",
+    "tile_size_m": [
+      1.4,
+      0.728
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      1,
+      1,
+      1
+    ],
+    "metallic": 0,
+    "roughness": 0.49,
+    "normal_strength": 0.35,
+    "tintable": false,
+    "ior": 1.46,
+    "transmission": 0,
+    "apply_to": [
+      "wall",
+      "floor",
+      "furniture_frame",
+      "tabletop"
+    ],
+    "maps": {
+      "basecolor": "basecolor.png",
+      "normal": "normal.png",
+      "roughness": "roughness.png",
+      "height": "height.png",
+      "preview": "preview.png"
+    },
+    "notes": "AI colour sample may contain residual light/shading; upsampled draft, not true HD. Normal, height, roughness and real-world scale are estimated. Mirror tiling can repeat visibly. Do not apply height as displacement without review.",
+    "group": 2,
+    "mm": 1400.0,
+    "color": "#ffffff",
+    "preview": "/local/materials/materials/wood_07/preview.png",
+    "urls": {
+      "basecolor": "/local/materials/materials/wood_07/basecolor.png",
+      "normal": "/local/materials/materials/wood_07/normal.png",
+      "roughness": "/local/materials/materials/wood_07/roughness.png",
+      "height": "/local/materials/materials/wood_07/height.png",
+      "preview": "/local/materials/materials/wood_07/preview.png"
+    }
+  },
+  {
+    "id": "wood_08",
+    "name": "柚木",
+    "category": "wood",
+    "source": "AI_generated_flat_swatch",
+    "source_atlas": "flat_atlas.png",
+    "source_crop_xyxy": [
+      1092,
+      157,
+      1217,
+      222
+    ],
+    "source_resolution_px": [
+      125,
+      65
+    ],
+    "source_sha256": "6ce6921b3f1b71771b58a1a31fc4446b9ea5a152db9e7bb5684f625e5c82b36f",
+    "quality": "ai_swatch_draft_not_measured",
+    "tile_method": "mirror_quadrants",
+    "tile_size_m": [
+      1.4,
+      0.728
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      1,
+      1,
+      1
+    ],
+    "metallic": 0,
+    "roughness": 0.49,
+    "normal_strength": 0.35,
+    "tintable": false,
+    "ior": 1.46,
+    "transmission": 0,
+    "apply_to": [
+      "wall",
+      "floor",
+      "furniture_frame",
+      "tabletop"
+    ],
+    "maps": {
+      "basecolor": "basecolor.png",
+      "normal": "normal.png",
+      "roughness": "roughness.png",
+      "height": "height.png",
+      "preview": "preview.png"
+    },
+    "notes": "AI colour sample may contain residual light/shading; upsampled draft, not true HD. Normal, height, roughness and real-world scale are estimated. Mirror tiling can repeat visibly. Do not apply height as displacement without review.",
+    "group": 2,
+    "mm": 1400.0,
+    "color": "#ffffff",
+    "preview": "/local/materials/materials/wood_08/preview.png",
+    "urls": {
+      "basecolor": "/local/materials/materials/wood_08/basecolor.png",
+      "normal": "/local/materials/materials/wood_08/normal.png",
+      "roughness": "/local/materials/materials/wood_08/roughness.png",
+      "height": "/local/materials/materials/wood_08/height.png",
+      "preview": "/local/materials/materials/wood_08/preview.png"
+    }
+  },
+  {
+    "id": "wood_09",
+    "name": "灰橡木",
+    "category": "wood",
+    "source": "AI_generated_flat_swatch",
+    "source_atlas": "flat_atlas.png",
+    "source_crop_xyxy": [
+      1240,
+      157,
+      1365,
+      222
+    ],
+    "source_resolution_px": [
+      125,
+      65
+    ],
+    "source_sha256": "fb8a89929c9a8ff2ece29abed45e05cae9cc954010e4fad3db70504d436e8c0c",
+    "quality": "ai_swatch_draft_not_measured",
+    "tile_method": "mirror_quadrants",
+    "tile_size_m": [
+      1.4,
+      0.728
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      1,
+      1,
+      1
+    ],
+    "metallic": 0,
+    "roughness": 0.49,
+    "normal_strength": 0.35,
+    "tintable": false,
+    "ior": 1.46,
+    "transmission": 0,
+    "apply_to": [
+      "wall",
+      "floor",
+      "furniture_frame",
+      "tabletop"
+    ],
+    "maps": {
+      "basecolor": "basecolor.png",
+      "normal": "normal.png",
+      "roughness": "roughness.png",
+      "height": "height.png",
+      "preview": "preview.png"
+    },
+    "notes": "AI colour sample may contain residual light/shading; upsampled draft, not true HD. Normal, height, roughness and real-world scale are estimated. Mirror tiling can repeat visibly. Do not apply height as displacement without review.",
+    "group": 2,
+    "mm": 1400.0,
+    "color": "#ffffff",
+    "preview": "/local/materials/materials/wood_09/preview.png",
+    "urls": {
+      "basecolor": "/local/materials/materials/wood_09/basecolor.png",
+      "normal": "/local/materials/materials/wood_09/normal.png",
+      "roughness": "/local/materials/materials/wood_09/roughness.png",
+      "height": "/local/materials/materials/wood_09/height.png",
+      "preview": "/local/materials/materials/wood_09/preview.png"
+    }
+  },
+  {
+    "id": "wood_10",
+    "name": "炭黑木",
+    "category": "wood",
+    "source": "AI_generated_flat_swatch",
+    "source_atlas": "flat_atlas.png",
+    "source_crop_xyxy": [
+      1389,
+      157,
+      1514,
+      222
+    ],
+    "source_resolution_px": [
+      125,
+      65
+    ],
+    "source_sha256": "e008dfa8966b9b63fb8c472fec965e9b1c9328e8456fa681de7092fdc8f531f0",
+    "quality": "ai_swatch_draft_not_measured",
+    "tile_method": "mirror_quadrants",
+    "tile_size_m": [
+      1.4,
+      0.728
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      1,
+      1,
+      1
+    ],
+    "metallic": 0,
+    "roughness": 0.49,
+    "normal_strength": 0.35,
+    "tintable": false,
+    "ior": 1.46,
+    "transmission": 0,
+    "apply_to": [
+      "wall",
+      "floor",
+      "furniture_frame",
+      "tabletop"
+    ],
+    "maps": {
+      "basecolor": "basecolor.png",
+      "normal": "normal.png",
+      "roughness": "roughness.png",
+      "height": "height.png",
+      "preview": "preview.png"
+    },
+    "notes": "AI colour sample may contain residual light/shading; upsampled draft, not true HD. Normal, height, roughness and real-world scale are estimated. Mirror tiling can repeat visibly. Do not apply height as displacement without review.",
+    "group": 2,
+    "mm": 1400.0,
+    "color": "#ffffff",
+    "preview": "/local/materials/materials/wood_10/preview.png",
+    "urls": {
+      "basecolor": "/local/materials/materials/wood_10/basecolor.png",
+      "normal": "/local/materials/materials/wood_10/normal.png",
+      "roughness": "/local/materials/materials/wood_10/roughness.png",
+      "height": "/local/materials/materials/wood_10/height.png",
+      "preview": "/local/materials/materials/wood_10/preview.png"
+    }
+  },
+  {
+    "id": "stone_01",
+    "name": "卡拉拉白纹石",
+    "category": "stone",
+    "source": "AI_generated_flat_swatch",
+    "source_atlas": "flat_atlas.png",
+    "source_crop_xyxy": [
+      26,
+      306,
+      151,
+      371
+    ],
+    "source_resolution_px": [
+      125,
+      65
+    ],
+    "source_sha256": "7cad4d2913b672facd707c48c72df64aae0c12dd52037bc64f9e3aaf82ef092c",
+    "quality": "ai_swatch_draft_not_measured",
+    "tile_method": "mirror_quadrants",
+    "tile_size_m": [
+      1.7,
+      0.884
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      1,
+      1,
+      1
+    ],
+    "metallic": 0,
+    "roughness": 0.27,
+    "normal_strength": 0.35,
+    "tintable": false,
+    "ior": 1.46,
+    "transmission": 0,
+    "apply_to": [
+      "wall",
+      "floor",
+      "tabletop"
+    ],
+    "maps": {
+      "basecolor": "basecolor.png",
+      "normal": "normal.png",
+      "roughness": "roughness.png",
+      "height": "height.png",
+      "preview": "preview.png"
+    },
+    "notes": "AI colour sample may contain residual light/shading; upsampled draft, not true HD. Normal, height, roughness and real-world scale are estimated. Mirror tiling can repeat visibly. Do not apply height as displacement without review.",
+    "group": 3,
+    "mm": 1700.0,
+    "color": "#ffffff",
+    "preview": "/local/materials/materials/stone_01/preview.png",
+    "urls": {
+      "basecolor": "/local/materials/materials/stone_01/basecolor.png",
+      "normal": "/local/materials/materials/stone_01/normal.png",
+      "roughness": "/local/materials/materials/stone_01/roughness.png",
+      "height": "/local/materials/materials/stone_01/height.png",
+      "preview": "/local/materials/materials/stone_01/preview.png"
+    }
+  },
+  {
+    "id": "stone_02",
+    "name": "暖金纹石",
+    "category": "stone",
+    "source": "AI_generated_flat_swatch",
+    "source_atlas": "flat_atlas.png",
+    "source_crop_xyxy": [
+      174,
+      306,
+      299,
+      371
+    ],
+    "source_resolution_px": [
+      125,
+      65
+    ],
+    "source_sha256": "6a94699f0b4639a9c2d31750e7b3767e92ea6a1da7b8ac9d1a20f33e82e63e5a",
+    "quality": "ai_swatch_draft_not_measured",
+    "tile_method": "mirror_quadrants",
+    "tile_size_m": [
+      1.7,
+      0.884
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      1,
+      1,
+      1
+    ],
+    "metallic": 0,
+    "roughness": 0.3,
+    "normal_strength": 0.35,
+    "tintable": false,
+    "ior": 1.46,
+    "transmission": 0,
+    "apply_to": [
+      "wall",
+      "floor",
+      "tabletop"
+    ],
+    "maps": {
+      "basecolor": "basecolor.png",
+      "normal": "normal.png",
+      "roughness": "roughness.png",
+      "height": "height.png",
+      "preview": "preview.png"
+    },
+    "notes": "AI colour sample may contain residual light/shading; upsampled draft, not true HD. Normal, height, roughness and real-world scale are estimated. Mirror tiling can repeat visibly. Do not apply height as displacement without review.",
+    "group": 3,
+    "mm": 1700.0,
+    "color": "#ffffff",
+    "preview": "/local/materials/materials/stone_02/preview.png",
+    "urls": {
+      "basecolor": "/local/materials/materials/stone_02/basecolor.png",
+      "normal": "/local/materials/materials/stone_02/normal.png",
+      "roughness": "/local/materials/materials/stone_02/roughness.png",
+      "height": "/local/materials/materials/stone_02/height.png",
+      "preview": "/local/materials/materials/stone_02/preview.png"
+    }
+  },
+  {
+    "id": "stone_03",
+    "name": "灰网纹石",
+    "category": "stone",
+    "source": "AI_generated_flat_swatch",
+    "source_atlas": "flat_atlas.png",
+    "source_crop_xyxy": [
+      322,
+      306,
+      447,
+      371
+    ],
+    "source_resolution_px": [
+      125,
+      65
+    ],
+    "source_sha256": "8ac5b20509419c49ca0a4cffe15b5c972bcd46b8a1f7ac8520bf31e228a48224",
+    "quality": "ai_swatch_draft_not_measured",
+    "tile_method": "mirror_quadrants",
+    "tile_size_m": [
+      1.7,
+      0.884
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      1,
+      1,
+      1
+    ],
+    "metallic": 0,
+    "roughness": 0.38,
+    "normal_strength": 0.35,
+    "tintable": false,
+    "ior": 1.46,
+    "transmission": 0,
+    "apply_to": [
+      "wall",
+      "floor",
+      "tabletop"
+    ],
+    "maps": {
+      "basecolor": "basecolor.png",
+      "normal": "normal.png",
+      "roughness": "roughness.png",
+      "height": "height.png",
+      "preview": "preview.png"
+    },
+    "notes": "AI colour sample may contain residual light/shading; upsampled draft, not true HD. Normal, height, roughness and real-world scale are estimated. Mirror tiling can repeat visibly. Do not apply height as displacement without review.",
+    "group": 3,
+    "mm": 1700.0,
+    "color": "#ffffff",
+    "preview": "/local/materials/materials/stone_03/preview.png",
+    "urls": {
+      "basecolor": "/local/materials/materials/stone_03/basecolor.png",
+      "normal": "/local/materials/materials/stone_03/normal.png",
+      "roughness": "/local/materials/materials/stone_03/roughness.png",
+      "height": "/local/materials/materials/stone_03/height.png",
+      "preview": "/local/materials/materials/stone_03/preview.png"
+    }
+  },
+  {
+    "id": "stone_04",
+    "name": "淡白纹石",
+    "category": "stone",
+    "source": "AI_generated_flat_swatch",
+    "source_atlas": "flat_atlas.png",
+    "source_crop_xyxy": [
+      470,
+      306,
+      595,
+      371
+    ],
+    "source_resolution_px": [
+      125,
+      65
+    ],
+    "source_sha256": "d2e732dd00261b6c53846e93e94d1a6b3a1115c7ebd23d0babf0b907ef56f344",
+    "quality": "ai_swatch_draft_not_measured",
+    "tile_method": "mirror_quadrants",
+    "tile_size_m": [
+      1.7,
+      0.884
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      1,
+      1,
+      1
+    ],
+    "metallic": 0,
+    "roughness": 0.32,
+    "normal_strength": 0.35,
+    "tintable": false,
+    "ior": 1.46,
+    "transmission": 0,
+    "apply_to": [
+      "wall",
+      "floor",
+      "tabletop"
+    ],
+    "maps": {
+      "basecolor": "basecolor.png",
+      "normal": "normal.png",
+      "roughness": "roughness.png",
+      "height": "height.png",
+      "preview": "preview.png"
+    },
+    "notes": "AI colour sample may contain residual light/shading; upsampled draft, not true HD. Normal, height, roughness and real-world scale are estimated. Mirror tiling can repeat visibly. Do not apply height as displacement without review.",
+    "group": 3,
+    "mm": 1700.0,
+    "color": "#ffffff",
+    "preview": "/local/materials/materials/stone_04/preview.png",
+    "urls": {
+      "basecolor": "/local/materials/materials/stone_04/basecolor.png",
+      "normal": "/local/materials/materials/stone_04/normal.png",
+      "roughness": "/local/materials/materials/stone_04/roughness.png",
+      "height": "/local/materials/materials/stone_04/height.png",
+      "preview": "/local/materials/materials/stone_04/preview.png"
+    }
+  },
+  {
+    "id": "stone_05",
+    "name": "黑金纹石",
+    "category": "stone",
+    "source": "AI_generated_flat_swatch",
+    "source_atlas": "flat_atlas.png",
+    "source_crop_xyxy": [
+      619,
+      306,
+      744,
+      371
+    ],
+    "source_resolution_px": [
+      125,
+      65
+    ],
+    "source_sha256": "5ec513acbf26de6a71521953fd578e96fbcb58725bc9a933945965947500c80a",
+    "quality": "ai_swatch_draft_not_measured",
+    "tile_method": "mirror_quadrants",
+    "tile_size_m": [
+      1.7,
+      0.884
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      1,
+      1,
+      1
+    ],
+    "metallic": 0,
+    "roughness": 0.24,
+    "normal_strength": 0.35,
+    "tintable": false,
+    "ior": 1.46,
+    "transmission": 0,
+    "apply_to": [
+      "wall",
+      "floor",
+      "tabletop"
+    ],
+    "maps": {
+      "basecolor": "basecolor.png",
+      "normal": "normal.png",
+      "roughness": "roughness.png",
+      "height": "height.png",
+      "preview": "preview.png"
+    },
+    "notes": "AI colour sample may contain residual light/shading; upsampled draft, not true HD. Normal, height, roughness and real-world scale are estimated. Mirror tiling can repeat visibly. Do not apply height as displacement without review.",
+    "group": 3,
+    "mm": 1700.0,
+    "color": "#ffffff",
+    "preview": "/local/materials/materials/stone_05/preview.png",
+    "urls": {
+      "basecolor": "/local/materials/materials/stone_05/basecolor.png",
+      "normal": "/local/materials/materials/stone_05/normal.png",
+      "roughness": "/local/materials/materials/stone_05/roughness.png",
+      "height": "/local/materials/materials/stone_05/height.png",
+      "preview": "/local/materials/materials/stone_05/preview.png"
+    }
+  },
+  {
+    "id": "stone_06",
+    "name": "洞石",
+    "category": "stone",
+    "source": "AI_generated_flat_swatch",
+    "source_atlas": "flat_atlas.png",
+    "source_crop_xyxy": [
+      26,
+      416,
+      151,
+      481
+    ],
+    "source_resolution_px": [
+      125,
+      65
+    ],
+    "source_sha256": "aed1907f3c5c20226a5698357553b6c3075bf69b42c713edf8fbdc4a05c054ef",
+    "quality": "ai_swatch_draft_not_measured",
+    "tile_method": "mirror_quadrants",
+    "tile_size_m": [
+      1.7,
+      0.884
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      1,
+      1,
+      1
+    ],
+    "metallic": 0,
+    "roughness": 0.67,
+    "normal_strength": 0.35,
+    "tintable": false,
+    "ior": 1.46,
+    "transmission": 0,
+    "apply_to": [
+      "wall",
+      "floor",
+      "tabletop"
+    ],
+    "maps": {
+      "basecolor": "basecolor.png",
+      "normal": "normal.png",
+      "roughness": "roughness.png",
+      "height": "height.png",
+      "preview": "preview.png"
+    },
+    "notes": "AI colour sample may contain residual light/shading; upsampled draft, not true HD. Normal, height, roughness and real-world scale are estimated. Mirror tiling can repeat visibly. Do not apply height as displacement without review.",
+    "group": 3,
+    "mm": 1700.0,
+    "color": "#ffffff",
+    "preview": "/local/materials/materials/stone_06/preview.png",
+    "urls": {
+      "basecolor": "/local/materials/materials/stone_06/basecolor.png",
+      "normal": "/local/materials/materials/stone_06/normal.png",
+      "roughness": "/local/materials/materials/stone_06/roughness.png",
+      "height": "/local/materials/materials/stone_06/height.png",
+      "preview": "/local/materials/materials/stone_06/preview.png"
+    }
+  },
+  {
+    "id": "stone_07",
+    "name": "砂岩",
+    "category": "stone",
+    "source": "AI_generated_flat_swatch",
+    "source_atlas": "flat_atlas.png",
+    "source_crop_xyxy": [
+      174,
+      416,
+      299,
+      481
+    ],
+    "source_resolution_px": [
+      125,
+      65
+    ],
+    "source_sha256": "d44fef71f32a8be63aabdcaa1777154158d52567291152c5678a752816068cd3",
+    "quality": "ai_swatch_draft_not_measured",
+    "tile_method": "mirror_quadrants",
+    "tile_size_m": [
+      1.7,
+      0.884
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      1,
+      1,
+      1
+    ],
+    "metallic": 0,
+    "roughness": 0.72,
+    "normal_strength": 0.35,
+    "tintable": false,
+    "ior": 1.46,
+    "transmission": 0,
+    "apply_to": [
+      "wall",
+      "floor",
+      "tabletop"
+    ],
+    "maps": {
+      "basecolor": "basecolor.png",
+      "normal": "normal.png",
+      "roughness": "roughness.png",
+      "height": "height.png",
+      "preview": "preview.png"
+    },
+    "notes": "AI colour sample may contain residual light/shading; upsampled draft, not true HD. Normal, height, roughness and real-world scale are estimated. Mirror tiling can repeat visibly. Do not apply height as displacement without review.",
+    "group": 3,
+    "mm": 1700.0,
+    "color": "#ffffff",
+    "preview": "/local/materials/materials/stone_07/preview.png",
+    "urls": {
+      "basecolor": "/local/materials/materials/stone_07/basecolor.png",
+      "normal": "/local/materials/materials/stone_07/normal.png",
+      "roughness": "/local/materials/materials/stone_07/roughness.png",
+      "height": "/local/materials/materials/stone_07/height.png",
+      "preview": "/local/materials/materials/stone_07/preview.png"
+    }
+  },
+  {
+    "id": "stone_08",
+    "name": "米色石灰岩",
+    "category": "stone",
+    "source": "AI_generated_flat_swatch",
+    "source_atlas": "flat_atlas.png",
+    "source_crop_xyxy": [
+      322,
+      416,
+      447,
+      481
+    ],
+    "source_resolution_px": [
+      125,
+      65
+    ],
+    "source_sha256": "a2ebce5ed27df89c733db2a9765820511b43494978b050b14301dacf050d1155",
+    "quality": "ai_swatch_draft_not_measured",
+    "tile_method": "mirror_quadrants",
+    "tile_size_m": [
+      1.7,
+      0.884
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      1,
+      1,
+      1
+    ],
+    "metallic": 0,
+    "roughness": 0.55,
+    "normal_strength": 0.35,
+    "tintable": false,
+    "ior": 1.46,
+    "transmission": 0,
+    "apply_to": [
+      "wall",
+      "floor",
+      "tabletop"
+    ],
+    "maps": {
+      "basecolor": "basecolor.png",
+      "normal": "normal.png",
+      "roughness": "roughness.png",
+      "height": "height.png",
+      "preview": "preview.png"
+    },
+    "notes": "AI colour sample may contain residual light/shading; upsampled draft, not true HD. Normal, height, roughness and real-world scale are estimated. Mirror tiling can repeat visibly. Do not apply height as displacement without review.",
+    "group": 3,
+    "mm": 1700.0,
+    "color": "#ffffff",
+    "preview": "/local/materials/materials/stone_08/preview.png",
+    "urls": {
+      "basecolor": "/local/materials/materials/stone_08/basecolor.png",
+      "normal": "/local/materials/materials/stone_08/normal.png",
+      "roughness": "/local/materials/materials/stone_08/roughness.png",
+      "height": "/local/materials/materials/stone_08/height.png",
+      "preview": "/local/materials/materials/stone_08/preview.png"
+    }
+  },
+  {
+    "id": "stone_09",
+    "name": "深灰石材",
+    "category": "stone",
+    "source": "AI_generated_flat_swatch",
+    "source_atlas": "flat_atlas.png",
+    "source_crop_xyxy": [
+      470,
+      416,
+      595,
+      481
+    ],
+    "source_resolution_px": [
+      125,
+      65
+    ],
+    "source_sha256": "4045794990e17de2557fef986fecaf8281784fcff3552815308f51b88dbd34ed",
+    "quality": "ai_swatch_draft_not_measured",
+    "tile_method": "mirror_quadrants",
+    "tile_size_m": [
+      1.7,
+      0.884
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      1,
+      1,
+      1
+    ],
+    "metallic": 0,
+    "roughness": 0.63,
+    "normal_strength": 0.35,
+    "tintable": false,
+    "ior": 1.46,
+    "transmission": 0,
+    "apply_to": [
+      "wall",
+      "floor",
+      "tabletop"
+    ],
+    "maps": {
+      "basecolor": "basecolor.png",
+      "normal": "normal.png",
+      "roughness": "roughness.png",
+      "height": "height.png",
+      "preview": "preview.png"
+    },
+    "notes": "AI colour sample may contain residual light/shading; upsampled draft, not true HD. Normal, height, roughness and real-world scale are estimated. Mirror tiling can repeat visibly. Do not apply height as displacement without review.",
+    "group": 3,
+    "mm": 1700.0,
+    "color": "#ffffff",
+    "preview": "/local/materials/materials/stone_09/preview.png",
+    "urls": {
+      "basecolor": "/local/materials/materials/stone_09/basecolor.png",
+      "normal": "/local/materials/materials/stone_09/normal.png",
+      "roughness": "/local/materials/materials/stone_09/roughness.png",
+      "height": "/local/materials/materials/stone_09/height.png",
+      "preview": "/local/materials/materials/stone_09/preview.png"
+    }
+  },
+  {
+    "id": "stone_10",
+    "name": "火山石",
+    "category": "stone",
+    "source": "AI_generated_flat_swatch",
+    "source_atlas": "flat_atlas.png",
+    "source_crop_xyxy": [
+      619,
+      416,
+      744,
+      481
+    ],
+    "source_resolution_px": [
+      125,
+      65
+    ],
+    "source_sha256": "1afe7400b8bc2e0d50b831e251126d52c09737a2d8eddf54da3cbe8bdc6a61be",
+    "quality": "ai_swatch_draft_not_measured",
+    "tile_method": "mirror_quadrants",
+    "tile_size_m": [
+      1.7,
+      0.884
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      1,
+      1,
+      1
+    ],
+    "metallic": 0,
+    "roughness": 0.78,
+    "normal_strength": 0.35,
+    "tintable": false,
+    "ior": 1.46,
+    "transmission": 0,
+    "apply_to": [
+      "wall",
+      "floor",
+      "tabletop"
+    ],
+    "maps": {
+      "basecolor": "basecolor.png",
+      "normal": "normal.png",
+      "roughness": "roughness.png",
+      "height": "height.png",
+      "preview": "preview.png"
+    },
+    "notes": "AI colour sample may contain residual light/shading; upsampled draft, not true HD. Normal, height, roughness and real-world scale are estimated. Mirror tiling can repeat visibly. Do not apply height as displacement without review.",
+    "group": 3,
+    "mm": 1700.0,
+    "color": "#ffffff",
+    "preview": "/local/materials/materials/stone_10/preview.png",
+    "urls": {
+      "basecolor": "/local/materials/materials/stone_10/basecolor.png",
+      "normal": "/local/materials/materials/stone_10/normal.png",
+      "roughness": "/local/materials/materials/stone_10/roughness.png",
+      "height": "/local/materials/materials/stone_10/height.png",
+      "preview": "/local/materials/materials/stone_10/preview.png"
+    }
+  },
+  {
+    "id": "tile_01",
+    "name": "哑光水泥砖",
+    "category": "tile",
+    "source": "AI_generated_flat_swatch",
+    "source_atlas": "flat_atlas.png",
+    "source_crop_xyxy": [
+      795,
+      306,
+      920,
+      371
+    ],
+    "source_resolution_px": [
+      125,
+      65
+    ],
+    "source_sha256": "f5a9ecd63e2af2bc42342151d287d1e35a1da1fade1fc9b13b161e6b089aea27",
+    "quality": "ai_swatch_draft_not_measured",
+    "tile_method": "mirror_quadrants",
+    "tile_size_m": [
+      1.2,
+      0.624
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      1,
+      1,
+      1
+    ],
+    "metallic": 0,
+    "roughness": 0.24,
+    "normal_strength": 0.35,
+    "tintable": false,
+    "ior": 1.46,
+    "transmission": 0,
+    "apply_to": [
+      "floor",
+      "wall"
+    ],
+    "maps": {
+      "basecolor": "basecolor.png",
+      "normal": "normal.png",
+      "roughness": "roughness.png",
+      "height": "height.png",
+      "preview": "preview.png"
+    },
+    "notes": "AI colour sample may contain residual light/shading; upsampled draft, not true HD. Normal, height, roughness and real-world scale are estimated. Mirror tiling can repeat visibly. Do not apply height as displacement without review.",
+    "group": 8,
+    "mm": 1200.0,
+    "color": "#ffffff",
+    "preview": "/local/materials/materials/tile_01/preview.png",
+    "urls": {
+      "basecolor": "/local/materials/materials/tile_01/basecolor.png",
+      "normal": "/local/materials/materials/tile_01/normal.png",
+      "roughness": "/local/materials/materials/tile_01/roughness.png",
+      "height": "/local/materials/materials/tile_01/height.png",
+      "preview": "/local/materials/materials/tile_01/preview.png"
+    }
+  },
+  {
+    "id": "tile_02",
+    "name": "柔光仿石砖",
+    "category": "tile",
+    "source": "AI_generated_flat_swatch",
+    "source_atlas": "flat_atlas.png",
+    "source_crop_xyxy": [
+      944,
+      306,
+      1069,
+      371
+    ],
+    "source_resolution_px": [
+      125,
+      65
+    ],
+    "source_sha256": "3cf58b76629d8ad754f24fec575e1c89596b6db747c6258a75f293dc571bfb06",
+    "quality": "ai_swatch_draft_not_measured",
+    "tile_method": "mirror_quadrants",
+    "tile_size_m": [
+      1.2,
+      0.624
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      1,
+      1,
+      1
+    ],
+    "metallic": 0,
+    "roughness": 0.37,
+    "normal_strength": 0.35,
+    "tintable": false,
+    "ior": 1.46,
+    "transmission": 0,
+    "apply_to": [
+      "floor",
+      "wall"
+    ],
+    "maps": {
+      "basecolor": "basecolor.png",
+      "normal": "normal.png",
+      "roughness": "roughness.png",
+      "height": "height.png",
+      "preview": "preview.png"
+    },
+    "notes": "AI colour sample may contain residual light/shading; upsampled draft, not true HD. Normal, height, roughness and real-world scale are estimated. Mirror tiling can repeat visibly. Do not apply height as displacement without review.",
+    "group": 8,
+    "mm": 1200.0,
+    "color": "#ffffff",
+    "preview": "/local/materials/materials/tile_02/preview.png",
+    "urls": {
+      "basecolor": "/local/materials/materials/tile_02/basecolor.png",
+      "normal": "/local/materials/materials/tile_02/normal.png",
+      "roughness": "/local/materials/materials/tile_02/roughness.png",
+      "height": "/local/materials/materials/tile_02/height.png",
+      "preview": "/local/materials/materials/tile_02/preview.png"
+    }
+  },
+  {
+    "id": "tile_03",
+    "name": "大理石纹瓷砖",
+    "category": "tile",
+    "source": "AI_generated_flat_swatch",
+    "source_atlas": "flat_atlas.png",
+    "source_crop_xyxy": [
+      1092,
+      306,
+      1217,
+      371
+    ],
+    "source_resolution_px": [
+      125,
+      65
+    ],
+    "source_sha256": "2c7b32e0c5e417a9378d37463069276af4e8cd650325c065906248ff90e3a400",
+    "quality": "ai_swatch_draft_not_measured",
+    "tile_method": "mirror_quadrants",
+    "tile_size_m": [
+      1.2,
+      0.624
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      1,
+      1,
+      1
+    ],
+    "metallic": 0,
+    "roughness": 0.28,
+    "normal_strength": 0.35,
+    "tintable": false,
+    "ior": 1.46,
+    "transmission": 0,
+    "apply_to": [
+      "floor",
+      "wall"
+    ],
+    "maps": {
+      "basecolor": "basecolor.png",
+      "normal": "normal.png",
+      "roughness": "roughness.png",
+      "height": "height.png",
+      "preview": "preview.png"
+    },
+    "notes": "AI colour sample may contain residual light/shading; upsampled draft, not true HD. Normal, height, roughness and real-world scale are estimated. Mirror tiling can repeat visibly. Do not apply height as displacement without review.",
+    "group": 8,
+    "mm": 1200.0,
+    "color": "#ffffff",
+    "preview": "/local/materials/materials/tile_03/preview.png",
+    "urls": {
+      "basecolor": "/local/materials/materials/tile_03/basecolor.png",
+      "normal": "/local/materials/materials/tile_03/normal.png",
+      "roughness": "/local/materials/materials/tile_03/roughness.png",
+      "height": "/local/materials/materials/tile_03/height.png",
+      "preview": "/local/materials/materials/tile_03/preview.png"
+    }
+  },
+  {
+    "id": "tile_04",
+    "name": "浅水磨石砖",
+    "category": "tile",
+    "source": "AI_generated_flat_swatch",
+    "source_atlas": "flat_atlas.png",
+    "source_crop_xyxy": [
+      1240,
+      306,
+      1365,
+      371
+    ],
+    "source_resolution_px": [
+      125,
+      65
+    ],
+    "source_sha256": "802cf8a4699df6f0ad99d9d739cdb3f9530d5f0a30e68d56f09548910f4fa7c2",
+    "quality": "ai_swatch_draft_not_measured",
+    "tile_method": "mirror_quadrants",
+    "tile_size_m": [
+      1.2,
+      0.624
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      1,
+      1,
+      1
+    ],
+    "metallic": 0,
+    "roughness": 0.6,
+    "normal_strength": 0.35,
+    "tintable": false,
+    "ior": 1.46,
+    "transmission": 0,
+    "apply_to": [
+      "floor",
+      "wall"
+    ],
+    "maps": {
+      "basecolor": "basecolor.png",
+      "normal": "normal.png",
+      "roughness": "roughness.png",
+      "height": "height.png",
+      "preview": "preview.png"
+    },
+    "notes": "AI colour sample may contain residual light/shading; upsampled draft, not true HD. Normal, height, roughness and real-world scale are estimated. Mirror tiling can repeat visibly. Do not apply height as displacement without review.",
+    "group": 8,
+    "mm": 1200.0,
+    "color": "#ffffff",
+    "preview": "/local/materials/materials/tile_04/preview.png",
+    "urls": {
+      "basecolor": "/local/materials/materials/tile_04/basecolor.png",
+      "normal": "/local/materials/materials/tile_04/normal.png",
+      "roughness": "/local/materials/materials/tile_04/roughness.png",
+      "height": "/local/materials/materials/tile_04/height.png",
+      "preview": "/local/materials/materials/tile_04/preview.png"
+    }
+  },
+  {
+    "id": "tile_05",
+    "name": "细纹地砖",
+    "category": "tile",
+    "source": "AI_generated_flat_swatch",
+    "source_atlas": "flat_atlas.png",
+    "source_crop_xyxy": [
+      1389,
+      306,
+      1514,
+      371
+    ],
+    "source_resolution_px": [
+      125,
+      65
+    ],
+    "source_sha256": "e521db304f0fb7ba1f629295eb9c850d0a785b1a619872225e01a7dee9852f2e",
+    "quality": "ai_swatch_draft_not_measured",
+    "tile_method": "mirror_quadrants",
+    "tile_size_m": [
+      1.2,
+      0.624
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      1,
+      1,
+      1
+    ],
+    "metallic": 0,
+    "roughness": 0.71,
+    "normal_strength": 0.35,
+    "tintable": false,
+    "ior": 1.46,
+    "transmission": 0,
+    "apply_to": [
+      "floor",
+      "wall"
+    ],
+    "maps": {
+      "basecolor": "basecolor.png",
+      "normal": "normal.png",
+      "roughness": "roughness.png",
+      "height": "height.png",
+      "preview": "preview.png"
+    },
+    "notes": "AI colour sample may contain residual light/shading; upsampled draft, not true HD. Normal, height, roughness and real-world scale are estimated. Mirror tiling can repeat visibly. Do not apply height as displacement without review.",
+    "group": 8,
+    "mm": 1200.0,
+    "color": "#ffffff",
+    "preview": "/local/materials/materials/tile_05/preview.png",
+    "urls": {
+      "basecolor": "/local/materials/materials/tile_05/basecolor.png",
+      "normal": "/local/materials/materials/tile_05/normal.png",
+      "roughness": "/local/materials/materials/tile_05/roughness.png",
+      "height": "/local/materials/materials/tile_05/height.png",
+      "preview": "/local/materials/materials/tile_05/preview.png"
+    }
+  },
+  {
+    "id": "tile_06",
+    "name": "奶油色砖",
+    "category": "tile",
+    "source": "AI_generated_flat_swatch",
+    "source_atlas": "flat_atlas.png",
+    "source_crop_xyxy": [
+      795,
+      416,
+      920,
+      481
+    ],
+    "source_resolution_px": [
+      125,
+      65
+    ],
+    "source_sha256": "f615131727aeddb34a5665c3b98b37b80658bc6c5785d743dd0e830c38c61322",
+    "quality": "ai_swatch_draft_not_measured",
+    "tile_method": "mirror_quadrants",
+    "tile_size_m": [
+      1.2,
+      0.624
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      1,
+      1,
+      1
+    ],
+    "metallic": 0,
+    "roughness": 0.42,
+    "normal_strength": 0.35,
+    "tintable": false,
+    "ior": 1.46,
+    "transmission": 0,
+    "apply_to": [
+      "floor",
+      "wall"
+    ],
+    "maps": {
+      "basecolor": "basecolor.png",
+      "normal": "normal.png",
+      "roughness": "roughness.png",
+      "height": "height.png",
+      "preview": "preview.png"
+    },
+    "notes": "AI colour sample may contain residual light/shading; upsampled draft, not true HD. Normal, height, roughness and real-world scale are estimated. Mirror tiling can repeat visibly. Do not apply height as displacement without review.",
+    "group": 8,
+    "mm": 1200.0,
+    "color": "#ffffff",
+    "preview": "/local/materials/materials/tile_06/preview.png",
+    "urls": {
+      "basecolor": "/local/materials/materials/tile_06/basecolor.png",
+      "normal": "/local/materials/materials/tile_06/normal.png",
+      "roughness": "/local/materials/materials/tile_06/roughness.png",
+      "height": "/local/materials/materials/tile_06/height.png",
+      "preview": "/local/materials/materials/tile_06/preview.png"
+    }
+  },
+  {
+    "id": "tile_07",
+    "name": "灰调砖",
+    "category": "tile",
+    "source": "AI_generated_flat_swatch",
+    "source_atlas": "flat_atlas.png",
+    "source_crop_xyxy": [
+      944,
+      416,
+      1069,
+      481
+    ],
+    "source_resolution_px": [
+      125,
+      65
+    ],
+    "source_sha256": "35ace666c41b38312ae6986f80f43196e045037793bdd42bab29406860f5cea8",
+    "quality": "ai_swatch_draft_not_measured",
+    "tile_method": "mirror_quadrants",
+    "tile_size_m": [
+      1.2,
+      0.624
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      1,
+      1,
+      1
+    ],
+    "metallic": 0,
+    "roughness": 0.52,
+    "normal_strength": 0.35,
+    "tintable": false,
+    "ior": 1.46,
+    "transmission": 0,
+    "apply_to": [
+      "floor",
+      "wall"
+    ],
+    "maps": {
+      "basecolor": "basecolor.png",
+      "normal": "normal.png",
+      "roughness": "roughness.png",
+      "height": "height.png",
+      "preview": "preview.png"
+    },
+    "notes": "AI colour sample may contain residual light/shading; upsampled draft, not true HD. Normal, height, roughness and real-world scale are estimated. Mirror tiling can repeat visibly. Do not apply height as displacement without review.",
+    "group": 8,
+    "mm": 1200.0,
+    "color": "#ffffff",
+    "preview": "/local/materials/materials/tile_07/preview.png",
+    "urls": {
+      "basecolor": "/local/materials/materials/tile_07/basecolor.png",
+      "normal": "/local/materials/materials/tile_07/normal.png",
+      "roughness": "/local/materials/materials/tile_07/roughness.png",
+      "height": "/local/materials/materials/tile_07/height.png",
+      "preview": "/local/materials/materials/tile_07/preview.png"
+    }
+  },
+  {
+    "id": "tile_08",
+    "name": "暖灰砖",
+    "category": "tile",
+    "source": "AI_generated_flat_swatch",
+    "source_atlas": "flat_atlas.png",
+    "source_crop_xyxy": [
+      1092,
+      416,
+      1217,
+      481
+    ],
+    "source_resolution_px": [
+      125,
+      65
+    ],
+    "source_sha256": "313734d4cb59ec4b01af40dfd6750ede8eb6f27d4e6c8687191ca3543280b884",
+    "quality": "ai_swatch_draft_not_measured",
+    "tile_method": "mirror_quadrants",
+    "tile_size_m": [
+      1.2,
+      0.624
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      1,
+      1,
+      1
+    ],
+    "metallic": 0,
+    "roughness": 0.52,
+    "normal_strength": 0.35,
+    "tintable": false,
+    "ior": 1.46,
+    "transmission": 0,
+    "apply_to": [
+      "floor",
+      "wall"
+    ],
+    "maps": {
+      "basecolor": "basecolor.png",
+      "normal": "normal.png",
+      "roughness": "roughness.png",
+      "height": "height.png",
+      "preview": "preview.png"
+    },
+    "notes": "AI colour sample may contain residual light/shading; upsampled draft, not true HD. Normal, height, roughness and real-world scale are estimated. Mirror tiling can repeat visibly. Do not apply height as displacement without review.",
+    "group": 8,
+    "mm": 1200.0,
+    "color": "#ffffff",
+    "preview": "/local/materials/materials/tile_08/preview.png",
+    "urls": {
+      "basecolor": "/local/materials/materials/tile_08/basecolor.png",
+      "normal": "/local/materials/materials/tile_08/normal.png",
+      "roughness": "/local/materials/materials/tile_08/roughness.png",
+      "height": "/local/materials/materials/tile_08/height.png",
+      "preview": "/local/materials/materials/tile_08/preview.png"
+    }
+  },
+  {
+    "id": "tile_09",
+    "name": "深灰砖",
+    "category": "tile",
+    "source": "AI_generated_flat_swatch",
+    "source_atlas": "flat_atlas.png",
+    "source_crop_xyxy": [
+      1240,
+      416,
+      1365,
+      481
+    ],
+    "source_resolution_px": [
+      125,
+      65
+    ],
+    "source_sha256": "09865494a7fa59757d96257b6c2b73b3d6478db45024b1d0898a30e9166b54f9",
+    "quality": "ai_swatch_draft_not_measured",
+    "tile_method": "mirror_quadrants",
+    "tile_size_m": [
+      1.2,
+      0.624
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      1,
+      1,
+      1
+    ],
+    "metallic": 0,
+    "roughness": 0.56,
+    "normal_strength": 0.35,
+    "tintable": false,
+    "ior": 1.46,
+    "transmission": 0,
+    "apply_to": [
+      "floor",
+      "wall"
+    ],
+    "maps": {
+      "basecolor": "basecolor.png",
+      "normal": "normal.png",
+      "roughness": "roughness.png",
+      "height": "height.png",
+      "preview": "preview.png"
+    },
+    "notes": "AI colour sample may contain residual light/shading; upsampled draft, not true HD. Normal, height, roughness and real-world scale are estimated. Mirror tiling can repeat visibly. Do not apply height as displacement without review.",
+    "group": 8,
+    "mm": 1200.0,
+    "color": "#ffffff",
+    "preview": "/local/materials/materials/tile_09/preview.png",
+    "urls": {
+      "basecolor": "/local/materials/materials/tile_09/basecolor.png",
+      "normal": "/local/materials/materials/tile_09/normal.png",
+      "roughness": "/local/materials/materials/tile_09/roughness.png",
+      "height": "/local/materials/materials/tile_09/height.png",
+      "preview": "/local/materials/materials/tile_09/preview.png"
+    }
+  },
+  {
+    "id": "tile_10",
+    "name": "仿岩瓷砖",
+    "category": "tile",
+    "source": "AI_generated_flat_swatch",
+    "source_atlas": "flat_atlas.png",
+    "source_crop_xyxy": [
+      1389,
+      416,
+      1514,
+      481
+    ],
+    "source_resolution_px": [
+      125,
+      65
+    ],
+    "source_sha256": "af57840b0f606026e422aea66ac237d1a67034609cced14f9a7f9bd372474f44",
+    "quality": "ai_swatch_draft_not_measured",
+    "tile_method": "mirror_quadrants",
+    "tile_size_m": [
+      1.2,
+      0.624
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      1,
+      1,
+      1
+    ],
+    "metallic": 0,
+    "roughness": 0.58,
+    "normal_strength": 0.35,
+    "tintable": false,
+    "ior": 1.46,
+    "transmission": 0,
+    "apply_to": [
+      "floor",
+      "wall"
+    ],
+    "maps": {
+      "basecolor": "basecolor.png",
+      "normal": "normal.png",
+      "roughness": "roughness.png",
+      "height": "height.png",
+      "preview": "preview.png"
+    },
+    "notes": "AI colour sample may contain residual light/shading; upsampled draft, not true HD. Normal, height, roughness and real-world scale are estimated. Mirror tiling can repeat visibly. Do not apply height as displacement without review.",
+    "group": 8,
+    "mm": 1200.0,
+    "color": "#ffffff",
+    "preview": "/local/materials/materials/tile_10/preview.png",
+    "urls": {
+      "basecolor": "/local/materials/materials/tile_10/basecolor.png",
+      "normal": "/local/materials/materials/tile_10/normal.png",
+      "roughness": "/local/materials/materials/tile_10/roughness.png",
+      "height": "/local/materials/materials/tile_10/height.png",
+      "preview": "/local/materials/materials/tile_10/preview.png"
+    }
+  },
+  {
+    "id": "fabric_01",
+    "name": "米白亚麻",
+    "category": "fabric",
+    "source": "AI_generated_flat_swatch",
+    "source_atlas": "flat_atlas.png",
+    "source_crop_xyxy": [
+      26,
+      565,
+      151,
+      630
+    ],
+    "source_resolution_px": [
+      125,
+      65
+    ],
+    "source_sha256": "851fa89a90b5ff18dedb53dcddfc8ac6d2384fd06f207b06a3a89a3bd525e3c3",
+    "quality": "ai_swatch_draft_not_measured",
+    "tile_method": "mirror_quadrants",
+    "tile_size_m": [
+      0.36,
+      0.187
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      1,
+      1,
+      1
+    ],
+    "metallic": 0,
+    "roughness": 0.85,
+    "normal_strength": 0.35,
+    "tintable": false,
+    "ior": 1.46,
+    "transmission": 0,
+    "apply_to": [
+      "upholstery",
+      "curtain",
+      "bedding"
+    ],
+    "maps": {
+      "basecolor": "basecolor.png",
+      "normal": "normal.png",
+      "roughness": "roughness.png",
+      "height": "height.png",
+      "preview": "preview.png"
+    },
+    "notes": "AI colour sample may contain residual light/shading; upsampled draft, not true HD. Normal, height, roughness and real-world scale are estimated. Mirror tiling can repeat visibly. Do not apply height as displacement without review.",
+    "group": 4,
+    "mm": 360.0,
+    "color": "#ffffff",
+    "preview": "/local/materials/materials/fabric_01/preview.png",
+    "urls": {
+      "basecolor": "/local/materials/materials/fabric_01/basecolor.png",
+      "normal": "/local/materials/materials/fabric_01/normal.png",
+      "roughness": "/local/materials/materials/fabric_01/roughness.png",
+      "height": "/local/materials/materials/fabric_01/height.png",
+      "preview": "/local/materials/materials/fabric_01/preview.png"
+    }
+  },
+  {
+    "id": "fabric_02",
+    "name": "灰棉麻",
+    "category": "fabric",
+    "source": "AI_generated_flat_swatch",
+    "source_atlas": "flat_atlas.png",
+    "source_crop_xyxy": [
+      174,
+      565,
+      299,
+      630
+    ],
+    "source_resolution_px": [
+      125,
+      65
+    ],
+    "source_sha256": "d3f811af7778609944724b610ff13783ddfb2fe0e0b0e26fea212be853971e6d",
+    "quality": "ai_swatch_draft_not_measured",
+    "tile_method": "mirror_quadrants",
+    "tile_size_m": [
+      0.36,
+      0.187
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      1,
+      1,
+      1
+    ],
+    "metallic": 0,
+    "roughness": 0.85,
+    "normal_strength": 0.35,
+    "tintable": false,
+    "ior": 1.46,
+    "transmission": 0,
+    "apply_to": [
+      "upholstery",
+      "curtain",
+      "bedding"
+    ],
+    "maps": {
+      "basecolor": "basecolor.png",
+      "normal": "normal.png",
+      "roughness": "roughness.png",
+      "height": "height.png",
+      "preview": "preview.png"
+    },
+    "notes": "AI colour sample may contain residual light/shading; upsampled draft, not true HD. Normal, height, roughness and real-world scale are estimated. Mirror tiling can repeat visibly. Do not apply height as displacement without review.",
+    "group": 4,
+    "mm": 360.0,
+    "color": "#ffffff",
+    "preview": "/local/materials/materials/fabric_02/preview.png",
+    "urls": {
+      "basecolor": "/local/materials/materials/fabric_02/basecolor.png",
+      "normal": "/local/materials/materials/fabric_02/normal.png",
+      "roughness": "/local/materials/materials/fabric_02/roughness.png",
+      "height": "/local/materials/materials/fabric_02/height.png",
+      "preview": "/local/materials/materials/fabric_02/preview.png"
+    }
+  },
+  {
+    "id": "fabric_03",
+    "name": "粗花呢",
+    "category": "fabric",
+    "source": "AI_generated_flat_swatch",
+    "source_atlas": "flat_atlas.png",
+    "source_crop_xyxy": [
+      322,
+      565,
+      447,
+      630
+    ],
+    "source_resolution_px": [
+      125,
+      65
+    ],
+    "source_sha256": "6b9a917ebea207634002b5df4995f98514d7b2325133d18db101d0c0dd8138b5",
+    "quality": "ai_swatch_draft_not_measured",
+    "tile_method": "mirror_quadrants",
+    "tile_size_m": [
+      0.36,
+      0.187
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      1,
+      1,
+      1
+    ],
+    "metallic": 0,
+    "roughness": 0.85,
+    "normal_strength": 0.35,
+    "tintable": false,
+    "ior": 1.46,
+    "transmission": 0,
+    "apply_to": [
+      "upholstery",
+      "curtain",
+      "bedding"
+    ],
+    "maps": {
+      "basecolor": "basecolor.png",
+      "normal": "normal.png",
+      "roughness": "roughness.png",
+      "height": "height.png",
+      "preview": "preview.png"
+    },
+    "notes": "AI colour sample may contain residual light/shading; upsampled draft, not true HD. Normal, height, roughness and real-world scale are estimated. Mirror tiling can repeat visibly. Do not apply height as displacement without review.",
+    "group": 4,
+    "mm": 360.0,
+    "color": "#ffffff",
+    "preview": "/local/materials/materials/fabric_03/preview.png",
+    "urls": {
+      "basecolor": "/local/materials/materials/fabric_03/basecolor.png",
+      "normal": "/local/materials/materials/fabric_03/normal.png",
+      "roughness": "/local/materials/materials/fabric_03/roughness.png",
+      "height": "/local/materials/materials/fabric_03/height.png",
+      "preview": "/local/materials/materials/fabric_03/preview.png"
+    }
+  },
+  {
+    "id": "fabric_04",
+    "name": "米白羊羔绒",
+    "category": "fabric",
+    "source": "AI_generated_flat_swatch",
+    "source_atlas": "flat_atlas.png",
+    "source_crop_xyxy": [
+      470,
+      565,
+      595,
+      630
+    ],
+    "source_resolution_px": [
+      125,
+      65
+    ],
+    "source_sha256": "c3a4b1fde124aac0370bb5ee640c74d579d5943938cae8f6f93aa5c71e27b8d7",
+    "quality": "ai_swatch_draft_not_measured",
+    "tile_method": "mirror_quadrants",
+    "tile_size_m": [
+      0.36,
+      0.187
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      1,
+      1,
+      1
+    ],
+    "metallic": 0,
+    "roughness": 0.85,
+    "normal_strength": 0.35,
+    "tintable": false,
+    "ior": 1.46,
+    "transmission": 0,
+    "apply_to": [
+      "upholstery",
+      "curtain",
+      "bedding"
+    ],
+    "maps": {
+      "basecolor": "basecolor.png",
+      "normal": "normal.png",
+      "roughness": "roughness.png",
+      "height": "height.png",
+      "preview": "preview.png"
+    },
+    "notes": "AI colour sample may contain residual light/shading; upsampled draft, not true HD. Normal, height, roughness and real-world scale are estimated. Mirror tiling can repeat visibly. Do not apply height as displacement without review.",
+    "group": 4,
+    "mm": 360.0,
+    "color": "#ffffff",
+    "preview": "/local/materials/materials/fabric_04/preview.png",
+    "urls": {
+      "basecolor": "/local/materials/materials/fabric_04/basecolor.png",
+      "normal": "/local/materials/materials/fabric_04/normal.png",
+      "roughness": "/local/materials/materials/fabric_04/roughness.png",
+      "height": "/local/materials/materials/fabric_04/height.png",
+      "preview": "/local/materials/materials/fabric_04/preview.png"
+    }
+  },
+  {
+    "id": "fabric_05",
+    "name": "圈绒",
+    "category": "fabric",
+    "source": "AI_generated_flat_swatch",
+    "source_atlas": "flat_atlas.png",
+    "source_crop_xyxy": [
+      619,
+      565,
+      744,
+      630
+    ],
+    "source_resolution_px": [
+      125,
+      65
+    ],
+    "source_sha256": "eb9b8a62cf97e2e75843c3b9339f204f87e91be8a703f326056727ec02b2ec06",
+    "quality": "ai_swatch_draft_not_measured",
+    "tile_method": "mirror_quadrants",
+    "tile_size_m": [
+      0.36,
+      0.187
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      1,
+      1,
+      1
+    ],
+    "metallic": 0,
+    "roughness": 0.85,
+    "normal_strength": 0.35,
+    "tintable": false,
+    "ior": 1.46,
+    "transmission": 0,
+    "apply_to": [
+      "upholstery",
+      "curtain",
+      "bedding"
+    ],
+    "maps": {
+      "basecolor": "basecolor.png",
+      "normal": "normal.png",
+      "roughness": "roughness.png",
+      "height": "height.png",
+      "preview": "preview.png"
+    },
+    "notes": "AI colour sample may contain residual light/shading; upsampled draft, not true HD. Normal, height, roughness and real-world scale are estimated. Mirror tiling can repeat visibly. Do not apply height as displacement without review.",
+    "group": 4,
+    "mm": 360.0,
+    "color": "#ffffff",
+    "preview": "/local/materials/materials/fabric_05/preview.png",
+    "urls": {
+      "basecolor": "/local/materials/materials/fabric_05/basecolor.png",
+      "normal": "/local/materials/materials/fabric_05/normal.png",
+      "roughness": "/local/materials/materials/fabric_05/roughness.png",
+      "height": "/local/materials/materials/fabric_05/height.png",
+      "preview": "/local/materials/materials/fabric_05/preview.png"
+    }
+  },
+  {
+    "id": "fabric_06",
+    "name": "绿天鹅绒",
+    "category": "fabric",
+    "source": "AI_generated_flat_swatch",
+    "source_atlas": "flat_atlas.png",
+    "source_crop_xyxy": [
+      26,
+      673,
+      151,
+      738
+    ],
+    "source_resolution_px": [
+      125,
+      65
+    ],
+    "source_sha256": "8057642e46537047b3e0596983b2bee11c881d4cd79c2b1f466e4362356dfc47",
+    "quality": "ai_swatch_draft_not_measured",
+    "tile_method": "mirror_quadrants",
+    "tile_size_m": [
+      0.36,
+      0.187
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      1,
+      1,
+      1
+    ],
+    "metallic": 0,
+    "roughness": 0.85,
+    "normal_strength": 0.35,
+    "tintable": false,
+    "ior": 1.46,
+    "transmission": 0,
+    "apply_to": [
+      "upholstery",
+      "curtain",
+      "bedding"
+    ],
+    "maps": {
+      "basecolor": "basecolor.png",
+      "normal": "normal.png",
+      "roughness": "roughness.png",
+      "height": "height.png",
+      "preview": "preview.png"
+    },
+    "notes": "AI colour sample may contain residual light/shading; upsampled draft, not true HD. Normal, height, roughness and real-world scale are estimated. Mirror tiling can repeat visibly. Do not apply height as displacement without review.",
+    "group": 4,
+    "mm": 360.0,
+    "color": "#ffffff",
+    "preview": "/local/materials/materials/fabric_06/preview.png",
+    "urls": {
+      "basecolor": "/local/materials/materials/fabric_06/basecolor.png",
+      "normal": "/local/materials/materials/fabric_06/normal.png",
+      "roughness": "/local/materials/materials/fabric_06/roughness.png",
+      "height": "/local/materials/materials/fabric_06/height.png",
+      "preview": "/local/materials/materials/fabric_06/preview.png"
+    }
+  },
+  {
+    "id": "fabric_07",
+    "name": "灯芯绒",
+    "category": "fabric",
+    "source": "AI_generated_flat_swatch",
+    "source_atlas": "flat_atlas.png",
+    "source_crop_xyxy": [
+      174,
+      673,
+      299,
+      738
+    ],
+    "source_resolution_px": [
+      125,
+      65
+    ],
+    "source_sha256": "2882bc3de9b130856176135090169d18896f94bbccfe3e73ceb54c7825abe8c5",
+    "quality": "ai_swatch_draft_not_measured",
+    "tile_method": "mirror_quadrants",
+    "tile_size_m": [
+      0.36,
+      0.187
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      1,
+      1,
+      1
+    ],
+    "metallic": 0,
+    "roughness": 0.85,
+    "normal_strength": 0.35,
+    "tintable": false,
+    "ior": 1.46,
+    "transmission": 0,
+    "apply_to": [
+      "upholstery",
+      "curtain",
+      "bedding"
+    ],
+    "maps": {
+      "basecolor": "basecolor.png",
+      "normal": "normal.png",
+      "roughness": "roughness.png",
+      "height": "height.png",
+      "preview": "preview.png"
+    },
+    "notes": "AI colour sample may contain residual light/shading; upsampled draft, not true HD. Normal, height, roughness and real-world scale are estimated. Mirror tiling can repeat visibly. Do not apply height as displacement without review.",
+    "group": 4,
+    "mm": 360.0,
+    "color": "#ffffff",
+    "preview": "/local/materials/materials/fabric_07/preview.png",
+    "urls": {
+      "basecolor": "/local/materials/materials/fabric_07/basecolor.png",
+      "normal": "/local/materials/materials/fabric_07/normal.png",
+      "roughness": "/local/materials/materials/fabric_07/roughness.png",
+      "height": "/local/materials/materials/fabric_07/height.png",
+      "preview": "/local/materials/materials/fabric_07/preview.png"
+    }
+  },
+  {
+    "id": "fabric_08",
+    "name": "蓝细纹织物",
+    "category": "fabric",
+    "source": "AI_generated_flat_swatch",
+    "source_atlas": "flat_atlas.png",
+    "source_crop_xyxy": [
+      322,
+      673,
+      447,
+      738
+    ],
+    "source_resolution_px": [
+      125,
+      65
+    ],
+    "source_sha256": "87a99275635aab6efe7994d1e566d32809bc52e6a98e6cba58fe7a047d5aa77d",
+    "quality": "ai_swatch_draft_not_measured",
+    "tile_method": "mirror_quadrants",
+    "tile_size_m": [
+      0.36,
+      0.187
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      1,
+      1,
+      1
+    ],
+    "metallic": 0,
+    "roughness": 0.85,
+    "normal_strength": 0.35,
+    "tintable": false,
+    "ior": 1.46,
+    "transmission": 0,
+    "apply_to": [
+      "upholstery",
+      "curtain",
+      "bedding"
+    ],
+    "maps": {
+      "basecolor": "basecolor.png",
+      "normal": "normal.png",
+      "roughness": "roughness.png",
+      "height": "height.png",
+      "preview": "preview.png"
+    },
+    "notes": "AI colour sample may contain residual light/shading; upsampled draft, not true HD. Normal, height, roughness and real-world scale are estimated. Mirror tiling can repeat visibly. Do not apply height as displacement without review.",
+    "group": 4,
+    "mm": 360.0,
+    "color": "#ffffff",
+    "preview": "/local/materials/materials/fabric_08/preview.png",
+    "urls": {
+      "basecolor": "/local/materials/materials/fabric_08/basecolor.png",
+      "normal": "/local/materials/materials/fabric_08/normal.png",
+      "roughness": "/local/materials/materials/fabric_08/roughness.png",
+      "height": "/local/materials/materials/fabric_08/height.png",
+      "preview": "/local/materials/materials/fabric_08/preview.png"
+    }
+  },
+  {
+    "id": "fabric_09",
+    "name": "编织布",
+    "category": "fabric",
+    "source": "AI_generated_flat_swatch",
+    "source_atlas": "flat_atlas.png",
+    "source_crop_xyxy": [
+      470,
+      673,
+      595,
+      738
+    ],
+    "source_resolution_px": [
+      125,
+      65
+    ],
+    "source_sha256": "cde0a4979a7ddfd37c0f8ac661e3733cd849f12287d4fbd0e2effd3ae9941064",
+    "quality": "ai_swatch_draft_not_measured",
+    "tile_method": "mirror_quadrants",
+    "tile_size_m": [
+      0.36,
+      0.187
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      1,
+      1,
+      1
+    ],
+    "metallic": 0,
+    "roughness": 0.85,
+    "normal_strength": 0.35,
+    "tintable": false,
+    "ior": 1.46,
+    "transmission": 0,
+    "apply_to": [
+      "upholstery",
+      "curtain",
+      "bedding"
+    ],
+    "maps": {
+      "basecolor": "basecolor.png",
+      "normal": "normal.png",
+      "roughness": "roughness.png",
+      "height": "height.png",
+      "preview": "preview.png"
+    },
+    "notes": "AI colour sample may contain residual light/shading; upsampled draft, not true HD. Normal, height, roughness and real-world scale are estimated. Mirror tiling can repeat visibly. Do not apply height as displacement without review.",
+    "group": 4,
+    "mm": 360.0,
+    "color": "#ffffff",
+    "preview": "/local/materials/materials/fabric_09/preview.png",
+    "urls": {
+      "basecolor": "/local/materials/materials/fabric_09/basecolor.png",
+      "normal": "/local/materials/materials/fabric_09/normal.png",
+      "roughness": "/local/materials/materials/fabric_09/roughness.png",
+      "height": "/local/materials/materials/fabric_09/height.png",
+      "preview": "/local/materials/materials/fabric_09/preview.png"
+    }
+  },
+  {
+    "id": "fabric_10",
+    "name": "灰混纺绒布",
+    "category": "fabric",
+    "source": "AI_generated_flat_swatch",
+    "source_atlas": "flat_atlas.png",
+    "source_crop_xyxy": [
+      619,
+      673,
+      744,
+      738
+    ],
+    "source_resolution_px": [
+      125,
+      65
+    ],
+    "source_sha256": "c1f748c04f9be17a6f181b129ecaa68e75fd6c3beb2de0a50855320d780ad843",
+    "quality": "ai_swatch_draft_not_measured",
+    "tile_method": "mirror_quadrants",
+    "tile_size_m": [
+      0.36,
+      0.187
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      1,
+      1,
+      1
+    ],
+    "metallic": 0,
+    "roughness": 0.85,
+    "normal_strength": 0.35,
+    "tintable": false,
+    "ior": 1.46,
+    "transmission": 0,
+    "apply_to": [
+      "upholstery",
+      "curtain",
+      "bedding"
+    ],
+    "maps": {
+      "basecolor": "basecolor.png",
+      "normal": "normal.png",
+      "roughness": "roughness.png",
+      "height": "height.png",
+      "preview": "preview.png"
+    },
+    "notes": "AI colour sample may contain residual light/shading; upsampled draft, not true HD. Normal, height, roughness and real-world scale are estimated. Mirror tiling can repeat visibly. Do not apply height as displacement without review.",
+    "group": 4,
+    "mm": 360.0,
+    "color": "#ffffff",
+    "preview": "/local/materials/materials/fabric_10/preview.png",
+    "urls": {
+      "basecolor": "/local/materials/materials/fabric_10/basecolor.png",
+      "normal": "/local/materials/materials/fabric_10/normal.png",
+      "roughness": "/local/materials/materials/fabric_10/roughness.png",
+      "height": "/local/materials/materials/fabric_10/height.png",
+      "preview": "/local/materials/materials/fabric_10/preview.png"
+    }
+  },
+  {
+    "id": "leather_01",
+    "name": "象牙白皮革",
+    "category": "leather",
+    "source": "AI_generated_flat_swatch",
+    "source_atlas": "flat_atlas.png",
+    "source_crop_xyxy": [
+      795,
+      565,
+      920,
+      630
+    ],
+    "source_resolution_px": [
+      125,
+      65
+    ],
+    "source_sha256": "d1f23f5b3fd5c60e6227f7a6f96322adb0ca3bb05819ef519fae13f111621886",
+    "quality": "ai_swatch_draft_not_measured",
+    "tile_method": "mirror_quadrants",
+    "tile_size_m": [
+      0.5,
+      0.26
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      1,
+      1,
+      1
+    ],
+    "metallic": 0,
+    "roughness": 0.54,
+    "normal_strength": 0.35,
+    "tintable": false,
+    "ior": 1.46,
+    "transmission": 0,
+    "apply_to": [
+      "upholstery"
+    ],
+    "maps": {
+      "basecolor": "basecolor.png",
+      "normal": "normal.png",
+      "roughness": "roughness.png",
+      "height": "height.png",
+      "preview": "preview.png"
+    },
+    "notes": "AI colour sample may contain residual light/shading; upsampled draft, not true HD. Normal, height, roughness and real-world scale are estimated. Mirror tiling can repeat visibly. Do not apply height as displacement without review.",
+    "group": 5,
+    "mm": 500.0,
+    "color": "#ffffff",
+    "preview": "/local/materials/materials/leather_01/preview.png",
+    "urls": {
+      "basecolor": "/local/materials/materials/leather_01/basecolor.png",
+      "normal": "/local/materials/materials/leather_01/normal.png",
+      "roughness": "/local/materials/materials/leather_01/roughness.png",
+      "height": "/local/materials/materials/leather_01/height.png",
+      "preview": "/local/materials/materials/leather_01/preview.png"
+    }
+  },
+  {
+    "id": "leather_02",
+    "name": "浅驼皮革",
+    "category": "leather",
+    "source": "AI_generated_flat_swatch",
+    "source_atlas": "flat_atlas.png",
+    "source_crop_xyxy": [
+      944,
+      565,
+      1069,
+      630
+    ],
+    "source_resolution_px": [
+      125,
+      65
+    ],
+    "source_sha256": "3f9cabc63b1c5a568bc5cecc0bdf84e2450b64e9f71aa9a0bd74ef6234f91d5f",
+    "quality": "ai_swatch_draft_not_measured",
+    "tile_method": "mirror_quadrants",
+    "tile_size_m": [
+      0.5,
+      0.26
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      1,
+      1,
+      1
+    ],
+    "metallic": 0,
+    "roughness": 0.54,
+    "normal_strength": 0.35,
+    "tintable": false,
+    "ior": 1.46,
+    "transmission": 0,
+    "apply_to": [
+      "upholstery"
+    ],
+    "maps": {
+      "basecolor": "basecolor.png",
+      "normal": "normal.png",
+      "roughness": "roughness.png",
+      "height": "height.png",
+      "preview": "preview.png"
+    },
+    "notes": "AI colour sample may contain residual light/shading; upsampled draft, not true HD. Normal, height, roughness and real-world scale are estimated. Mirror tiling can repeat visibly. Do not apply height as displacement without review.",
+    "group": 5,
+    "mm": 500.0,
+    "color": "#ffffff",
+    "preview": "/local/materials/materials/leather_02/preview.png",
+    "urls": {
+      "basecolor": "/local/materials/materials/leather_02/basecolor.png",
+      "normal": "/local/materials/materials/leather_02/normal.png",
+      "roughness": "/local/materials/materials/leather_02/roughness.png",
+      "height": "/local/materials/materials/leather_02/height.png",
+      "preview": "/local/materials/materials/leather_02/preview.png"
+    }
+  },
+  {
+    "id": "leather_03",
+    "name": "卡其皮革",
+    "category": "leather",
+    "source": "AI_generated_flat_swatch",
+    "source_atlas": "flat_atlas.png",
+    "source_crop_xyxy": [
+      1092,
+      565,
+      1217,
+      630
+    ],
+    "source_resolution_px": [
+      125,
+      65
+    ],
+    "source_sha256": "d329aa026a5f8e297fffc62aa1e0d5e5015bf9784d8089bacc37ac585b108023",
+    "quality": "ai_swatch_draft_not_measured",
+    "tile_method": "mirror_quadrants",
+    "tile_size_m": [
+      0.5,
+      0.26
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      1,
+      1,
+      1
+    ],
+    "metallic": 0,
+    "roughness": 0.54,
+    "normal_strength": 0.35,
+    "tintable": false,
+    "ior": 1.46,
+    "transmission": 0,
+    "apply_to": [
+      "upholstery"
+    ],
+    "maps": {
+      "basecolor": "basecolor.png",
+      "normal": "normal.png",
+      "roughness": "roughness.png",
+      "height": "height.png",
+      "preview": "preview.png"
+    },
+    "notes": "AI colour sample may contain residual light/shading; upsampled draft, not true HD. Normal, height, roughness and real-world scale are estimated. Mirror tiling can repeat visibly. Do not apply height as displacement without review.",
+    "group": 5,
+    "mm": 500.0,
+    "color": "#ffffff",
+    "preview": "/local/materials/materials/leather_03/preview.png",
+    "urls": {
+      "basecolor": "/local/materials/materials/leather_03/basecolor.png",
+      "normal": "/local/materials/materials/leather_03/normal.png",
+      "roughness": "/local/materials/materials/leather_03/roughness.png",
+      "height": "/local/materials/materials/leather_03/height.png",
+      "preview": "/local/materials/materials/leather_03/preview.png"
+    }
+  },
+  {
+    "id": "leather_04",
+    "name": "焦糖皮革",
+    "category": "leather",
+    "source": "AI_generated_flat_swatch",
+    "source_atlas": "flat_atlas.png",
+    "source_crop_xyxy": [
+      1240,
+      565,
+      1365,
+      630
+    ],
+    "source_resolution_px": [
+      125,
+      65
+    ],
+    "source_sha256": "c37818b074f2a5796e00c0333768fa3255f94965ab9b1ce4616b9f71fa8c2efc",
+    "quality": "ai_swatch_draft_not_measured",
+    "tile_method": "mirror_quadrants",
+    "tile_size_m": [
+      0.5,
+      0.26
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      1,
+      1,
+      1
+    ],
+    "metallic": 0,
+    "roughness": 0.54,
+    "normal_strength": 0.35,
+    "tintable": false,
+    "ior": 1.46,
+    "transmission": 0,
+    "apply_to": [
+      "upholstery"
+    ],
+    "maps": {
+      "basecolor": "basecolor.png",
+      "normal": "normal.png",
+      "roughness": "roughness.png",
+      "height": "height.png",
+      "preview": "preview.png"
+    },
+    "notes": "AI colour sample may contain residual light/shading; upsampled draft, not true HD. Normal, height, roughness and real-world scale are estimated. Mirror tiling can repeat visibly. Do not apply height as displacement without review.",
+    "group": 5,
+    "mm": 500.0,
+    "color": "#ffffff",
+    "preview": "/local/materials/materials/leather_04/preview.png",
+    "urls": {
+      "basecolor": "/local/materials/materials/leather_04/basecolor.png",
+      "normal": "/local/materials/materials/leather_04/normal.png",
+      "roughness": "/local/materials/materials/leather_04/roughness.png",
+      "height": "/local/materials/materials/leather_04/height.png",
+      "preview": "/local/materials/materials/leather_04/preview.png"
+    }
+  },
+  {
+    "id": "leather_05",
+    "name": "棕褐皮革",
+    "category": "leather",
+    "source": "AI_generated_flat_swatch",
+    "source_atlas": "flat_atlas.png",
+    "source_crop_xyxy": [
+      1389,
+      565,
+      1514,
+      630
+    ],
+    "source_resolution_px": [
+      125,
+      65
+    ],
+    "source_sha256": "fa0c836ebd6487bdd13d780f272dbd70844258debc356ee712363f12651ab389",
+    "quality": "ai_swatch_draft_not_measured",
+    "tile_method": "mirror_quadrants",
+    "tile_size_m": [
+      0.5,
+      0.26
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      1,
+      1,
+      1
+    ],
+    "metallic": 0,
+    "roughness": 0.54,
+    "normal_strength": 0.35,
+    "tintable": false,
+    "ior": 1.46,
+    "transmission": 0,
+    "apply_to": [
+      "upholstery"
+    ],
+    "maps": {
+      "basecolor": "basecolor.png",
+      "normal": "normal.png",
+      "roughness": "roughness.png",
+      "height": "height.png",
+      "preview": "preview.png"
+    },
+    "notes": "AI colour sample may contain residual light/shading; upsampled draft, not true HD. Normal, height, roughness and real-world scale are estimated. Mirror tiling can repeat visibly. Do not apply height as displacement without review.",
+    "group": 5,
+    "mm": 500.0,
+    "color": "#ffffff",
+    "preview": "/local/materials/materials/leather_05/preview.png",
+    "urls": {
+      "basecolor": "/local/materials/materials/leather_05/basecolor.png",
+      "normal": "/local/materials/materials/leather_05/normal.png",
+      "roughness": "/local/materials/materials/leather_05/roughness.png",
+      "height": "/local/materials/materials/leather_05/height.png",
+      "preview": "/local/materials/materials/leather_05/preview.png"
+    }
+  },
+  {
+    "id": "leather_06",
+    "name": "深棕皮革",
+    "category": "leather",
+    "source": "AI_generated_flat_swatch",
+    "source_atlas": "flat_atlas.png",
+    "source_crop_xyxy": [
+      795,
+      673,
+      920,
+      738
+    ],
+    "source_resolution_px": [
+      125,
+      65
+    ],
+    "source_sha256": "f6f7ce129d542c617563280ac22a8f63d52c7b270dcfb8b3fe4539b92cc62c8b",
+    "quality": "ai_swatch_draft_not_measured",
+    "tile_method": "mirror_quadrants",
+    "tile_size_m": [
+      0.5,
+      0.26
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      1,
+      1,
+      1
+    ],
+    "metallic": 0,
+    "roughness": 0.54,
+    "normal_strength": 0.35,
+    "tintable": false,
+    "ior": 1.46,
+    "transmission": 0,
+    "apply_to": [
+      "upholstery"
+    ],
+    "maps": {
+      "basecolor": "basecolor.png",
+      "normal": "normal.png",
+      "roughness": "roughness.png",
+      "height": "height.png",
+      "preview": "preview.png"
+    },
+    "notes": "AI colour sample may contain residual light/shading; upsampled draft, not true HD. Normal, height, roughness and real-world scale are estimated. Mirror tiling can repeat visibly. Do not apply height as displacement without review.",
+    "group": 5,
+    "mm": 500.0,
+    "color": "#ffffff",
+    "preview": "/local/materials/materials/leather_06/preview.png",
+    "urls": {
+      "basecolor": "/local/materials/materials/leather_06/basecolor.png",
+      "normal": "/local/materials/materials/leather_06/normal.png",
+      "roughness": "/local/materials/materials/leather_06/roughness.png",
+      "height": "/local/materials/materials/leather_06/height.png",
+      "preview": "/local/materials/materials/leather_06/preview.png"
+    }
+  },
+  {
+    "id": "leather_07",
+    "name": "灰皮革",
+    "category": "leather",
+    "source": "AI_generated_flat_swatch",
+    "source_atlas": "flat_atlas.png",
+    "source_crop_xyxy": [
+      944,
+      673,
+      1069,
+      738
+    ],
+    "source_resolution_px": [
+      125,
+      65
+    ],
+    "source_sha256": "84ac062f4ee9fdb7c6967993f64ad9b190b36738390703019225dc46ee739e46",
+    "quality": "ai_swatch_draft_not_measured",
+    "tile_method": "mirror_quadrants",
+    "tile_size_m": [
+      0.5,
+      0.26
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      1,
+      1,
+      1
+    ],
+    "metallic": 0,
+    "roughness": 0.54,
+    "normal_strength": 0.35,
+    "tintable": false,
+    "ior": 1.46,
+    "transmission": 0,
+    "apply_to": [
+      "upholstery"
+    ],
+    "maps": {
+      "basecolor": "basecolor.png",
+      "normal": "normal.png",
+      "roughness": "roughness.png",
+      "height": "height.png",
+      "preview": "preview.png"
+    },
+    "notes": "AI colour sample may contain residual light/shading; upsampled draft, not true HD. Normal, height, roughness and real-world scale are estimated. Mirror tiling can repeat visibly. Do not apply height as displacement without review.",
+    "group": 5,
+    "mm": 500.0,
+    "color": "#ffffff",
+    "preview": "/local/materials/materials/leather_07/preview.png",
+    "urls": {
+      "basecolor": "/local/materials/materials/leather_07/basecolor.png",
+      "normal": "/local/materials/materials/leather_07/normal.png",
+      "roughness": "/local/materials/materials/leather_07/roughness.png",
+      "height": "/local/materials/materials/leather_07/height.png",
+      "preview": "/local/materials/materials/leather_07/preview.png"
+    }
+  },
+  {
+    "id": "leather_08",
+    "name": "墨绿皮革",
+    "category": "leather",
+    "source": "AI_generated_flat_swatch",
+    "source_atlas": "flat_atlas.png",
+    "source_crop_xyxy": [
+      1092,
+      673,
+      1217,
+      738
+    ],
+    "source_resolution_px": [
+      125,
+      65
+    ],
+    "source_sha256": "7ab7daa744aab12e832d303072960291104324b274e50a125432a0f09c668a06",
+    "quality": "ai_swatch_draft_not_measured",
+    "tile_method": "mirror_quadrants",
+    "tile_size_m": [
+      0.5,
+      0.26
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      1,
+      1,
+      1
+    ],
+    "metallic": 0,
+    "roughness": 0.54,
+    "normal_strength": 0.35,
+    "tintable": false,
+    "ior": 1.46,
+    "transmission": 0,
+    "apply_to": [
+      "upholstery"
+    ],
+    "maps": {
+      "basecolor": "basecolor.png",
+      "normal": "normal.png",
+      "roughness": "roughness.png",
+      "height": "height.png",
+      "preview": "preview.png"
+    },
+    "notes": "AI colour sample may contain residual light/shading; upsampled draft, not true HD. Normal, height, roughness and real-world scale are estimated. Mirror tiling can repeat visibly. Do not apply height as displacement without review.",
+    "group": 5,
+    "mm": 500.0,
+    "color": "#ffffff",
+    "preview": "/local/materials/materials/leather_08/preview.png",
+    "urls": {
+      "basecolor": "/local/materials/materials/leather_08/basecolor.png",
+      "normal": "/local/materials/materials/leather_08/normal.png",
+      "roughness": "/local/materials/materials/leather_08/roughness.png",
+      "height": "/local/materials/materials/leather_08/height.png",
+      "preview": "/local/materials/materials/leather_08/preview.png"
+    }
+  },
+  {
+    "id": "leather_09",
+    "name": "海军蓝皮革",
+    "category": "leather",
+    "source": "AI_generated_flat_swatch",
+    "source_atlas": "flat_atlas.png",
+    "source_crop_xyxy": [
+      1240,
+      673,
+      1365,
+      738
+    ],
+    "source_resolution_px": [
+      125,
+      65
+    ],
+    "source_sha256": "8e7e53f259a0dcfefb42f6e0284a07c499046a9b77398502d4d363bf2709cf27",
+    "quality": "ai_swatch_draft_not_measured",
+    "tile_method": "mirror_quadrants",
+    "tile_size_m": [
+      0.5,
+      0.26
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      1,
+      1,
+      1
+    ],
+    "metallic": 0,
+    "roughness": 0.54,
+    "normal_strength": 0.35,
+    "tintable": false,
+    "ior": 1.46,
+    "transmission": 0,
+    "apply_to": [
+      "upholstery"
+    ],
+    "maps": {
+      "basecolor": "basecolor.png",
+      "normal": "normal.png",
+      "roughness": "roughness.png",
+      "height": "height.png",
+      "preview": "preview.png"
+    },
+    "notes": "AI colour sample may contain residual light/shading; upsampled draft, not true HD. Normal, height, roughness and real-world scale are estimated. Mirror tiling can repeat visibly. Do not apply height as displacement without review.",
+    "group": 5,
+    "mm": 500.0,
+    "color": "#ffffff",
+    "preview": "/local/materials/materials/leather_09/preview.png",
+    "urls": {
+      "basecolor": "/local/materials/materials/leather_09/basecolor.png",
+      "normal": "/local/materials/materials/leather_09/normal.png",
+      "roughness": "/local/materials/materials/leather_09/roughness.png",
+      "height": "/local/materials/materials/leather_09/height.png",
+      "preview": "/local/materials/materials/leather_09/preview.png"
+    }
+  },
+  {
+    "id": "leather_10",
+    "name": "黑皮革",
+    "category": "leather",
+    "source": "AI_generated_flat_swatch",
+    "source_atlas": "flat_atlas.png",
+    "source_crop_xyxy": [
+      1389,
+      673,
+      1514,
+      738
+    ],
+    "source_resolution_px": [
+      125,
+      65
+    ],
+    "source_sha256": "5a906cd63849a20fbc595f2a7b404d328634f6879560a4685ee9b13335482cba",
+    "quality": "ai_swatch_draft_not_measured",
+    "tile_method": "mirror_quadrants",
+    "tile_size_m": [
+      0.5,
+      0.26
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      1,
+      1,
+      1
+    ],
+    "metallic": 0,
+    "roughness": 0.54,
+    "normal_strength": 0.35,
+    "tintable": false,
+    "ior": 1.46,
+    "transmission": 0,
+    "apply_to": [
+      "upholstery"
+    ],
+    "maps": {
+      "basecolor": "basecolor.png",
+      "normal": "normal.png",
+      "roughness": "roughness.png",
+      "height": "height.png",
+      "preview": "preview.png"
+    },
+    "notes": "AI colour sample may contain residual light/shading; upsampled draft, not true HD. Normal, height, roughness and real-world scale are estimated. Mirror tiling can repeat visibly. Do not apply height as displacement without review.",
+    "group": 5,
+    "mm": 500.0,
+    "color": "#ffffff",
+    "preview": "/local/materials/materials/leather_10/preview.png",
+    "urls": {
+      "basecolor": "/local/materials/materials/leather_10/basecolor.png",
+      "normal": "/local/materials/materials/leather_10/normal.png",
+      "roughness": "/local/materials/materials/leather_10/roughness.png",
+      "height": "/local/materials/materials/leather_10/height.png",
+      "preview": "/local/materials/materials/leather_10/preview.png"
+    }
+  },
+  {
+    "id": "metal_01",
+    "name": "拉丝不锈钢",
+    "category": "metal",
+    "source": "authored_physical_preset",
+    "quality": "physical_parameter_draft_not_measured",
+    "tile_size_m": [
+      0.24,
+      0.24
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      0.7607843137254902,
+      0.7686274509803922,
+      0.7764705882352941
+    ],
+    "metallic": 1,
+    "roughness": 0.28,
+    "normal_strength": 0,
+    "anisotropy": 0.65,
+    "transmission": 0,
+    "ior": 1.46,
+    "tintable": false,
+    "apply_to": [
+      "furniture_frame",
+      "legs",
+      "hardware"
+    ],
+    "maps": {
+      "preview": "preview.png"
+    },
+    "notes": "Physically motivated parameters, not measured product properties. Preview is a flat color chip. Glass requires thickness and real transmission; ribbed normal is an optical approximation, not true geometry.",
+    "group": 6,
+    "mm": 0,
+    "color": "#c2c4c6",
+    "preview": "/local/materials/materials/metal_01/preview.png",
+    "urls": {
+      "preview": "/local/materials/materials/metal_01/preview.png"
+    }
+  },
+  {
+    "id": "metal_02",
+    "name": "抛光不锈钢",
+    "category": "metal",
+    "source": "authored_physical_preset",
+    "quality": "physical_parameter_draft_not_measured",
+    "tile_size_m": [
+      0.24,
+      0.24
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      0.8274509803921568,
+      0.8352941176470589,
+      0.8431372549019608
+    ],
+    "metallic": 1,
+    "roughness": 0.12,
+    "normal_strength": 0,
+    "anisotropy": 0.05,
+    "transmission": 0,
+    "ior": 1.46,
+    "tintable": false,
+    "apply_to": [
+      "furniture_frame",
+      "legs",
+      "hardware"
+    ],
+    "maps": {
+      "preview": "preview.png"
+    },
+    "notes": "Physically motivated parameters, not measured product properties. Preview is a flat color chip. Glass requires thickness and real transmission; ribbed normal is an optical approximation, not true geometry.",
+    "group": 6,
+    "mm": 0,
+    "color": "#d3d5d7",
+    "preview": "/local/materials/materials/metal_02/preview.png",
+    "urls": {
+      "preview": "/local/materials/materials/metal_02/preview.png"
+    }
+  },
+  {
+    "id": "metal_03",
+    "name": "哑光铝",
+    "category": "metal",
+    "source": "authored_physical_preset",
+    "quality": "physical_parameter_draft_not_measured",
+    "tile_size_m": [
+      0.24,
+      0.24
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      0.7372549019607844,
+      0.7529411764705882,
+      0.7686274509803922
+    ],
+    "metallic": 1,
+    "roughness": 0.48,
+    "normal_strength": 0,
+    "anisotropy": 0.2,
+    "transmission": 0,
+    "ior": 1.46,
+    "tintable": false,
+    "apply_to": [
+      "furniture_frame",
+      "legs",
+      "hardware"
+    ],
+    "maps": {
+      "preview": "preview.png"
+    },
+    "notes": "Physically motivated parameters, not measured product properties. Preview is a flat color chip. Glass requires thickness and real transmission; ribbed normal is an optical approximation, not true geometry.",
+    "group": 6,
+    "mm": 0,
+    "color": "#bcc0c4",
+    "preview": "/local/materials/materials/metal_03/preview.png",
+    "urls": {
+      "preview": "/local/materials/materials/metal_03/preview.png"
+    }
+  },
+  {
+    "id": "metal_04",
+    "name": "拉丝铝",
+    "category": "metal",
+    "source": "authored_physical_preset",
+    "quality": "physical_parameter_draft_not_measured",
+    "tile_size_m": [
+      0.24,
+      0.24
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      0.7490196078431373,
+      0.7647058823529411,
+      0.7764705882352941
+    ],
+    "metallic": 1,
+    "roughness": 0.33,
+    "normal_strength": 0,
+    "anisotropy": 0.7,
+    "transmission": 0,
+    "ior": 1.46,
+    "tintable": false,
+    "apply_to": [
+      "furniture_frame",
+      "legs",
+      "hardware"
+    ],
+    "maps": {
+      "preview": "preview.png"
+    },
+    "notes": "Physically motivated parameters, not measured product properties. Preview is a flat color chip. Glass requires thickness and real transmission; ribbed normal is an optical approximation, not true geometry.",
+    "group": 6,
+    "mm": 0,
+    "color": "#bfc3c6",
+    "preview": "/local/materials/materials/metal_04/preview.png",
+    "urls": {
+      "preview": "/local/materials/materials/metal_04/preview.png"
+    }
+  },
+  {
+    "id": "metal_05",
+    "name": "香槟金",
+    "category": "metal",
+    "source": "authored_physical_preset",
+    "quality": "physical_parameter_draft_not_measured",
+    "tile_size_m": [
+      0.24,
+      0.24
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      0.7725490196078432,
+      0.6549019607843137,
+      0.49019607843137253
+    ],
+    "metallic": 1,
+    "roughness": 0.31,
+    "normal_strength": 0,
+    "anisotropy": 0.5,
+    "transmission": 0,
+    "ior": 1.46,
+    "tintable": false,
+    "apply_to": [
+      "furniture_frame",
+      "legs",
+      "hardware"
+    ],
+    "maps": {
+      "preview": "preview.png"
+    },
+    "notes": "Physically motivated parameters, not measured product properties. Preview is a flat color chip. Glass requires thickness and real transmission; ribbed normal is an optical approximation, not true geometry.",
+    "group": 6,
+    "mm": 0,
+    "color": "#c5a77d",
+    "preview": "/local/materials/materials/metal_05/preview.png",
+    "urls": {
+      "preview": "/local/materials/materials/metal_05/preview.png"
+    }
+  },
+  {
+    "id": "metal_06",
+    "name": "黄铜",
+    "category": "metal",
+    "source": "authored_physical_preset",
+    "quality": "physical_parameter_draft_not_measured",
+    "tile_size_m": [
+      0.24,
+      0.24
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      0.7764705882352941,
+      0.6274509803921569,
+      0.2980392156862745
+    ],
+    "metallic": 1,
+    "roughness": 0.28,
+    "normal_strength": 0,
+    "anisotropy": 0.35,
+    "transmission": 0,
+    "ior": 1.46,
+    "tintable": false,
+    "apply_to": [
+      "furniture_frame",
+      "legs",
+      "hardware"
+    ],
+    "maps": {
+      "preview": "preview.png"
+    },
+    "notes": "Physically motivated parameters, not measured product properties. Preview is a flat color chip. Glass requires thickness and real transmission; ribbed normal is an optical approximation, not true geometry.",
+    "group": 6,
+    "mm": 0,
+    "color": "#c6a04c",
+    "preview": "/local/materials/materials/metal_06/preview.png",
+    "urls": {
+      "preview": "/local/materials/materials/metal_06/preview.png"
+    }
+  },
+  {
+    "id": "metal_07",
+    "name": "红铜",
+    "category": "metal",
+    "source": "authored_physical_preset",
+    "quality": "physical_parameter_draft_not_measured",
+    "tile_size_m": [
+      0.24,
+      0.24
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      0.7529411764705882,
+      0.49019607843137253,
+      0.3843137254901961
+    ],
+    "metallic": 1,
+    "roughness": 0.32,
+    "normal_strength": 0,
+    "anisotropy": 0.25,
+    "transmission": 0,
+    "ior": 1.46,
+    "tintable": false,
+    "apply_to": [
+      "furniture_frame",
+      "legs",
+      "hardware"
+    ],
+    "maps": {
+      "preview": "preview.png"
+    },
+    "notes": "Physically motivated parameters, not measured product properties. Preview is a flat color chip. Glass requires thickness and real transmission; ribbed normal is an optical approximation, not true geometry.",
+    "group": 6,
+    "mm": 0,
+    "color": "#c07d62",
+    "preview": "/local/materials/materials/metal_07/preview.png",
+    "urls": {
+      "preview": "/local/materials/materials/metal_07/preview.png"
+    }
+  },
+  {
+    "id": "metal_08",
+    "name": "古铜",
+    "category": "metal",
+    "source": "authored_physical_preset",
+    "quality": "physical_parameter_draft_not_measured",
+    "tile_size_m": [
+      0.24,
+      0.24
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      0.5568627450980392,
+      0.41568627450980394,
+      0.28627450980392155
+    ],
+    "metallic": 1,
+    "roughness": 0.49,
+    "normal_strength": 0,
+    "anisotropy": 0.2,
+    "transmission": 0,
+    "ior": 1.46,
+    "tintable": false,
+    "apply_to": [
+      "furniture_frame",
+      "legs",
+      "hardware"
+    ],
+    "maps": {
+      "preview": "preview.png"
+    },
+    "notes": "Physically motivated parameters, not measured product properties. Preview is a flat color chip. Glass requires thickness and real transmission; ribbed normal is an optical approximation, not true geometry.",
+    "group": 6,
+    "mm": 0,
+    "color": "#8e6a49",
+    "preview": "/local/materials/materials/metal_08/preview.png",
+    "urls": {
+      "preview": "/local/materials/materials/metal_08/preview.png"
+    }
+  },
+  {
+    "id": "metal_09",
+    "name": "枪灰金属",
+    "category": "metal",
+    "source": "authored_physical_preset",
+    "quality": "physical_parameter_draft_not_measured",
+    "tile_size_m": [
+      0.24,
+      0.24
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      0.40784313725490196,
+      0.4196078431372549,
+      0.4392156862745098
+    ],
+    "metallic": 1,
+    "roughness": 0.32,
+    "normal_strength": 0,
+    "anisotropy": 0.35,
+    "transmission": 0,
+    "ior": 1.46,
+    "tintable": false,
+    "apply_to": [
+      "furniture_frame",
+      "legs",
+      "hardware"
+    ],
+    "maps": {
+      "preview": "preview.png"
+    },
+    "notes": "Physically motivated parameters, not measured product properties. Preview is a flat color chip. Glass requires thickness and real transmission; ribbed normal is an optical approximation, not true geometry.",
+    "group": 6,
+    "mm": 0,
+    "color": "#686b70",
+    "preview": "/local/materials/materials/metal_09/preview.png",
+    "urls": {
+      "preview": "/local/materials/materials/metal_09/preview.png"
+    }
+  },
+  {
+    "id": "metal_10",
+    "name": "哑光黑喷涂金属",
+    "category": "metal",
+    "source": "authored_physical_preset",
+    "quality": "physical_parameter_draft_not_measured",
+    "tile_size_m": [
+      0.24,
+      0.24
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      0.1607843137254902,
+      0.16862745098039217,
+      0.17647058823529413
+    ],
+    "metallic": 0,
+    "roughness": 0.72,
+    "normal_strength": 0,
+    "anisotropy": 0,
+    "transmission": 0,
+    "ior": 1.46,
+    "tintable": false,
+    "apply_to": [
+      "furniture_frame",
+      "legs",
+      "hardware"
+    ],
+    "maps": {
+      "preview": "preview.png"
+    },
+    "notes": "Physically motivated parameters, not measured product properties. Preview is a flat color chip. Glass requires thickness and real transmission; ribbed normal is an optical approximation, not true geometry.",
+    "group": 6,
+    "mm": 0,
+    "color": "#292b2d",
+    "preview": "/local/materials/materials/metal_10/preview.png",
+    "urls": {
+      "preview": "/local/materials/materials/metal_10/preview.png"
+    }
+  },
+  {
+    "id": "glass_01",
+    "name": "透明玻璃",
+    "category": "glass",
+    "source": "authored_physical_preset",
+    "quality": "physical_parameter_draft_not_measured",
+    "tile_size_m": [
+      0.24,
+      0.24
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "metallic": 0,
+    "roughness": 0.02,
+    "normal_strength": 0,
+    "anisotropy": 0,
+    "transmission": 1.0,
+    "ior": 1.52,
+    "tintable": false,
+    "apply_to": [
+      "window",
+      "door",
+      "tabletop"
+    ],
+    "maps": {
+      "preview": "preview.png"
+    },
+    "notes": "Physically motivated parameters, not measured product properties. Preview is a flat color chip. Glass requires thickness and real transmission; ribbed normal is an optical approximation, not true geometry.",
+    "group": 7,
+    "mm": 0,
+    "color": "#ffffff",
+    "preview": "/local/materials/materials/glass_01/preview.png",
+    "urls": {
+      "preview": "/local/materials/materials/glass_01/preview.png"
+    }
+  },
+  {
+    "id": "glass_02",
+    "name": "低铁清玻璃",
+    "category": "glass",
+    "source": "authored_physical_preset",
+    "quality": "physical_parameter_draft_not_measured",
+    "tile_size_m": [
+      0.24,
+      0.24
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      0.9568627450980393,
+      1.0,
+      0.9803921568627451
+    ],
+    "metallic": 0,
+    "roughness": 0.025,
+    "normal_strength": 0,
+    "anisotropy": 0,
+    "transmission": 1.0,
+    "ior": 1.5,
+    "tintable": false,
+    "apply_to": [
+      "window",
+      "door",
+      "tabletop"
+    ],
+    "maps": {
+      "preview": "preview.png"
+    },
+    "notes": "Physically motivated parameters, not measured product properties. Preview is a flat color chip. Glass requires thickness and real transmission; ribbed normal is an optical approximation, not true geometry.",
+    "group": 7,
+    "mm": 0,
+    "color": "#f4fffa",
+    "preview": "/local/materials/materials/glass_02/preview.png",
+    "urls": {
+      "preview": "/local/materials/materials/glass_02/preview.png"
+    }
+  },
+  {
+    "id": "glass_03",
+    "name": "浅烟灰玻璃",
+    "category": "glass",
+    "source": "authored_physical_preset",
+    "quality": "physical_parameter_draft_not_measured",
+    "tile_size_m": [
+      0.24,
+      0.24
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      0.6980392156862745,
+      0.7215686274509804,
+      0.7529411764705882
+    ],
+    "metallic": 0,
+    "roughness": 0.055,
+    "normal_strength": 0,
+    "anisotropy": 0,
+    "transmission": 0.96,
+    "ior": 1.52,
+    "tintable": false,
+    "apply_to": [
+      "window",
+      "door",
+      "tabletop"
+    ],
+    "maps": {
+      "preview": "preview.png"
+    },
+    "notes": "Physically motivated parameters, not measured product properties. Preview is a flat color chip. Glass requires thickness and real transmission; ribbed normal is an optical approximation, not true geometry.",
+    "group": 7,
+    "mm": 0,
+    "color": "#b2b8c0",
+    "preview": "/local/materials/materials/glass_03/preview.png",
+    "urls": {
+      "preview": "/local/materials/materials/glass_03/preview.png"
+    }
+  },
+  {
+    "id": "glass_04",
+    "name": "深烟灰玻璃",
+    "category": "glass",
+    "source": "authored_physical_preset",
+    "quality": "physical_parameter_draft_not_measured",
+    "tile_size_m": [
+      0.24,
+      0.24
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      0.4549019607843137,
+      0.49019607843137253,
+      0.5294117647058824
+    ],
+    "metallic": 0,
+    "roughness": 0.06,
+    "normal_strength": 0,
+    "anisotropy": 0,
+    "transmission": 0.95,
+    "ior": 1.52,
+    "tintable": false,
+    "apply_to": [
+      "window",
+      "door",
+      "tabletop"
+    ],
+    "maps": {
+      "preview": "preview.png"
+    },
+    "notes": "Physically motivated parameters, not measured product properties. Preview is a flat color chip. Glass requires thickness and real transmission; ribbed normal is an optical approximation, not true geometry.",
+    "group": 7,
+    "mm": 0,
+    "color": "#747d87",
+    "preview": "/local/materials/materials/glass_04/preview.png",
+    "urls": {
+      "preview": "/local/materials/materials/glass_04/preview.png"
+    }
+  },
+  {
+    "id": "glass_05",
+    "name": "茶色玻璃",
+    "category": "glass",
+    "source": "authored_physical_preset",
+    "quality": "physical_parameter_draft_not_measured",
+    "tile_size_m": [
+      0.24,
+      0.24
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      0.7725490196078432,
+      0.6352941176470588,
+      0.5294117647058824
+    ],
+    "metallic": 0,
+    "roughness": 0.07,
+    "normal_strength": 0,
+    "anisotropy": 0,
+    "transmission": 0.96,
+    "ior": 1.52,
+    "tintable": false,
+    "apply_to": [
+      "window",
+      "door",
+      "tabletop"
+    ],
+    "maps": {
+      "preview": "preview.png"
+    },
+    "notes": "Physically motivated parameters, not measured product properties. Preview is a flat color chip. Glass requires thickness and real transmission; ribbed normal is an optical approximation, not true geometry.",
+    "group": 7,
+    "mm": 0,
+    "color": "#c5a287",
+    "preview": "/local/materials/materials/glass_05/preview.png",
+    "urls": {
+      "preview": "/local/materials/materials/glass_05/preview.png"
+    }
+  },
+  {
+    "id": "glass_06",
+    "name": "浅蓝玻璃",
+    "category": "glass",
+    "source": "authored_physical_preset",
+    "quality": "physical_parameter_draft_not_measured",
+    "tile_size_m": [
+      0.24,
+      0.24
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      0.7568627450980392,
+      0.8588235294117647,
+      0.9137254901960784
+    ],
+    "metallic": 0,
+    "roughness": 0.055,
+    "normal_strength": 0,
+    "anisotropy": 0,
+    "transmission": 0.98,
+    "ior": 1.52,
+    "tintable": false,
+    "apply_to": [
+      "window",
+      "door",
+      "tabletop"
+    ],
+    "maps": {
+      "preview": "preview.png"
+    },
+    "notes": "Physically motivated parameters, not measured product properties. Preview is a flat color chip. Glass requires thickness and real transmission; ribbed normal is an optical approximation, not true geometry.",
+    "group": 7,
+    "mm": 0,
+    "color": "#c1dbe9",
+    "preview": "/local/materials/materials/glass_06/preview.png",
+    "urls": {
+      "preview": "/local/materials/materials/glass_06/preview.png"
+    }
+  },
+  {
+    "id": "glass_07",
+    "name": "浅绿玻璃",
+    "category": "glass",
+    "source": "authored_physical_preset",
+    "quality": "physical_parameter_draft_not_measured",
+    "tile_size_m": [
+      0.24,
+      0.24
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      0.7411764705882353,
+      0.8313725490196079,
+      0.7764705882352941
+    ],
+    "metallic": 0,
+    "roughness": 0.06,
+    "normal_strength": 0,
+    "anisotropy": 0,
+    "transmission": 0.98,
+    "ior": 1.52,
+    "tintable": false,
+    "apply_to": [
+      "window",
+      "door",
+      "tabletop"
+    ],
+    "maps": {
+      "preview": "preview.png"
+    },
+    "notes": "Physically motivated parameters, not measured product properties. Preview is a flat color chip. Glass requires thickness and real transmission; ribbed normal is an optical approximation, not true geometry.",
+    "group": 7,
+    "mm": 0,
+    "color": "#bdd4c6",
+    "preview": "/local/materials/materials/glass_07/preview.png",
+    "urls": {
+      "preview": "/local/materials/materials/glass_07/preview.png"
+    }
+  },
+  {
+    "id": "glass_08",
+    "name": "磨砂玻璃",
+    "category": "glass",
+    "source": "authored_physical_preset",
+    "quality": "physical_parameter_draft_not_measured",
+    "tile_size_m": [
+      0.24,
+      0.24
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      0.9411764705882353,
+      0.9411764705882353,
+      0.9294117647058824
+    ],
+    "metallic": 0,
+    "roughness": 0.48,
+    "normal_strength": 0,
+    "anisotropy": 0,
+    "transmission": 0.95,
+    "ior": 1.5,
+    "tintable": false,
+    "apply_to": [
+      "window",
+      "door",
+      "tabletop"
+    ],
+    "maps": {
+      "preview": "preview.png"
+    },
+    "notes": "Physically motivated parameters, not measured product properties. Preview is a flat color chip. Glass requires thickness and real transmission; ribbed normal is an optical approximation, not true geometry.",
+    "group": 7,
+    "mm": 0,
+    "color": "#f0f0ed",
+    "preview": "/local/materials/materials/glass_08/preview.png",
+    "urls": {
+      "preview": "/local/materials/materials/glass_08/preview.png"
+    }
+  },
+  {
+    "id": "glass_09",
+    "name": "细长虹玻璃",
+    "category": "glass",
+    "source": "authored_physical_preset",
+    "quality": "physical_parameter_draft_not_measured",
+    "tile_size_m": [
+      0.24,
+      0.24
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      0.9411764705882353,
+      0.9725490196078431,
+      0.9725490196078431
+    ],
+    "metallic": 0,
+    "roughness": 0.14,
+    "normal_strength": 0.45,
+    "anisotropy": 0,
+    "transmission": 0.98,
+    "ior": 1.52,
+    "tintable": false,
+    "apply_to": [
+      "window",
+      "door",
+      "tabletop"
+    ],
+    "maps": {
+      "preview": "preview.png",
+      "normal": "normal.png"
+    },
+    "notes": "Physically motivated parameters, not measured product properties. Preview is a flat color chip. Glass requires thickness and real transmission; ribbed normal is an optical approximation, not true geometry.",
+    "group": 7,
+    "mm": 0,
+    "color": "#f0f8f8",
+    "preview": "/local/materials/materials/glass_09/preview.png",
+    "urls": {
+      "preview": "/local/materials/materials/glass_09/preview.png",
+      "normal": "/local/materials/materials/glass_09/normal.png"
+    }
+  },
+  {
+    "id": "glass_10",
+    "name": "粗长虹玻璃",
+    "category": "glass",
+    "source": "authored_physical_preset",
+    "quality": "physical_parameter_draft_not_measured",
+    "tile_size_m": [
+      0.24,
+      0.24
+    ],
+    "scale_status": "authored_estimate",
+    "base_color_srgb": [
+      0.9411764705882353,
+      0.9725490196078431,
+      0.9725490196078431
+    ],
+    "metallic": 0,
+    "roughness": 0.16,
+    "normal_strength": 0.45,
+    "anisotropy": 0,
+    "transmission": 0.98,
+    "ior": 1.52,
+    "tintable": false,
+    "apply_to": [
+      "window",
+      "door",
+      "tabletop"
+    ],
+    "maps": {
+      "preview": "preview.png",
+      "normal": "normal.png"
+    },
+    "notes": "Physically motivated parameters, not measured product properties. Preview is a flat color chip. Glass requires thickness and real transmission; ribbed normal is an optical approximation, not true geometry.",
+    "group": 7,
+    "mm": 0,
+    "color": "#f0f8f8",
+    "preview": "/local/materials/materials/glass_10/preview.png",
+    "urls": {
+      "preview": "/local/materials/materials/glass_10/preview.png",
+      "normal": "/local/materials/materials/glass_10/normal.png"
+    }
+  }
+]

@@ -1,0 +1,2438 @@
+[
+  {
+    "id": "sofa_01",
+    "name": "钢管三人沙发",
+    "category": "seating",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/sofa_01.glb",
+    "preview": "/local/furniture/previews/sofa_01.jpg",
+    "dimensions_m": [
+      2.35,
+      0.884,
+      0.8407
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "floor",
+    "origin": "bottom center",
+    "slots": [
+      "sofa_01__base",
+      "sofa_01__seat",
+      "sofa_01__back",
+      "sofa_01__arms",
+      "sofa_01__frame"
+    ],
+    "triangles": 14136,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 2350.0,
+    "d": 884.0,
+    "h": 840.7,
+    "url": "/local/furniture/models/sofa_01.glb",
+    "slotNames": {
+      "sofa_01__base": "base",
+      "sofa_01__seat": "seat",
+      "sofa_01__back": "back",
+      "sofa_01__arms": "arms",
+      "sofa_01__frame": "frame"
+    }
+  },
+  {
+    "id": "sofa_02",
+    "name": "焦糖皮革双人沙发",
+    "category": "seating",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/sofa_02.glb",
+    "preview": "/local/furniture/previews/sofa_02.jpg",
+    "dimensions_m": [
+      1.68,
+      0.844,
+      0.8407
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "floor",
+    "origin": "bottom center",
+    "slots": [
+      "sofa_02__base",
+      "sofa_02__seat",
+      "sofa_02__back",
+      "sofa_02__arms",
+      "sofa_02__frame"
+    ],
+    "triangles": 10944,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 1680.0,
+    "d": 844.0,
+    "h": 840.7,
+    "url": "/local/furniture/models/sofa_02.glb",
+    "slotNames": {
+      "sofa_02__base": "base",
+      "sofa_02__seat": "seat",
+      "sofa_02__back": "back",
+      "sofa_02__arms": "arms",
+      "sofa_02__frame": "frame"
+    }
+  },
+  {
+    "id": "sofa_03",
+    "name": "深蓝三人沙发",
+    "category": "seating",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/sofa_03.glb",
+    "preview": "/local/furniture/previews/sofa_03.jpg",
+    "dimensions_m": [
+      2.2,
+      0.884,
+      0.8407
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "floor",
+    "origin": "bottom center",
+    "slots": [
+      "sofa_03__base",
+      "sofa_03__seat",
+      "sofa_03__back",
+      "sofa_03__arms",
+      "sofa_03__frame"
+    ],
+    "triangles": 14136,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 2200.0,
+    "d": 884.0,
+    "h": 840.7,
+    "url": "/local/furniture/models/sofa_03.glb",
+    "slotNames": {
+      "sofa_03__base": "base",
+      "sofa_03__seat": "seat",
+      "sofa_03__back": "back",
+      "sofa_03__arms": "arms",
+      "sofa_03__frame": "frame"
+    }
+  },
+  {
+    "id": "sofa_04",
+    "name": "米白组合沙发",
+    "category": "seating",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/sofa_04.glb",
+    "preview": "/local/furniture/previews/sofa_04.jpg",
+    "dimensions_m": [
+      2.65,
+      0.984,
+      0.8407
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "floor",
+    "origin": "bottom center",
+    "slots": [
+      "sofa_04__base",
+      "sofa_04__seat",
+      "sofa_04__back",
+      "sofa_04__arms",
+      "sofa_04__frame"
+    ],
+    "triangles": 14136,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 2650.0,
+    "d": 984.0,
+    "h": 840.7,
+    "url": "/local/furniture/models/sofa_04.glb",
+    "slotNames": {
+      "sofa_04__base": "base",
+      "sofa_04__seat": "seat",
+      "sofa_04__back": "back",
+      "sofa_04__arms": "arms",
+      "sofa_04__frame": "frame"
+    }
+  },
+  {
+    "id": "chair_01",
+    "name": "悬臂钢管餐椅",
+    "category": "seating",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/chair_01.glb",
+    "preview": "/local/furniture/previews/chair_01.jpg",
+    "dimensions_m": [
+      0.512,
+      0.5325,
+      0.8612
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "floor",
+    "origin": "bottom center",
+    "slots": [
+      "chair_01__frame",
+      "chair_01__seat",
+      "chair_01__back"
+    ],
+    "triangles": 4600,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 512.0,
+    "d": 532.5,
+    "h": 861.1999999999999,
+    "url": "/local/furniture/models/chair_01.glb",
+    "slotNames": {
+      "chair_01__frame": "frame",
+      "chair_01__seat": "seat",
+      "chair_01__back": "back"
+    }
+  },
+  {
+    "id": "chair_02",
+    "name": "包豪斯皮革扶手椅",
+    "category": "seating",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/chair_02.glb",
+    "preview": "/local/furniture/previews/chair_02.jpg",
+    "dimensions_m": [
+      0.655,
+      0.5325,
+      0.8612
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "floor",
+    "origin": "bottom center",
+    "slots": [
+      "chair_02__frame",
+      "chair_02__armrest",
+      "chair_02__seat",
+      "chair_02__back"
+    ],
+    "triangles": 7512,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 655.0,
+    "d": 532.5,
+    "h": 861.1999999999999,
+    "url": "/local/furniture/models/chair_02.glb",
+    "slotNames": {
+      "chair_02__frame": "frame",
+      "chair_02__armrest": "armrest",
+      "chair_02__seat": "seat",
+      "chair_02__back": "back"
+    }
+  },
+  {
+    "id": "chair_03",
+    "name": "黑色钢架休闲椅",
+    "category": "seating",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/chair_03.glb",
+    "preview": "/local/furniture/previews/chair_03.jpg",
+    "dimensions_m": [
+      0.655,
+      0.5325,
+      0.8612
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "floor",
+    "origin": "bottom center",
+    "slots": [
+      "chair_03__frame",
+      "chair_03__armrest",
+      "chair_03__seat",
+      "chair_03__back"
+    ],
+    "triangles": 7512,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 655.0,
+    "d": 532.5,
+    "h": 861.1999999999999,
+    "url": "/local/furniture/models/chair_03.glb",
+    "slotNames": {
+      "chair_03__frame": "frame",
+      "chair_03__armrest": "armrest",
+      "chair_03__seat": "seat",
+      "chair_03__back": "back"
+    }
+  },
+  {
+    "id": "chair_04",
+    "name": "蓝色织物扶手椅",
+    "category": "seating",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/chair_04.glb",
+    "preview": "/local/furniture/previews/chair_04.jpg",
+    "dimensions_m": [
+      0.655,
+      0.5325,
+      0.8612
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "floor",
+    "origin": "bottom center",
+    "slots": [
+      "chair_04__frame",
+      "chair_04__armrest",
+      "chair_04__seat",
+      "chair_04__back"
+    ],
+    "triangles": 7512,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 655.0,
+    "d": 532.5,
+    "h": 861.1999999999999,
+    "url": "/local/furniture/models/chair_04.glb",
+    "slotNames": {
+      "chair_04__frame": "frame",
+      "chair_04__armrest": "armrest",
+      "chair_04__seat": "seat",
+      "chair_04__back": "back"
+    }
+  },
+  {
+    "id": "chair_05",
+    "name": "胡桃木餐椅",
+    "category": "seating",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/chair_05.glb",
+    "preview": "/local/furniture/previews/chair_05.jpg",
+    "dimensions_m": [
+      0.512,
+      0.5325,
+      0.8612
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "floor",
+    "origin": "bottom center",
+    "slots": [
+      "chair_05__frame",
+      "chair_05__seat",
+      "chair_05__back"
+    ],
+    "triangles": 4600,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 512.0,
+    "d": 532.5,
+    "h": 861.1999999999999,
+    "url": "/local/furniture/models/chair_05.glb",
+    "slotNames": {
+      "chair_05__frame": "frame",
+      "chair_05__seat": "seat",
+      "chair_05__back": "back"
+    }
+  },
+  {
+    "id": "chair_06",
+    "name": "绿色现代餐椅",
+    "category": "seating",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/chair_06.glb",
+    "preview": "/local/furniture/previews/chair_06.jpg",
+    "dimensions_m": [
+      0.512,
+      0.5325,
+      0.8612
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "floor",
+    "origin": "bottom center",
+    "slots": [
+      "chair_06__frame",
+      "chair_06__seat",
+      "chair_06__back"
+    ],
+    "triangles": 4600,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 512.0,
+    "d": 532.5,
+    "h": 861.1999999999999,
+    "url": "/local/furniture/models/chair_06.glb",
+    "slotNames": {
+      "chair_06__frame": "frame",
+      "chair_06__seat": "seat",
+      "chair_06__back": "back"
+    }
+  },
+  {
+    "id": "stool_01",
+    "name": "圆形脚凳",
+    "category": "seating",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/stool_01.glb",
+    "preview": "/local/furniture/previews/stool_01.jpg",
+    "dimensions_m": [
+      0.38,
+      0.38,
+      0.435
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "floor",
+    "origin": "bottom center",
+    "slots": [
+      "stool_01__seat",
+      "stool_01__frame"
+    ],
+    "triangles": 28896,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 380.0,
+    "d": 380.0,
+    "h": 435.0,
+    "url": "/local/furniture/models/stool_01.glb",
+    "slotNames": {
+      "stool_01__seat": "seat",
+      "stool_01__frame": "frame"
+    }
+  },
+  {
+    "id": "stool_02",
+    "name": "钢管吧椅",
+    "category": "seating",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/stool_02.glb",
+    "preview": "/local/furniture/previews/stool_02.jpg",
+    "dimensions_m": [
+      0.38,
+      0.38,
+      0.745
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "floor",
+    "origin": "bottom center",
+    "slots": [
+      "stool_02__seat",
+      "stool_02__frame"
+    ],
+    "triangles": 28896,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 380.0,
+    "d": 380.0,
+    "h": 745.0,
+    "url": "/local/furniture/models/stool_02.glb",
+    "slotNames": {
+      "stool_02__seat": "seat",
+      "stool_02__frame": "frame"
+    }
+  },
+  {
+    "id": "coffee_01",
+    "name": "玻璃钢管茶几",
+    "category": "tables",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/coffee_01.glb",
+    "preview": "/local/furniture/previews/coffee_01.jpg",
+    "dimensions_m": [
+      1.1,
+      0.6,
+      0.422
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "floor",
+    "origin": "bottom center",
+    "slots": [
+      "coffee_01__top",
+      "coffee_01__frame"
+    ],
+    "triangles": 2160,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 1100.0,
+    "d": 600.0,
+    "h": 422.0,
+    "url": "/local/furniture/models/coffee_01.glb",
+    "slotNames": {
+      "coffee_01__top": "top",
+      "coffee_01__frame": "frame"
+    }
+  },
+  {
+    "id": "coffee_02",
+    "name": "胡桃木双层茶几",
+    "category": "tables",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/coffee_02.glb",
+    "preview": "/local/furniture/previews/coffee_02.jpg",
+    "dimensions_m": [
+      1.05,
+      0.55,
+      0.442
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "floor",
+    "origin": "bottom center",
+    "slots": [
+      "coffee_02__top",
+      "coffee_02__frame",
+      "coffee_02__shelf"
+    ],
+    "triangles": 3360,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 1050.0,
+    "d": 550.0,
+    "h": 442.0,
+    "url": "/local/furniture/models/coffee_02.glb",
+    "slotNames": {
+      "coffee_02__top": "top",
+      "coffee_02__frame": "frame",
+      "coffee_02__shelf": "shelf"
+    }
+  },
+  {
+    "id": "coffee_03",
+    "name": "圆形玻璃边几",
+    "category": "tables",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/coffee_03.glb",
+    "preview": "/local/furniture/previews/coffee_03.jpg",
+    "dimensions_m": [
+      0.48,
+      0.48,
+      0.537
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "floor",
+    "origin": "bottom center",
+    "slots": [
+      "coffee_03__top",
+      "coffee_03__frame"
+    ],
+    "triangles": 14560,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 480.0,
+    "d": 480.0,
+    "h": 537.0,
+    "url": "/local/furniture/models/coffee_03.glb",
+    "slotNames": {
+      "coffee_03__top": "top",
+      "coffee_03__frame": "frame"
+    }
+  },
+  {
+    "id": "coffee_04",
+    "name": "红色方形边几",
+    "category": "tables",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/coffee_04.glb",
+    "preview": "/local/furniture/previews/coffee_04.jpg",
+    "dimensions_m": [
+      0.52,
+      0.44,
+      0.512
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "floor",
+    "origin": "bottom center",
+    "slots": [
+      "coffee_04__top",
+      "coffee_04__frame"
+    ],
+    "triangles": 2160,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 520.0,
+    "d": 440.0,
+    "h": 512.0,
+    "url": "/local/furniture/models/coffee_04.glb",
+    "slotNames": {
+      "coffee_04__top": "top",
+      "coffee_04__frame": "frame"
+    }
+  },
+  {
+    "id": "dining_01",
+    "name": "长方木面餐桌",
+    "category": "tables",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/dining_01.glb",
+    "preview": "/local/furniture/previews/dining_01.jpg",
+    "dimensions_m": [
+      1.65,
+      0.86,
+      0.742
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "floor",
+    "origin": "bottom center",
+    "slots": [
+      "dining_01__top",
+      "dining_01__frame"
+    ],
+    "triangles": 2160,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 1650.0,
+    "d": 860.0,
+    "h": 742.0,
+    "url": "/local/furniture/models/dining_01.glb",
+    "slotNames": {
+      "dining_01__top": "top",
+      "dining_01__frame": "frame"
+    }
+  },
+  {
+    "id": "dining_02",
+    "name": "圆形玻璃餐桌",
+    "category": "tables",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/dining_02.glb",
+    "preview": "/local/furniture/previews/dining_02.jpg",
+    "dimensions_m": [
+      1.12,
+      1.12,
+      0.727
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "floor",
+    "origin": "bottom center",
+    "slots": [
+      "dining_02__top",
+      "dining_02__frame"
+    ],
+    "triangles": 14560,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 1120.0,
+    "d": 1120.0,
+    "h": 727.0,
+    "url": "/local/furniture/models/dining_02.glb",
+    "slotNames": {
+      "dining_02__top": "top",
+      "dining_02__frame": "frame"
+    }
+  },
+  {
+    "id": "dining_03",
+    "name": "黑色长餐桌",
+    "category": "tables",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/dining_03.glb",
+    "preview": "/local/furniture/previews/dining_03.jpg",
+    "dimensions_m": [
+      1.8,
+      0.9,
+      0.742
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "floor",
+    "origin": "bottom center",
+    "slots": [
+      "dining_03__top",
+      "dining_03__frame"
+    ],
+    "triangles": 2160,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 1800.0,
+    "d": 900.0,
+    "h": 742.0,
+    "url": "/local/furniture/models/dining_03.glb",
+    "slotNames": {
+      "dining_03__top": "top",
+      "dining_03__frame": "frame"
+    }
+  },
+  {
+    "id": "desk_01",
+    "name": "现代主义书桌",
+    "category": "tables",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/desk_01.glb",
+    "preview": "/local/furniture/previews/desk_01.jpg",
+    "dimensions_m": [
+      1.2,
+      0.6,
+      0.732
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "floor",
+    "origin": "bottom center",
+    "slots": [
+      "desk_01__top",
+      "desk_01__frame"
+    ],
+    "triangles": 2160,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 1200.0,
+    "d": 600.0,
+    "h": 732.0,
+    "url": "/local/furniture/models/desk_01.glb",
+    "slotNames": {
+      "desk_01__top": "top",
+      "desk_01__frame": "frame"
+    }
+  },
+  {
+    "id": "console_01",
+    "name": "玄关台",
+    "category": "tables",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/console_01.glb",
+    "preview": "/local/furniture/previews/console_01.jpg",
+    "dimensions_m": [
+      1.05,
+      0.35,
+      0.852
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "floor",
+    "origin": "bottom center",
+    "slots": [
+      "console_01__top",
+      "console_01__frame"
+    ],
+    "triangles": 2160,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 1050.0,
+    "d": 350.0,
+    "h": 852.0,
+    "url": "/local/furniture/models/console_01.glb",
+    "slotNames": {
+      "console_01__top": "top",
+      "console_01__frame": "frame"
+    }
+  },
+  {
+    "id": "nightstand_01",
+    "name": "圆形床头几",
+    "category": "tables",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/nightstand_01.glb",
+    "preview": "/local/furniture/previews/nightstand_01.jpg",
+    "dimensions_m": [
+      0.43,
+      0.43,
+      0.467
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "floor",
+    "origin": "bottom center",
+    "slots": [
+      "nightstand_01__top",
+      "nightstand_01__frame"
+    ],
+    "triangles": 14560,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 430.0,
+    "d": 430.0,
+    "h": 467.0,
+    "url": "/local/furniture/models/nightstand_01.glb",
+    "slotNames": {
+      "nightstand_01__top": "top",
+      "nightstand_01__frame": "frame"
+    }
+  },
+  {
+    "id": "bed_01",
+    "name": "软包双人床",
+    "category": "bedroom",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/bed_01.glb",
+    "preview": "/local/furniture/previews/bed_01.jpg",
+    "dimensions_m": [
+      1.93,
+      2.15,
+      1.005
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "floor",
+    "origin": "bottom center",
+    "slots": [
+      "bed_01__bed_frame",
+      "bed_01__frame",
+      "bed_01__headboard",
+      "bed_01__mattress",
+      "bed_01__duvet",
+      "bed_01__pillow"
+    ],
+    "triangles": 16072,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 1930.0,
+    "d": 2150.0,
+    "h": 1004.9999999999999,
+    "url": "/local/furniture/models/bed_01.glb",
+    "slotNames": {
+      "bed_01__bed_frame": "bed_frame",
+      "bed_01__frame": "frame",
+      "bed_01__headboard": "headboard",
+      "bed_01__mattress": "mattress",
+      "bed_01__duvet": "duvet",
+      "bed_01__pillow": "pillow"
+    }
+  },
+  {
+    "id": "bed_02",
+    "name": "胡桃木双人床",
+    "category": "bedroom",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/bed_02.glb",
+    "preview": "/local/furniture/previews/bed_02.jpg",
+    "dimensions_m": [
+      1.73,
+      2.15,
+      1.005
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "floor",
+    "origin": "bottom center",
+    "slots": [
+      "bed_02__bed_frame",
+      "bed_02__frame",
+      "bed_02__headboard",
+      "bed_02__mattress",
+      "bed_02__duvet",
+      "bed_02__pillow"
+    ],
+    "triangles": 16072,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 1730.0,
+    "d": 2150.0,
+    "h": 1004.9999999999999,
+    "url": "/local/furniture/models/bed_02.glb",
+    "slotNames": {
+      "bed_02__bed_frame": "bed_frame",
+      "bed_02__frame": "frame",
+      "bed_02__headboard": "headboard",
+      "bed_02__mattress": "mattress",
+      "bed_02__duvet": "duvet",
+      "bed_02__pillow": "pillow"
+    }
+  },
+  {
+    "id": "bed_03",
+    "name": "蓝色单人床",
+    "category": "bedroom",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/bed_03.glb",
+    "preview": "/local/furniture/previews/bed_03.jpg",
+    "dimensions_m": [
+      1.18,
+      2.15,
+      1.005
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "floor",
+    "origin": "bottom center",
+    "slots": [
+      "bed_03__bed_frame",
+      "bed_03__frame",
+      "bed_03__headboard",
+      "bed_03__mattress",
+      "bed_03__duvet",
+      "bed_03__pillow"
+    ],
+    "triangles": 14476,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 1180.0,
+    "d": 2150.0,
+    "h": 1004.9999999999999,
+    "url": "/local/furniture/models/bed_03.glb",
+    "slotNames": {
+      "bed_03__bed_frame": "bed_frame",
+      "bed_03__frame": "frame",
+      "bed_03__headboard": "headboard",
+      "bed_03__mattress": "mattress",
+      "bed_03__duvet": "duvet",
+      "bed_03__pillow": "pillow"
+    }
+  },
+  {
+    "id": "pillow_01",
+    "name": "亚麻靠枕",
+    "category": "textiles",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/pillow_01.glb",
+    "preview": "/local/furniture/previews/pillow_01.jpg",
+    "dimensions_m": [
+      0.4794,
+      0.4587,
+      0.16
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "surface",
+    "origin": "bottom center",
+    "slots": [
+      "pillow_01__fabric"
+    ],
+    "triangles": 1596,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 479.4,
+    "d": 458.7,
+    "h": 160.0,
+    "url": "/local/furniture/models/pillow_01.glb",
+    "slotNames": {
+      "pillow_01__fabric": "fabric"
+    }
+  },
+  {
+    "id": "pillow_02",
+    "name": "蓝色靠枕",
+    "category": "textiles",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/pillow_02.glb",
+    "preview": "/local/furniture/previews/pillow_02.jpg",
+    "dimensions_m": [
+      0.4794,
+      0.4587,
+      0.16
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "surface",
+    "origin": "bottom center",
+    "slots": [
+      "pillow_02__fabric"
+    ],
+    "triangles": 1596,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 479.4,
+    "d": 458.7,
+    "h": 160.0,
+    "url": "/local/furniture/models/pillow_02.glb",
+    "slotNames": {
+      "pillow_02__fabric": "fabric"
+    }
+  },
+  {
+    "id": "pillow_03",
+    "name": "睡枕",
+    "category": "textiles",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/pillow_03.glb",
+    "preview": "/local/furniture/previews/pillow_03.jpg",
+    "dimensions_m": [
+      0.4794,
+      0.4587,
+      0.16
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "surface",
+    "origin": "bottom center",
+    "slots": [
+      "pillow_03__fabric"
+    ],
+    "triangles": 1596,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 479.4,
+    "d": 458.7,
+    "h": 160.0,
+    "url": "/local/furniture/models/pillow_03.glb",
+    "slotNames": {
+      "pillow_03__fabric": "fabric"
+    }
+  },
+  {
+    "id": "duvet_01",
+    "name": "白色被褥",
+    "category": "textiles",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/duvet_01.glb",
+    "preview": "/local/furniture/previews/duvet_01.jpg",
+    "dimensions_m": [
+      1.8,
+      1.7,
+      0.1698
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "surface",
+    "origin": "bottom center",
+    "slots": [
+      "duvet_01__fabric"
+    ],
+    "triangles": 9152,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 1800.0,
+    "d": 1700.0,
+    "h": 169.8,
+    "url": "/local/furniture/models/duvet_01.glb",
+    "slotNames": {
+      "duvet_01__fabric": "fabric"
+    }
+  },
+  {
+    "id": "throw_01",
+    "name": "焦糖盖毯",
+    "category": "textiles",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/throw_01.glb",
+    "preview": "/local/furniture/previews/throw_01.jpg",
+    "dimensions_m": [
+      1.2,
+      1.5,
+      0.1698
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "surface",
+    "origin": "bottom center",
+    "slots": [
+      "throw_01__fabric"
+    ],
+    "triangles": 9152,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 1200.0,
+    "d": 1500.0,
+    "h": 169.8,
+    "url": "/local/furniture/models/throw_01.glb",
+    "slotNames": {
+      "throw_01__fabric": "fabric"
+    }
+  },
+  {
+    "id": "throw_02",
+    "name": "蓝色盖毯",
+    "category": "textiles",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/throw_02.glb",
+    "preview": "/local/furniture/previews/throw_02.jpg",
+    "dimensions_m": [
+      1.25,
+      1.55,
+      0.1698
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "surface",
+    "origin": "bottom center",
+    "slots": [
+      "throw_02__fabric"
+    ],
+    "triangles": 9152,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 1250.0,
+    "d": 1550.0,
+    "h": 169.8,
+    "url": "/local/furniture/models/throw_02.glb",
+    "slotNames": {
+      "throw_02__fabric": "fabric"
+    }
+  },
+  {
+    "id": "curtain_01",
+    "name": "白色纱帘",
+    "category": "textiles",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/curtain_01.glb",
+    "preview": "/local/furniture/previews/curtain_01.jpg",
+    "dimensions_m": [
+      2.08,
+      0.0856,
+      2.495
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "wall",
+    "origin": "bottom center",
+    "slots": [
+      "curtain_01__fabric",
+      "curtain_01__track"
+    ],
+    "triangles": 13632,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 2080.0,
+    "d": 85.6,
+    "h": 2495.0,
+    "url": "/local/furniture/models/curtain_01.glb",
+    "slotNames": {
+      "curtain_01__fabric": "fabric",
+      "curtain_01__track": "track"
+    }
+  },
+  {
+    "id": "curtain_02",
+    "name": "米色布艺窗帘",
+    "category": "textiles",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/curtain_02.glb",
+    "preview": "/local/furniture/previews/curtain_02.jpg",
+    "dimensions_m": [
+      2.28,
+      0.0856,
+      2.545
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "wall",
+    "origin": "bottom center",
+    "slots": [
+      "curtain_02__fabric",
+      "curtain_02__track"
+    ],
+    "triangles": 13632,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 2280.0,
+    "d": 85.6,
+    "h": 2545.0,
+    "url": "/local/furniture/models/curtain_02.glb",
+    "slotNames": {
+      "curtain_02__fabric": "fabric",
+      "curtain_02__track": "track"
+    }
+  },
+  {
+    "id": "curtain_03",
+    "name": "焦糖色窗帘",
+    "category": "textiles",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/curtain_03.glb",
+    "preview": "/local/furniture/previews/curtain_03.jpg",
+    "dimensions_m": [
+      2.48,
+      0.0856,
+      2.595
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "wall",
+    "origin": "bottom center",
+    "slots": [
+      "curtain_03__fabric",
+      "curtain_03__track"
+    ],
+    "triangles": 13632,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 2480.0,
+    "d": 85.6,
+    "h": 2595.0,
+    "url": "/local/furniture/models/curtain_03.glb",
+    "slotNames": {
+      "curtain_03__fabric": "fabric",
+      "curtain_03__track": "track"
+    }
+  },
+  {
+    "id": "curtain_04",
+    "name": "罗马帘",
+    "category": "textiles",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/curtain_04.glb",
+    "preview": "/local/furniture/previews/curtain_04.jpg",
+    "dimensions_m": [
+      1.43,
+      0.0793,
+      1.645
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "wall",
+    "origin": "bottom center",
+    "slots": [
+      "curtain_04__fabric",
+      "curtain_04__track"
+    ],
+    "triangles": 13632,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 1430.0,
+    "d": 79.3,
+    "h": 1645.0,
+    "url": "/local/furniture/models/curtain_04.glb",
+    "slotNames": {
+      "curtain_04__fabric": "fabric",
+      "curtain_04__track": "track"
+    }
+  },
+  {
+    "id": "rug_01",
+    "name": "米白地毯",
+    "category": "textiles",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/rug_01.glb",
+    "preview": "/local/furniture/previews/rug_01.jpg",
+    "dimensions_m": [
+      2.0,
+      2.8,
+      0.022
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "floor",
+    "origin": "bottom center",
+    "slots": [
+      "rug_01__rug"
+    ],
+    "triangles": 1200,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 2000.0,
+    "d": 2800.0,
+    "h": 22.0,
+    "url": "/local/furniture/models/rug_01.glb",
+    "slotNames": {
+      "rug_01__rug": "rug"
+    }
+  },
+  {
+    "id": "rug_02",
+    "name": "包豪斯拼色地毯",
+    "category": "textiles",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/rug_02.glb",
+    "preview": "/local/furniture/previews/rug_02.jpg",
+    "dimensions_m": [
+      1.6,
+      2.3,
+      0.026
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "floor",
+    "origin": "bottom center",
+    "slots": [
+      "rug_02__rug",
+      "rug_02__accent",
+      "rug_02__dark"
+    ],
+    "triangles": 3600,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 1600.0,
+    "d": 2300.0,
+    "h": 26.0,
+    "url": "/local/furniture/models/rug_02.glb",
+    "slotNames": {
+      "rug_02__rug": "rug",
+      "rug_02__accent": "accent",
+      "rug_02__dark": "dark"
+    }
+  },
+  {
+    "id": "shelf_01",
+    "name": "开放钢管书架",
+    "category": "storage",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/shelf_01.glb",
+    "preview": "/local/furniture/previews/shelf_01.jpg",
+    "dimensions_m": [
+      0.864,
+      0.334,
+      1.731
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "floor",
+    "origin": "bottom center",
+    "slots": [
+      "shelf_01__frame",
+      "shelf_01__shelves"
+    ],
+    "triangles": 6960,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 864.0,
+    "d": 334.0,
+    "h": 1731.0,
+    "url": "/local/furniture/models/shelf_01.glb",
+    "slotNames": {
+      "shelf_01__frame": "frame",
+      "shelf_01__shelves": "shelves"
+    }
+  },
+  {
+    "id": "shelf_02",
+    "name": "模块化红白书柜",
+    "category": "storage",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/shelf_02.glb",
+    "preview": "/local/furniture/previews/shelf_02.jpg",
+    "dimensions_m": [
+      1.104,
+      0.4015,
+      1.631
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "floor",
+    "origin": "bottom center",
+    "slots": [
+      "shelf_02__frame",
+      "shelf_02__shelves",
+      "shelf_02__front_0_red",
+      "shelf_02__handles",
+      "shelf_02__front_1_white",
+      "shelf_02__front_0_white",
+      "shelf_02__front_1_red",
+      "shelf_02__case"
+    ],
+    "triangles": 26136,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 1104.0,
+    "d": 401.5,
+    "h": 1631.0,
+    "url": "/local/furniture/models/shelf_02.glb",
+    "slotNames": {
+      "shelf_02__frame": "frame",
+      "shelf_02__shelves": "shelves",
+      "shelf_02__front_0_red": "front_0_red",
+      "shelf_02__handles": "handles",
+      "shelf_02__front_1_white": "front_1_white",
+      "shelf_02__front_0_white": "front_0_white",
+      "shelf_02__front_1_red": "front_1_red",
+      "shelf_02__case": "case"
+    }
+  },
+  {
+    "id": "shelf_03",
+    "name": "玻璃展示架",
+    "category": "storage",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/shelf_03.glb",
+    "preview": "/local/furniture/previews/shelf_03.jpg",
+    "dimensions_m": [
+      0.734,
+      0.344,
+      1.631
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "floor",
+    "origin": "bottom center",
+    "slots": [
+      "shelf_03__frame",
+      "shelf_03__shelves"
+    ],
+    "triangles": 5760,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 734.0,
+    "d": 344.0,
+    "h": 1631.0,
+    "url": "/local/furniture/models/shelf_03.glb",
+    "slotNames": {
+      "shelf_03__frame": "frame",
+      "shelf_03__shelves": "shelves"
+    }
+  },
+  {
+    "id": "tvunit_01",
+    "name": "胡桃木电视柜",
+    "category": "storage",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/tvunit_01.glb",
+    "preview": "/local/furniture/previews/tvunit_01.jpg",
+    "dimensions_m": [
+      1.634,
+      0.4515,
+      0.501
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "floor",
+    "origin": "bottom center",
+    "slots": [
+      "tvunit_01__frame",
+      "tvunit_01__shelves",
+      "tvunit_01__front_0_red",
+      "tvunit_01__handles",
+      "tvunit_01__front_1_white",
+      "tvunit_01__case"
+    ],
+    "triangles": 12552,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 1634.0,
+    "d": 451.5,
+    "h": 501.0,
+    "url": "/local/furniture/models/tvunit_01.glb",
+    "slotNames": {
+      "tvunit_01__frame": "frame",
+      "tvunit_01__shelves": "shelves",
+      "tvunit_01__front_0_red": "front_0_red",
+      "tvunit_01__handles": "handles",
+      "tvunit_01__front_1_white": "front_1_white",
+      "tvunit_01__case": "case"
+    }
+  },
+  {
+    "id": "tvunit_02",
+    "name": "悬挂电视柜",
+    "category": "storage",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/tvunit_02.glb",
+    "preview": "/local/furniture/previews/tvunit_02.jpg",
+    "dimensions_m": [
+      1.634,
+      0.4015,
+      0.341
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "wall",
+    "origin": "bottom center",
+    "slots": [
+      "tvunit_02__frame",
+      "tvunit_02__shelves",
+      "tvunit_02__front_0_red",
+      "tvunit_02__handles",
+      "tvunit_02__front_1_white",
+      "tvunit_02__case"
+    ],
+    "triangles": 12552,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 1634.0,
+    "d": 401.5,
+    "h": 341.0,
+    "url": "/local/furniture/models/tvunit_02.glb",
+    "slotNames": {
+      "tvunit_02__frame": "frame",
+      "tvunit_02__shelves": "shelves",
+      "tvunit_02__front_0_red": "front_0_red",
+      "tvunit_02__handles": "handles",
+      "tvunit_02__front_1_white": "front_1_white",
+      "tvunit_02__case": "case"
+    }
+  },
+  {
+    "id": "cabinet_01",
+    "name": "木质餐边柜",
+    "category": "storage",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/cabinet_01.glb",
+    "preview": "/local/furniture/previews/cabinet_01.jpg",
+    "dimensions_m": [
+      1.384,
+      0.4515,
+      0.841
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "floor",
+    "origin": "bottom center",
+    "slots": [
+      "cabinet_01__frame",
+      "cabinet_01__shelves",
+      "cabinet_01__front_0_red",
+      "cabinet_01__handles",
+      "cabinet_01__front_1_white",
+      "cabinet_01__case"
+    ],
+    "triangles": 12552,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 1384.0,
+    "d": 451.5,
+    "h": 841.0,
+    "url": "/local/furniture/models/cabinet_01.glb",
+    "slotNames": {
+      "cabinet_01__frame": "frame",
+      "cabinet_01__shelves": "shelves",
+      "cabinet_01__front_0_red": "front_0_red",
+      "cabinet_01__handles": "handles",
+      "cabinet_01__front_1_white": "front_1_white",
+      "cabinet_01__case": "case"
+    }
+  },
+  {
+    "id": "cabinet_02",
+    "name": "五斗柜",
+    "category": "storage",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/cabinet_02.glb",
+    "preview": "/local/furniture/previews/cabinet_02.jpg",
+    "dimensions_m": [
+      0.704,
+      0.4415,
+      1.101
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "floor",
+    "origin": "bottom center",
+    "slots": [
+      "cabinet_02__frame",
+      "cabinet_02__shelves",
+      "cabinet_02__front_0_white",
+      "cabinet_02__handles",
+      "cabinet_02__case"
+    ],
+    "triangles": 21744,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 704.0,
+    "d": 441.5,
+    "h": 1101.0,
+    "url": "/local/furniture/models/cabinet_02.glb",
+    "slotNames": {
+      "cabinet_02__frame": "frame",
+      "cabinet_02__shelves": "shelves",
+      "cabinet_02__front_0_white": "front_0_white",
+      "cabinet_02__handles": "handles",
+      "cabinet_02__case": "case"
+    }
+  },
+  {
+    "id": "cabinet_03",
+    "name": "床头柜",
+    "category": "storage",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/cabinet_03.glb",
+    "preview": "/local/furniture/previews/cabinet_03.jpg",
+    "dimensions_m": [
+      0.454,
+      0.4215,
+      0.501
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "floor",
+    "origin": "bottom center",
+    "slots": [
+      "cabinet_03__frame",
+      "cabinet_03__shelves",
+      "cabinet_03__front_0_white",
+      "cabinet_03__handles",
+      "cabinet_03__case"
+    ],
+    "triangles": 9756,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 454.0,
+    "d": 421.5,
+    "h": 501.0,
+    "url": "/local/furniture/models/cabinet_03.glb",
+    "slotNames": {
+      "cabinet_03__frame": "frame",
+      "cabinet_03__shelves": "shelves",
+      "cabinet_03__front_0_white": "front_0_white",
+      "cabinet_03__handles": "handles",
+      "cabinet_03__case": "case"
+    }
+  },
+  {
+    "id": "wardrobe_01",
+    "name": "开放衣帽架",
+    "category": "storage",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/wardrobe_01.glb",
+    "preview": "/local/furniture/previews/wardrobe_01.jpg",
+    "dimensions_m": [
+      1.084,
+      0.484,
+      1.781
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "floor",
+    "origin": "bottom center",
+    "slots": [
+      "wardrobe_01__frame",
+      "wardrobe_01__shelves",
+      "wardrobe_01__rail"
+    ],
+    "triangles": 4592,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 1084.0,
+    "d": 484.0,
+    "h": 1781.0,
+    "url": "/local/furniture/models/wardrobe_01.glb",
+    "slotNames": {
+      "wardrobe_01__frame": "frame",
+      "wardrobe_01__shelves": "shelves",
+      "wardrobe_01__rail": "rail"
+    }
+  },
+  {
+    "id": "lamp_01",
+    "name": "布罩落地灯",
+    "category": "lighting",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/lamp_01.glb",
+    "preview": "/local/furniture/previews/lamp_01.jpg",
+    "dimensions_m": [
+      0.44,
+      0.44,
+      1.55
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "floor",
+    "origin": "bottom center",
+    "slots": [
+      "lamp_01__base",
+      "lamp_01__stem",
+      "lamp_01__shade",
+      "lamp_01__emitter"
+    ],
+    "triangles": 2204,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 440.0,
+    "d": 440.0,
+    "h": 1550.0,
+    "url": "/local/furniture/models/lamp_01.glb",
+    "slotNames": {
+      "lamp_01__base": "base",
+      "lamp_01__stem": "stem",
+      "lamp_01__shade": "shade",
+      "lamp_01__emitter": "emitter"
+    }
+  },
+  {
+    "id": "lamp_02",
+    "name": "弧形落地灯",
+    "category": "lighting",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/lamp_02.glb",
+    "preview": "/local/furniture/previews/lamp_02.jpg",
+    "dimensions_m": [
+      1.2484,
+      0.36,
+      1.3444
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "floor",
+    "origin": "bottom center",
+    "slots": [
+      "lamp_02__base",
+      "lamp_02__stem",
+      "lamp_02__shade",
+      "lamp_02__emitter"
+    ],
+    "triangles": 7804,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 1248.3999999999999,
+    "d": 360.0,
+    "h": 1344.4,
+    "url": "/local/furniture/models/lamp_02.glb",
+    "slotNames": {
+      "lamp_02__base": "base",
+      "lamp_02__stem": "stem",
+      "lamp_02__shade": "shade",
+      "lamp_02__emitter": "emitter"
+    }
+  },
+  {
+    "id": "lamp_03",
+    "name": "蘑菇台灯",
+    "category": "lighting",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/lamp_03.glb",
+    "preview": "/local/furniture/previews/lamp_03.jpg",
+    "dimensions_m": [
+      0.26,
+      0.26,
+      0.36
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "surface",
+    "origin": "bottom center",
+    "slots": [
+      "lamp_03__base",
+      "lamp_03__stem",
+      "lamp_03__shade",
+      "lamp_03__emitter"
+    ],
+    "triangles": 2204,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 260.0,
+    "d": 260.0,
+    "h": 360.0,
+    "url": "/local/furniture/models/lamp_03.glb",
+    "slotNames": {
+      "lamp_03__base": "base",
+      "lamp_03__stem": "stem",
+      "lamp_03__shade": "shade",
+      "lamp_03__emitter": "emitter"
+    }
+  },
+  {
+    "id": "lamp_04",
+    "name": "圆锥台灯",
+    "category": "lighting",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/lamp_04.glb",
+    "preview": "/local/furniture/previews/lamp_04.jpg",
+    "dimensions_m": [
+      0.26,
+      0.26,
+      0.49
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "surface",
+    "origin": "bottom center",
+    "slots": [
+      "lamp_04__base",
+      "lamp_04__stem",
+      "lamp_04__shade",
+      "lamp_04__emitter"
+    ],
+    "triangles": 2204,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 260.0,
+    "d": 260.0,
+    "h": 490.0,
+    "url": "/local/furniture/models/lamp_04.glb",
+    "slotNames": {
+      "lamp_04__base": "base",
+      "lamp_04__stem": "stem",
+      "lamp_04__shade": "shade",
+      "lamp_04__emitter": "emitter"
+    }
+  },
+  {
+    "id": "lamp_05",
+    "name": "半球吊灯",
+    "category": "lighting",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/lamp_05.glb",
+    "preview": "/local/furniture/previews/lamp_05.jpg",
+    "dimensions_m": [
+      0.44,
+      0.44,
+      0.75
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "ceiling",
+    "origin": "bottom center",
+    "slots": [
+      "lamp_05__shade",
+      "lamp_05__emitter",
+      "lamp_05__stem"
+    ],
+    "triangles": 704,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 440.0,
+    "d": 440.0,
+    "h": 750.0,
+    "url": "/local/furniture/models/lamp_05.glb",
+    "slotNames": {
+      "lamp_05__shade": "shade",
+      "lamp_05__emitter": "emitter",
+      "lamp_05__stem": "stem"
+    }
+  },
+  {
+    "id": "lamp_06",
+    "name": "线性餐吊灯",
+    "category": "lighting",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/lamp_06.glb",
+    "preview": "/local/furniture/previews/lamp_06.jpg",
+    "dimensions_m": [
+      1.1,
+      0.07,
+      0.64
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "ceiling",
+    "origin": "bottom center",
+    "slots": [
+      "lamp_06__shade",
+      "lamp_06__emitter",
+      "lamp_06__stem",
+      "lamp_06__mount"
+    ],
+    "triangles": 3664,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 1100.0,
+    "d": 70.0,
+    "h": 640.0,
+    "url": "/local/furniture/models/lamp_06.glb",
+    "slotNames": {
+      "lamp_06__shade": "shade",
+      "lamp_06__emitter": "emitter",
+      "lamp_06__stem": "stem",
+      "lamp_06__mount": "mount"
+    }
+  },
+  {
+    "id": "lamp_07",
+    "name": "圆筒壁灯",
+    "category": "lighting",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/lamp_07.glb",
+    "preview": "/local/furniture/previews/lamp_07.jpg",
+    "dimensions_m": [
+      0.13,
+      0.2075,
+      0.4
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "wall",
+    "origin": "bottom center",
+    "slots": [
+      "lamp_07__mount",
+      "lamp_07__stem",
+      "lamp_07__shade"
+    ],
+    "triangles": 1744,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 130.0,
+    "d": 207.5,
+    "h": 400.0,
+    "url": "/local/furniture/models/lamp_07.glb",
+    "slotNames": {
+      "lamp_07__mount": "mount",
+      "lamp_07__stem": "stem",
+      "lamp_07__shade": "shade"
+    }
+  },
+  {
+    "id": "lamp_08",
+    "name": "圆盘吸顶灯",
+    "category": "lighting",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/lamp_08.glb",
+    "preview": "/local/furniture/previews/lamp_08.jpg",
+    "dimensions_m": [
+      0.5,
+      0.5,
+      0.16
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "ceiling",
+    "origin": "bottom center",
+    "slots": [
+      "lamp_08__shade",
+      "lamp_08__emitter"
+    ],
+    "triangles": 672,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 500.0,
+    "d": 500.0,
+    "h": 160.0,
+    "url": "/local/furniture/models/lamp_08.glb",
+    "slotNames": {
+      "lamp_08__shade": "shade",
+      "lamp_08__emitter": "emitter"
+    }
+  },
+  {
+    "id": "lamp_09",
+    "name": "阅读落地灯",
+    "category": "lighting",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/lamp_09.glb",
+    "preview": "/local/furniture/previews/lamp_09.jpg",
+    "dimensions_m": [
+      0.44,
+      0.44,
+      1.38
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "floor",
+    "origin": "bottom center",
+    "slots": [
+      "lamp_09__base",
+      "lamp_09__stem",
+      "lamp_09__shade",
+      "lamp_09__emitter"
+    ],
+    "triangles": 2204,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 440.0,
+    "d": 440.0,
+    "h": 1380.0,
+    "url": "/local/furniture/models/lamp_09.glb",
+    "slotNames": {
+      "lamp_09__base": "base",
+      "lamp_09__stem": "stem",
+      "lamp_09__shade": "shade",
+      "lamp_09__emitter": "emitter"
+    }
+  },
+  {
+    "id": "tv_01",
+    "name": "壁挂电视",
+    "category": "electronics",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/tv_01.glb",
+    "preview": "/local/furniture/previews/tv_01.jpg",
+    "dimensions_m": [
+      1.23,
+      0.0535,
+      0.7
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "wall",
+    "origin": "bottom center",
+    "slots": [
+      "tv_01__frame",
+      "tv_01__screen"
+    ],
+    "triangles": 2400,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 1230.0,
+    "d": 53.5,
+    "h": 700.0,
+    "url": "/local/furniture/models/tv_01.glb",
+    "slotNames": {
+      "tv_01__frame": "frame",
+      "tv_01__screen": "screen"
+    }
+  },
+  {
+    "id": "tv_02",
+    "name": "落地电视",
+    "category": "electronics",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/tv_02.glb",
+    "preview": "/local/furniture/previews/tv_02.jpg",
+    "dimensions_m": [
+      1.1,
+      0.2125,
+      0.77
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "floor",
+    "origin": "bottom center",
+    "slots": [
+      "tv_02__frame",
+      "tv_02__screen",
+      "tv_02__stand"
+    ],
+    "triangles": 2912,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 1100.0,
+    "d": 212.5,
+    "h": 770.0,
+    "url": "/local/furniture/models/tv_02.glb",
+    "slotNames": {
+      "tv_02__frame": "frame",
+      "tv_02__screen": "screen",
+      "tv_02__stand": "stand"
+    }
+  },
+  {
+    "id": "control_01",
+    "name": "智能家居中控面板",
+    "category": "electronics",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/control_01.glb",
+    "preview": "/local/furniture/previews/control_01.jpg",
+    "dimensions_m": [
+      0.2,
+      0.0535,
+      0.13
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "wall",
+    "origin": "bottom center",
+    "slots": [
+      "control_01__frame",
+      "control_01__screen"
+    ],
+    "triangles": 2400,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 200.0,
+    "d": 53.5,
+    "h": 130.0,
+    "url": "/local/furniture/models/control_01.glb",
+    "slotNames": {
+      "control_01__frame": "frame",
+      "control_01__screen": "screen"
+    }
+  },
+  {
+    "id": "decor_01",
+    "name": "包豪斯几何挂画",
+    "category": "decor",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/decor_01.glb",
+    "preview": "/local/furniture/previews/decor_01.jpg",
+    "dimensions_m": [
+      0.6,
+      0.0495,
+      0.8
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "wall",
+    "origin": "bottom center",
+    "slots": [
+      "decor_01__frame",
+      "decor_01__panel",
+      "decor_01__artwork",
+      "decor_01__artwork_dark"
+    ],
+    "triangles": 3888,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 600.0,
+    "d": 49.5,
+    "h": 800.0,
+    "url": "/local/furniture/models/decor_01.glb",
+    "slotNames": {
+      "decor_01__frame": "frame",
+      "decor_01__panel": "panel",
+      "decor_01__artwork": "artwork",
+      "decor_01__artwork_dark": "artwork_dark"
+    }
+  },
+  {
+    "id": "decor_02",
+    "name": "蓝色抽象挂画",
+    "category": "decor",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/decor_02.glb",
+    "preview": "/local/furniture/previews/decor_02.jpg",
+    "dimensions_m": [
+      0.55,
+      0.0495,
+      0.72
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "wall",
+    "origin": "bottom center",
+    "slots": [
+      "decor_02__frame",
+      "decor_02__panel",
+      "decor_02__artwork",
+      "decor_02__artwork_dark"
+    ],
+    "triangles": 3888,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 550.0,
+    "d": 49.5,
+    "h": 720.0,
+    "url": "/local/furniture/models/decor_02.glb",
+    "slotNames": {
+      "decor_02__frame": "frame",
+      "decor_02__panel": "panel",
+      "decor_02__artwork": "artwork",
+      "decor_02__artwork_dark": "artwork_dark"
+    }
+  },
+  {
+    "id": "decor_03",
+    "name": "圆角立镜",
+    "category": "decor",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/decor_03.glb",
+    "preview": "/local/furniture/previews/decor_03.jpg",
+    "dimensions_m": [
+      0.55,
+      0.044,
+      1.3
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "wall",
+    "origin": "bottom center",
+    "slots": [
+      "decor_03__frame",
+      "decor_03__panel"
+    ],
+    "triangles": 2400,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 550.0,
+    "d": 44.0,
+    "h": 1300.0,
+    "url": "/local/furniture/models/decor_03.glb",
+    "slotNames": {
+      "decor_03__frame": "frame",
+      "decor_03__panel": "panel"
+    }
+  },
+  {
+    "id": "vase_01",
+    "name": "白陶花瓶",
+    "category": "decor",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/vase_01.glb",
+    "preview": "/local/furniture/previews/vase_01.jpg",
+    "dimensions_m": [
+      0.18,
+      0.18,
+      0.3
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "surface",
+    "origin": "bottom center",
+    "slots": [
+      "vase_01__body"
+    ],
+    "triangles": 960,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 180.0,
+    "d": 180.0,
+    "h": 300.0,
+    "url": "/local/furniture/models/vase_01.glb",
+    "slotNames": {
+      "vase_01__body": "body"
+    }
+  },
+  {
+    "id": "vase_02",
+    "name": "红陶花瓶",
+    "category": "decor",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/vase_02.glb",
+    "preview": "/local/furniture/previews/vase_02.jpg",
+    "dimensions_m": [
+      0.22,
+      0.22,
+      0.22
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "surface",
+    "origin": "bottom center",
+    "slots": [
+      "vase_02__body"
+    ],
+    "triangles": 960,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 220.0,
+    "d": 220.0,
+    "h": 220.0,
+    "url": "/local/furniture/models/vase_02.glb",
+    "slotNames": {
+      "vase_02__body": "body"
+    }
+  },
+  {
+    "id": "vase_03",
+    "name": "玻璃花瓶",
+    "category": "decor",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/vase_03.glb",
+    "preview": "/local/furniture/previews/vase_03.jpg",
+    "dimensions_m": [
+      0.2,
+      0.2,
+      0.32
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "surface",
+    "origin": "bottom center",
+    "slots": [
+      "vase_03__body"
+    ],
+    "triangles": 960,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 200.0,
+    "d": 200.0,
+    "h": 320.0,
+    "url": "/local/furniture/models/vase_03.glb",
+    "slotNames": {
+      "vase_03__body": "body"
+    }
+  },
+  {
+    "id": "plate_01",
+    "name": "陶瓷餐盘",
+    "category": "tableware",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/plate_01.glb",
+    "preview": "/local/furniture/previews/plate_01.jpg",
+    "dimensions_m": [
+      0.27,
+      0.27,
+      0.025
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "surface",
+    "origin": "bottom center",
+    "slots": [
+      "plate_01__body"
+    ],
+    "triangles": 672,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 270.0,
+    "d": 270.0,
+    "h": 25.0,
+    "url": "/local/furniture/models/plate_01.glb",
+    "slotNames": {
+      "plate_01__body": "body"
+    }
+  },
+  {
+    "id": "bowl_01",
+    "name": "陶瓷餐碗",
+    "category": "tableware",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/bowl_01.glb",
+    "preview": "/local/furniture/previews/bowl_01.jpg",
+    "dimensions_m": [
+      0.17,
+      0.17,
+      0.07
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "surface",
+    "origin": "bottom center",
+    "slots": [
+      "bowl_01__body"
+    ],
+    "triangles": 672,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 170.0,
+    "d": 170.0,
+    "h": 70.0,
+    "url": "/local/furniture/models/bowl_01.glb",
+    "slotNames": {
+      "bowl_01__body": "body"
+    }
+  },
+  {
+    "id": "cup_01",
+    "name": "咖啡杯",
+    "category": "tableware",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/cup_01.glb",
+    "preview": "/local/furniture/previews/cup_01.jpg",
+    "dimensions_m": [
+      0.1219,
+      0.09,
+      0.085
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "surface",
+    "origin": "bottom center",
+    "slots": [
+      "cup_01__body",
+      "cup_01__handle"
+    ],
+    "triangles": 5632,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 121.89999999999999,
+    "d": 90.0,
+    "h": 85.0,
+    "url": "/local/furniture/models/cup_01.glb",
+    "slotNames": {
+      "cup_01__body": "body",
+      "cup_01__handle": "handle"
+    }
+  },
+  {
+    "id": "glass_01",
+    "name": "高脚酒杯",
+    "category": "tableware",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/glass_01.glb",
+    "preview": "/local/furniture/previews/glass_01.jpg",
+    "dimensions_m": [
+      0.09,
+      0.09,
+      0.18
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "surface",
+    "origin": "bottom center",
+    "slots": [
+      "glass_01__body"
+    ],
+    "triangles": 1056,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 90.0,
+    "d": 90.0,
+    "h": 180.0,
+    "url": "/local/furniture/models/glass_01.glb",
+    "slotNames": {
+      "glass_01__body": "body"
+    }
+  },
+  {
+    "id": "tray_01",
+    "name": "圆形托盘",
+    "category": "tableware",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/tray_01.glb",
+    "preview": "/local/furniture/previews/tray_01.jpg",
+    "dimensions_m": [
+      0.38,
+      0.38,
+      0.027
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "surface",
+    "origin": "bottom center",
+    "slots": [
+      "tray_01__body"
+    ],
+    "triangles": 672,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 380.0,
+    "d": 380.0,
+    "h": 27.0,
+    "url": "/local/furniture/models/tray_01.glb",
+    "slotNames": {
+      "tray_01__body": "body"
+    }
+  },
+  {
+    "id": "cutlery_01",
+    "name": "餐刀",
+    "category": "tableware",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/cutlery_01.glb",
+    "preview": "/local/furniture/previews/cutlery_01.jpg",
+    "dimensions_m": [
+      0.024,
+      0.22,
+      0.007
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "surface",
+    "origin": "bottom center",
+    "slots": [
+      "cutlery_01__handle",
+      "cutlery_01__blade"
+    ],
+    "triangles": 2400,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 24.0,
+    "d": 220.0,
+    "h": 7.0,
+    "url": "/local/furniture/models/cutlery_01.glb",
+    "slotNames": {
+      "cutlery_01__handle": "handle",
+      "cutlery_01__blade": "blade"
+    }
+  },
+  {
+    "id": "cutlery_02",
+    "name": "餐叉",
+    "category": "tableware",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/cutlery_02.glb",
+    "preview": "/local/furniture/previews/cutlery_02.jpg",
+    "dimensions_m": [
+      0.029,
+      0.19,
+      0.007
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "surface",
+    "origin": "bottom center",
+    "slots": [
+      "cutlery_02__handle",
+      "cutlery_02__head",
+      "cutlery_02__tines"
+    ],
+    "triangles": 7200,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 29.0,
+    "d": 190.0,
+    "h": 7.0,
+    "url": "/local/furniture/models/cutlery_02.glb",
+    "slotNames": {
+      "cutlery_02__handle": "handle",
+      "cutlery_02__head": "head",
+      "cutlery_02__tines": "tines"
+    }
+  },
+  {
+    "id": "cutlery_03",
+    "name": "汤匙",
+    "category": "tableware",
+    "style": "Bauhaus-inspired contemporary",
+    "path": "models/cutlery_03.glb",
+    "preview": "/local/furniture/previews/cutlery_03.jpg",
+    "dimensions_m": [
+      0.0399,
+      0.1804,
+      0.011
+    ],
+    "dimensions_order": "width,depth,height",
+    "gltf_axes": "X width, Y up, +Z front",
+    "anchor": "surface",
+    "origin": "bottom center",
+    "slots": [
+      "cutlery_03__handle",
+      "cutlery_03__head"
+    ],
+    "triangles": 2796,
+    "quality": "procedural_candidate_not_scan",
+    "uv": "per-part normalized UV; texture scale needs review",
+    "w": 39.9,
+    "d": 180.4,
+    "h": 11.0,
+    "url": "/local/furniture/models/cutlery_03.glb",
+    "slotNames": {
+      "cutlery_03__handle": "handle",
+      "cutlery_03__head": "head"
+    }
+  }
+]

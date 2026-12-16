@@ -1,3 +1,4 @@
+import localMaterials from './local-materials.json';
 export type MaterialAsset = {
   id: string;
   group: number;
@@ -5,6 +6,8 @@ export type MaterialAsset = {
   mm: number;
   scale: 'estimated' | 'source' | 'none';
   color: string;
+  local?: (typeof localMaterials)[number];
+  preview?: string;
   metal?: boolean;
   ao?: boolean;
 };
@@ -216,6 +219,17 @@ export const library: MaterialAsset[] = [
   },
 ];
 export const groups = ['墙漆', '灰泥', '木材', '石材', '织物', '皮革', '金属', '玻璃', '瓷砖'];
+export const localLibrary: MaterialAsset[] = localMaterials.map((a) => ({
+  id: a.id,
+  name: a.name,
+  group: a.group,
+  mm: a.mm,
+  scale: 'estimated',
+  color: a.color,
+  local: a,
+  preview: a.preview,
+}));
+library.push(...localLibrary);
 export const lookup = (id: string) => library.find((a) => a.id === id);
 export type Binding = number | MaterialInstance;
 export function validBinding(v: Binding) {
@@ -238,7 +252,7 @@ export function validBinding(v: Binding) {
 export function usesSwatch(binding?: Binding) {
   if (!binding || typeof binding === 'number') return false;
   // Earlier projects stored only the multiplier.
-  return binding.recolor ?? (binding.baseColor.toLowerCase() !== lookup(binding.asset)?.color.toLowerCase());
+  return binding.recolor ?? binding.baseColor.toLowerCase() !== lookup(binding.asset)?.color.toLowerCase();
 }
 export function instance(a: MaterialAsset): MaterialInstance {
   return { asset: a.id, baseColor: a.color, scale: 1, rotation: 0, offset: [0, 0] };

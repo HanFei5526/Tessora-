@@ -17,7 +17,7 @@ it('preserves numeric sample bindings while rejecting malformed or unknown insta
     expect(validBinding(invalid)).toBe(false);
 });
 it('catalog has distinct asset ids and instances round trip', () => {
-  expect(new Set(library.map((a) => a.id)).size).toBe(24);
+  expect(new Set(library.map((a) => a.id)).size).toBe(104);
   for (const asset of library) {
     expect(validBinding(JSON.parse(JSON.stringify(instance(asset))))).toBe(true);
     if (asset.metal) expect(asset.group).toBe(6);

@@ -9,6 +9,8 @@ export type Item = {
   y: number;
   angle: number;
   scale: number;
+  elevation?: number;
+  host?: string;
   factors?: [number, number, number];
 };
 export type Lens = {
@@ -168,6 +170,7 @@ export function validScene(s: SceneData) {
         catalog.some((a) => a.id === i.asset) &&
         [i.x, i.y, i.scale, i.angle].every(num) &&
         i.scale > 0 &&
+        (i.elevation === undefined || Number.isFinite(i.elevation)) &&
         (i.factors === undefined ||
           (Array.isArray(i.factors) &&
             i.factors.length === 3 &&

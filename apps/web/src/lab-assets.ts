@@ -49,6 +49,15 @@ export function resources(renderer: T.WebGLRenderer) {
     return jobs.get(id)!;
   }
   async function loadAsset(id: string) {
+    const local = library.find((a) => a.id === id)?.local;
+    if (local) {
+      await Promise.all(
+        Object.entries(local.urls)
+          .filter(([key]) => !['preview', 'height'].includes(key))
+          .map(([key, url]) => load(url, key === 'basecolor')),
+      );
+      return;
+    }
     await Promise.all(
       library
         .filter((a) => a.id === id && a.mm)
@@ -79,6 +88,24 @@ export function resources(renderer: T.WebGLRenderer) {
   }
   function create(id: string) {
     const a = library.find((v) => v.id === id);
+    if (a?.local) {
+      const v = a.local;
+      const tex = (k: string) => textures.get((v.urls as Record<string, string>)[k]) ?? null;
+      return new T.MeshPhysicalMaterial({
+        color: a.color,
+        map: tex('basecolor'),
+        normalMap: tex('normal'),
+        normalScale: new T.Vector2(v.normal_strength, v.normal_strength),
+        roughness: v.roughness,
+        roughnessMap: tex('roughness'),
+        metalness: v.metallic,
+        transmission: v.transmission,
+        ior: v.ior,
+        thickness: v.transmission ? 8 : 0,
+        sheen: a.group === 4 ? 0.35 : 0,
+        sheenRoughness: 0.84,
+      });
+    }
     if (!a?.mm) {
       if (id === 'Glass')
         return new T.MeshPhysicalMaterial({
@@ -134,7 +161,9 @@ export function mapped(m: T.Mesh, instance: MaterialInstance) {
     uv = g.getAttribute('uv'),
     pos = g.getAttribute('position'),
     n = g.getAttribute('normal');
-  const mm = (library.find((a) => a.id === instance.asset)?.mm || 1000) * instance.scale;
+  const asset = library.find((a) => a.id === instance.asset);
+  const mm = (asset?.mm || 1000) * instance.scale;
+  const mmY = asset?.local ? asset.local.tile_size_m[1] * 1000 * instance.scale : mm;
   const size = new T.Vector3();
   if (m.userData.original) {
     g.computeBoundingBox();
@@ -155,7 +184,7 @@ export function mapped(m: T.Mesh, instance: MaterialInstance) {
       u = pos.getX(i) * n.getY(i) - pos.getY(i) * n.getX(i);
       v = pos.getZ(i) + m.position.z;
     }
-    uv.setXY(i, (u * c - v * s) / mm + instance.offset[0], (u * s + v * c) / mm + instance.offset[1]);
+    uv.setXY(i, (u * c - v * s) / mm + instance.offset[0], (u * s + v * c) / mmY + instance.offset[1]);
   }
   return g;
 }

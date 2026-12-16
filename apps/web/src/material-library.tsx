@@ -1,5 +1,13 @@
 import { useState } from 'react';
-import { groups, library, lookup, instance, usesSwatch, type Binding, type MaterialInstance } from './material-catalog';
+import {
+  groups,
+  localLibrary,
+  lookup,
+  instance,
+  usesSwatch,
+  type Binding,
+  type MaterialInstance,
+} from './material-catalog';
 import { rgb, hex, oklch, fromLch, type Triple } from './color-science';
 const palette = [
   '#f7f5ef',
@@ -47,7 +55,7 @@ export function Library({
   });
   const current = typeof selected === 'object' ? selected : undefined;
   const colors = used.filter((v): v is MaterialInstance => typeof v === 'object');
-  const shown = library
+  const shown = localLibrary
     .filter(
       (a) =>
         ((filter === '适用' && (preferred.includes(a.group) || a.id === current?.asset)) ||
@@ -107,6 +115,7 @@ export function Library({
           </select>
         </div>
       )}
+      <small>本地候选材质 · AI 纹理与物理参数草案</small>
       <div className="materialGrid" key={filter}>
         {shown.map((a) => (
           <div key={a.id}>
@@ -116,7 +125,7 @@ export function Library({
               title={a.name}
               onClick={() => onChoose(instance(a))}
             >
-              <img loading="lazy" alt="" src={'/lab/previews/' + a.id + '.webp'} />
+              <img loading="lazy" alt="" src={a.preview} />
               {a.name}
             </button>
             <button

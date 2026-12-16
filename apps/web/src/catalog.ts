@@ -1,4 +1,5 @@
-export const catalog=[
+import localFurniture from './local-furniture.json';
+export const catalog: {id:string;name:string;w:number;d:number;h:number;url?:string;preview?:string;anchor?:string;slots?:string[]}[] =[
   {
     "id": "sofa",
     "name": "沙发",
@@ -70,3 +71,5 @@ export const catalog=[
     "h": 1589.9999999999998
   }
 ]
+
+catalog.push(...localFurniture);

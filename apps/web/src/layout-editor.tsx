@@ -3,7 +3,7 @@ import type { PointerEvent } from 'react';
 import type { Point, FloorPlan, Ring } from '@tessora/contracts';
 import { dimensions, footprint, type SceneData, type Item } from './lens';
 import { diagnostics, snapFurniture, separation } from './layout-check';
-import { inside, type Details } from './building';
+import { axis, level, inside, type Details } from './building';
 import { catalog } from './catalog';
 import './layout-editor.css';
 const uuid = () => crypto.randomUUID();
@@ -38,7 +38,31 @@ export function useLayoutEditor(
     selected = items.filter((i) => ids.includes(i.id)),
     item = selected[0];
   function change(patch: Partial<SceneData>) {
-    if (scene) save({ ...scene, ...patch });
+    if (!scene) return;
+    if (patch.items) {
+      const next = patch.items;
+      patch.items = next
+        .map((child) => {
+          if (!child.host) return child;
+          const before = scene.items.find((i) => i.id === child.host),
+            after = next.find((i) => i.id === child.host);
+          if (!before || !after) return child;
+          const rotation = ((after.angle - before.angle) * Math.PI) / 180;
+          const x = child.x - before.x,
+            y = child.y - before.y;
+          return {
+            ...child,
+            x: after.x + x * Math.cos(rotation) - y * Math.sin(rotation),
+            y: after.y + x * Math.sin(rotation) + y * Math.cos(rotation),
+            angle: child.angle + after.angle - before.angle,
+            elevation: (after.elevation ?? 0) + dimensions(after).h,
+          };
+        })
+        .filter(
+          (child) => !scene.items.some((i) => i.id === child.host) || next.some((i) => i.id === child.host),
+        );
+    }
+    save({ ...scene, ...patch });
   }
   function reset() {
     setOpen(false);
@@ -59,7 +83,55 @@ export function useLayoutEditor(
         report('请在房间净轮廓内放置');
         return;
       }
-      const i = snapFurniture({ asset: pending, id: uuid(), angle: 0, scale: 1, x: q[0], y: q[1] }, plan);
+      const i: Item = snapFurniture(
+        { asset: pending, id: uuid(), angle: 0, scale: 1, x: q[0], y: q[1] },
+        plan,
+      );
+      const asset = catalog.find((a) => a.id === pending)!;
+      const room = plan.rooms.find((r) => inside(q, r.boundary))!;
+      if (asset.anchor === 'ceiling') {
+        i.elevation = Math.max(0, level(room, d).height - asset.h);
+        i.host = room.id;
+      }
+      if (asset.anchor === 'surface') {
+        const support = items.find(
+          (v) => inside(q, footprint(v)) && ['coffee', 'table', 'desk', 'night', 'case'].includes(v.asset),
+        );
+        if (!support) {
+          report('请点击桌面或柜面放置');
+          return;
+        }
+        i.elevation = (support.elevation ?? 0) + dimensions(support).h;
+        i.host = support.id;
+      }
+      if (asset.anchor === 'wall' || pending.startsWith('curtain')) {
+        // Wall placement uses the existing wall axis helper below.
+        const nearest = plan.walls
+          .map((w) => ({ w, a: axis(w) }))
+          .sort(
+            (u, v) =>
+              Math.abs(
+                (q[0] - u.a.point(0, 0)[0]) * Math.sin(u.a.a) - (q[1] - u.a.point(0, 0)[1]) * Math.cos(u.a.a),
+              ) -
+              Math.abs(
+                (q[0] - v.a.point(0, 0)[0]) * Math.sin(v.a.a) - (q[1] - v.a.point(0, 0)[1]) * Math.cos(v.a.a),
+              ),
+          )[0];
+        if (nearest) {
+          i.host = nearest.w.id;
+          i.angle = (nearest.a.a * 180) / Math.PI;
+          const origin = nearest.a.point(0, 0);
+          const along =
+            (q[0] - origin[0]) * Math.cos(nearest.a.a) + (q[1] - origin[1]) * Math.sin(nearest.a.a);
+          const side = inside(nearest.a.point(along, nearest.w.thickness / 2 + asset.d / 2), room.boundary)
+            ? 1
+            : -1;
+          [i.x, i.y] = nearest.a.point(along, side * (nearest.w.thickness / 2 + asset.d / 2));
+          i.elevation = pending.startsWith('curtain')
+            ? Math.max(0, level(room, d).height - asset.h)
+            : Math.max(0, 1450 - asset.h / 2);
+        }
+      }
       change({ items: [...items, i] });
       select([i.id]);
       place('');
@@ -159,6 +231,14 @@ export function useLayoutEditor(
                 report('');
               }}
             >
+              {a.preview && (
+                <img
+                  loading="lazy"
+                  src={a.preview}
+                  alt=""
+                  style={{ width: '100%', height: 68, objectFit: 'contain' }}
+                />
+              )}
               {a.name}
             </button>
           ))}

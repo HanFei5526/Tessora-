@@ -1,0 +1,3220 @@
+{
+  "sofa": {
+    "original": {
+      "color": [
+        230.14103923647932,
+        216.62142099681867,
+        197.52916224814422
+      ],
+      "gpu": {
+        "stage": "D",
+        "progressive": true,
+        "gpu": [
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshPhysicalMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "metalness": 0,
+            "roughness": 0.85,
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": true,
+            "roughnessMap": true,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": "",
+              "PHYSICAL": ""
+            },
+            "version": 2
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshPhysicalMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "metalness": 0,
+            "roughness": 0.85,
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": true,
+            "roughnessMap": true,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": "",
+              "PHYSICAL": ""
+            },
+            "version": 2
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshPhysicalMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "metalness": 0,
+            "roughness": 0.85,
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": true,
+            "roughnessMap": true,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": "",
+              "PHYSICAL": ""
+            },
+            "version": 2
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshPhysicalMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "metalness": 0,
+            "roughness": 0.85,
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": true,
+            "roughnessMap": true,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": "",
+              "PHYSICAL": ""
+            },
+            "version": 2
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshPhysicalMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "metalness": 0,
+            "roughness": 0.85,
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": true,
+            "roughnessMap": true,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": "",
+              "PHYSICAL": ""
+            },
+            "version": 2
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshPhysicalMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "metalness": 0,
+            "roughness": 0.85,
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": true,
+            "roughnessMap": true,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": "",
+              "PHYSICAL": ""
+            },
+            "version": 2
+          }
+        ],
+        "assigned": [
+          "[\"obj33\",\"sofa:2\"]"
+        ],
+        "window": "obj25",
+        "sun": 1.48,
+        "area": 0,
+        "hemi": 2.12,
+        "eye": 74000,
+        "environment": 1,
+        "exposure": 1.08,
+        "reflection": false,
+        "drawCalls": 248,
+        "materials": [
+          "[\"fabric_01\",1,0,[0,0]]|MeshPhysicalMaterial|srgb|true|true|false|false"
+        ]
+      }
+    },
+    "A": {
+      "color": [
+        243.0,
+        43.0,
+        43.0
+      ],
+      "gpu": {
+        "stage": "D",
+        "progressive": true,
+        "gpu": [
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshBasicMaterial",
+            "color": [
+              1,
+              0,
+              0
+            ],
+            "map": null,
+            "normal": false,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {},
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshBasicMaterial",
+            "color": [
+              1,
+              0,
+              0
+            ],
+            "map": null,
+            "normal": false,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {},
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshBasicMaterial",
+            "color": [
+              1,
+              0,
+              0
+            ],
+            "map": null,
+            "normal": false,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {},
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshBasicMaterial",
+            "color": [
+              1,
+              0,
+              0
+            ],
+            "map": null,
+            "normal": false,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {},
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshBasicMaterial",
+            "color": [
+              1,
+              0,
+              0
+            ],
+            "map": null,
+            "normal": false,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {},
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshBasicMaterial",
+            "color": [
+              1,
+              0,
+              0
+            ],
+            "map": null,
+            "normal": false,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {},
+            "version": 1
+          }
+        ],
+        "assigned": [
+          "[\"obj33\",\"sofa:2\"]"
+        ],
+        "window": "obj25",
+        "sun": 1.48,
+        "area": 0,
+        "hemi": 2.12,
+        "eye": 74000,
+        "environment": 1,
+        "exposure": 1.08,
+        "reflection": false,
+        "drawCalls": 248,
+        "materials": [
+          "[\"fabric_01\",1,0,[0,0]]|MeshBasicMaterial||false|false|false|false"
+        ]
+      }
+    },
+    "B": {
+      "color": [
+        210.38600212089077,
+        198.01908801696712,
+        179.9798515376458
+      ],
+      "gpu": {
+        "stage": "D",
+        "progressive": true,
+        "gpu": [
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshBasicMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": false,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {},
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshBasicMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": false,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {},
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshBasicMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": false,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {},
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshBasicMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": false,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {},
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshBasicMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": false,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {},
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshBasicMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": false,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {},
+            "version": 1
+          }
+        ],
+        "assigned": [
+          "[\"obj33\",\"sofa:2\"]"
+        ],
+        "window": "obj25",
+        "sun": 1.48,
+        "area": 0,
+        "hemi": 2.12,
+        "eye": 74000,
+        "environment": 1,
+        "exposure": 1.08,
+        "reflection": false,
+        "drawCalls": 248,
+        "materials": [
+          "[\"fabric_01\",1,0,[0,0]]|MeshBasicMaterial|srgb|false|false|false|false"
+        ]
+      }
+    },
+    "C": {
+      "color": [
+        246.8038176033934,
+        63.0,
+        63.0
+      ],
+      "gpu": {
+        "stage": "D",
+        "progressive": true,
+        "gpu": [
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshStandardMaterial",
+            "color": [
+              1,
+              0,
+              0
+            ],
+            "metalness": 0,
+            "roughness": 1,
+            "map": null,
+            "normal": false,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": ""
+            },
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshStandardMaterial",
+            "color": [
+              1,
+              0,
+              0
+            ],
+            "metalness": 0,
+            "roughness": 1,
+            "map": null,
+            "normal": false,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": ""
+            },
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshStandardMaterial",
+            "color": [
+              1,
+              0,
+              0
+            ],
+            "metalness": 0,
+            "roughness": 1,
+            "map": null,
+            "normal": false,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": ""
+            },
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshStandardMaterial",
+            "color": [
+              1,
+              0,
+              0
+            ],
+            "metalness": 0,
+            "roughness": 1,
+            "map": null,
+            "normal": false,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": ""
+            },
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshStandardMaterial",
+            "color": [
+              1,
+              0,
+              0
+            ],
+            "metalness": 0,
+            "roughness": 1,
+            "map": null,
+            "normal": false,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": ""
+            },
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshStandardMaterial",
+            "color": [
+              1,
+              0,
+              0
+            ],
+            "metalness": 0,
+            "roughness": 1,
+            "map": null,
+            "normal": false,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": ""
+            },
+            "version": 1
+          }
+        ],
+        "assigned": [
+          "[\"obj33\",\"sofa:2\"]"
+        ],
+        "window": "obj25",
+        "sun": 1.48,
+        "area": 0,
+        "hemi": 2.12,
+        "eye": 74000,
+        "environment": 1,
+        "exposure": 1.08,
+        "reflection": false,
+        "drawCalls": 248,
+        "materials": [
+          "[\"fabric_01\",1,0,[0,0]]|MeshStandardMaterial||false|false|false|false"
+        ]
+      }
+    },
+    "D": {
+      "color": [
+        229.99045599151643,
+        216.39448568398728,
+        197.2439024390244
+      ],
+      "gpu": {
+        "stage": "D",
+        "progressive": true,
+        "gpu": [
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshStandardMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "metalness": 0,
+            "roughness": 1,
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": false,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": ""
+            },
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshStandardMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "metalness": 0,
+            "roughness": 1,
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": false,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": ""
+            },
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshStandardMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "metalness": 0,
+            "roughness": 1,
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": false,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": ""
+            },
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshStandardMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "metalness": 0,
+            "roughness": 1,
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": false,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": ""
+            },
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshStandardMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "metalness": 0,
+            "roughness": 1,
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": false,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": ""
+            },
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshStandardMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "metalness": 0,
+            "roughness": 1,
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": false,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": ""
+            },
+            "version": 1
+          }
+        ],
+        "assigned": [
+          "[\"obj33\",\"sofa:2\"]"
+        ],
+        "window": "obj25",
+        "sun": 1.48,
+        "area": 0,
+        "hemi": 2.12,
+        "eye": 74000,
+        "environment": 1,
+        "exposure": 1.08,
+        "reflection": false,
+        "drawCalls": 248,
+        "materials": [
+          "[\"fabric_01\",1,0,[0,0]]|MeshStandardMaterial|srgb|false|false|false|false"
+        ]
+      }
+    },
+    "E-normal": {
+      "color": [
+        229.64475079533403,
+        216.0487804878049,
+        196.93743372216332
+      ],
+      "gpu": {
+        "stage": "D",
+        "progressive": true,
+        "gpu": [
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshStandardMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "metalness": 0,
+            "roughness": 1,
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": true,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": ""
+            },
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshStandardMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "metalness": 0,
+            "roughness": 1,
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": true,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": ""
+            },
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshStandardMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "metalness": 0,
+            "roughness": 1,
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": true,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": ""
+            },
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshStandardMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "metalness": 0,
+            "roughness": 1,
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": true,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": ""
+            },
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshStandardMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "metalness": 0,
+            "roughness": 1,
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": true,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": ""
+            },
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshStandardMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "metalness": 0,
+            "roughness": 1,
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": true,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": ""
+            },
+            "version": 1
+          }
+        ],
+        "assigned": [
+          "[\"obj33\",\"sofa:2\"]"
+        ],
+        "window": "obj25",
+        "sun": 1.48,
+        "area": 0,
+        "hemi": 2.12,
+        "eye": 74000,
+        "environment": 1,
+        "exposure": 1.08,
+        "reflection": false,
+        "drawCalls": 248,
+        "materials": [
+          "[\"fabric_01\",1,0,[0,0]]|MeshStandardMaterial|srgb|true|false|false|false"
+        ]
+      }
+    },
+    "E-full": {
+      "color": [
+        229.91304347826087,
+        216.3711558854719,
+        197.29798515376459
+      ],
+      "gpu": {
+        "stage": "D",
+        "progressive": true,
+        "gpu": [
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshStandardMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "metalness": 0,
+            "roughness": 1,
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": true,
+            "roughnessMap": true,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": ""
+            },
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshStandardMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "metalness": 0,
+            "roughness": 1,
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": true,
+            "roughnessMap": true,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": ""
+            },
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshStandardMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "metalness": 0,
+            "roughness": 1,
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": true,
+            "roughnessMap": true,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": ""
+            },
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshStandardMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "metalness": 0,
+            "roughness": 1,
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": true,
+            "roughnessMap": true,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": ""
+            },
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshStandardMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "metalness": 0,
+            "roughness": 1,
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": true,
+            "roughnessMap": true,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": ""
+            },
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshStandardMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "metalness": 0,
+            "roughness": 1,
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": true,
+            "roughnessMap": true,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": ""
+            },
+            "version": 1
+          }
+        ],
+        "assigned": [
+          "[\"obj33\",\"sofa:2\"]"
+        ],
+        "window": "obj25",
+        "sun": 1.48,
+        "area": 0,
+        "hemi": 2.12,
+        "eye": 74000,
+        "environment": 1,
+        "exposure": 1.08,
+        "reflection": false,
+        "drawCalls": 248,
+        "materials": [
+          "[\"fabric_01\",1,0,[0,0]]|MeshStandardMaterial|srgb|true|true|false|false"
+        ]
+      }
+    }
+  },
+  "table": {
+    "original": {
+      "color": [
+        244.08134920634922,
+        213.68849206349208,
+        178.08630952380952
+      ],
+      "gpu": {
+        "stage": "D",
+        "progressive": true,
+        "gpu": [
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshPhysicalMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "metalness": 0,
+            "roughness": 0.85,
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": true,
+            "roughnessMap": true,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": "",
+              "PHYSICAL": ""
+            },
+            "version": 2
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshPhysicalMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "metalness": 0,
+            "roughness": 0.85,
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": true,
+            "roughnessMap": true,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": "",
+              "PHYSICAL": ""
+            },
+            "version": 2
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshPhysicalMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "metalness": 0,
+            "roughness": 0.85,
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": true,
+            "roughnessMap": true,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": "",
+              "PHYSICAL": ""
+            },
+            "version": 2
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshPhysicalMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "metalness": 0,
+            "roughness": 0.85,
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": true,
+            "roughnessMap": true,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": "",
+              "PHYSICAL": ""
+            },
+            "version": 2
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshPhysicalMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "metalness": 0,
+            "roughness": 0.85,
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": true,
+            "roughnessMap": true,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": "",
+              "PHYSICAL": ""
+            },
+            "version": 2
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshPhysicalMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "metalness": 0,
+            "roughness": 0.85,
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": true,
+            "roughnessMap": true,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": "",
+              "PHYSICAL": ""
+            },
+            "version": 2
+          },
+          {
+            "slot": {
+              "key": "[\"obj34\",\"coffee:1\"]",
+              "id": "obj34",
+              "room": "obj13",
+              "label": "茶几",
+              "part": "主体"
+            },
+            "type": "MeshPhysicalMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "metalness": 0,
+            "roughness": 0.49,
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": true,
+            "roughnessMap": true,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": "",
+              "PHYSICAL": ""
+            },
+            "version": 1
+          }
+        ],
+        "assigned": [
+          "[\"obj33\",\"sofa:2\"]",
+          "[\"obj34\",\"coffee:1\"]"
+        ],
+        "window": "obj25",
+        "sun": 1.48,
+        "area": 0,
+        "hemi": 2.12,
+        "eye": 74000,
+        "environment": 1,
+        "exposure": 1.08,
+        "reflection": false,
+        "drawCalls": 243,
+        "materials": [
+          "[\"fabric_01\",1,0,[0,0]]|MeshPhysicalMaterial|srgb|true|true|false|false",
+          "[\"wood_01\",1,0,[0,0]]|MeshPhysicalMaterial|srgb|true|true|false|false"
+        ]
+      }
+    },
+    "A": {
+      "color": [
+        243.0,
+        43.0,
+        43.0
+      ],
+      "gpu": {
+        "stage": "D",
+        "progressive": true,
+        "gpu": [
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshBasicMaterial",
+            "color": [
+              1,
+              0,
+              0
+            ],
+            "map": null,
+            "normal": false,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {},
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshBasicMaterial",
+            "color": [
+              1,
+              0,
+              0
+            ],
+            "map": null,
+            "normal": false,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {},
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshBasicMaterial",
+            "color": [
+              1,
+              0,
+              0
+            ],
+            "map": null,
+            "normal": false,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {},
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshBasicMaterial",
+            "color": [
+              1,
+              0,
+              0
+            ],
+            "map": null,
+            "normal": false,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {},
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshBasicMaterial",
+            "color": [
+              1,
+              0,
+              0
+            ],
+            "map": null,
+            "normal": false,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {},
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshBasicMaterial",
+            "color": [
+              1,
+              0,
+              0
+            ],
+            "map": null,
+            "normal": false,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {},
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj34\",\"coffee:1\"]",
+              "id": "obj34",
+              "room": "obj13",
+              "label": "茶几",
+              "part": "主体"
+            },
+            "type": "MeshBasicMaterial",
+            "color": [
+              1,
+              0,
+              0
+            ],
+            "map": null,
+            "normal": false,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {},
+            "version": 1
+          }
+        ],
+        "assigned": [
+          "[\"obj33\",\"sofa:2\"]",
+          "[\"obj34\",\"coffee:1\"]"
+        ],
+        "window": "obj25",
+        "sun": 1.48,
+        "area": 0,
+        "hemi": 2.12,
+        "eye": 74000,
+        "environment": 1,
+        "exposure": 1.08,
+        "reflection": false,
+        "drawCalls": 243,
+        "materials": [
+          "[\"fabric_01\",1,0,[0,0]]|MeshBasicMaterial||false|false|false|false",
+          "[\"wood_01\",1,0,[0,0]]|MeshBasicMaterial||false|false|false|false"
+        ]
+      }
+    },
+    "B": {
+      "color": [
+        227.3452380952381,
+        196.89781746031747,
+        160.22718253968253
+      ],
+      "gpu": {
+        "stage": "D",
+        "progressive": true,
+        "gpu": [
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshBasicMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": false,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {},
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshBasicMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": false,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {},
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshBasicMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": false,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {},
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshBasicMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": false,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {},
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshBasicMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": false,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {},
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshBasicMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": false,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {},
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj34\",\"coffee:1\"]",
+              "id": "obj34",
+              "room": "obj13",
+              "label": "茶几",
+              "part": "主体"
+            },
+            "type": "MeshBasicMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": false,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {},
+            "version": 1
+          }
+        ],
+        "assigned": [
+          "[\"obj33\",\"sofa:2\"]",
+          "[\"obj34\",\"coffee:1\"]"
+        ],
+        "window": "obj25",
+        "sun": 1.48,
+        "area": 0,
+        "hemi": 2.12,
+        "eye": 74000,
+        "environment": 1,
+        "exposure": 1.08,
+        "reflection": false,
+        "drawCalls": 243,
+        "materials": [
+          "[\"fabric_01\",1,0,[0,0]]|MeshBasicMaterial|srgb|false|false|false|false",
+          "[\"wood_01\",1,0,[0,0]]|MeshBasicMaterial|srgb|false|false|false|false"
+        ]
+      }
+    },
+    "C": {
+      "color": [
+        248.5029761904762,
+        78.88888888888889,
+        78.8045634920635
+      ],
+      "gpu": {
+        "stage": "D",
+        "progressive": true,
+        "gpu": [
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshStandardMaterial",
+            "color": [
+              1,
+              0,
+              0
+            ],
+            "metalness": 0,
+            "roughness": 1,
+            "map": null,
+            "normal": false,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": ""
+            },
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshStandardMaterial",
+            "color": [
+              1,
+              0,
+              0
+            ],
+            "metalness": 0,
+            "roughness": 1,
+            "map": null,
+            "normal": false,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": ""
+            },
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshStandardMaterial",
+            "color": [
+              1,
+              0,
+              0
+            ],
+            "metalness": 0,
+            "roughness": 1,
+            "map": null,
+            "normal": false,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": ""
+            },
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshStandardMaterial",
+            "color": [
+              1,
+              0,
+              0
+            ],
+            "metalness": 0,
+            "roughness": 1,
+            "map": null,
+            "normal": false,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": ""
+            },
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshStandardMaterial",
+            "color": [
+              1,
+              0,
+              0
+            ],
+            "metalness": 0,
+            "roughness": 1,
+            "map": null,
+            "normal": false,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": ""
+            },
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshStandardMaterial",
+            "color": [
+              1,
+              0,
+              0
+            ],
+            "metalness": 0,
+            "roughness": 1,
+            "map": null,
+            "normal": false,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": ""
+            },
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj34\",\"coffee:1\"]",
+              "id": "obj34",
+              "room": "obj13",
+              "label": "茶几",
+              "part": "主体"
+            },
+            "type": "MeshStandardMaterial",
+            "color": [
+              1,
+              0,
+              0
+            ],
+            "metalness": 0,
+            "roughness": 1,
+            "map": null,
+            "normal": false,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": ""
+            },
+            "version": 1
+          }
+        ],
+        "assigned": [
+          "[\"obj33\",\"sofa:2\"]",
+          "[\"obj34\",\"coffee:1\"]"
+        ],
+        "window": "obj25",
+        "sun": 1.48,
+        "area": 0,
+        "hemi": 2.12,
+        "eye": 74000,
+        "environment": 1,
+        "exposure": 1.08,
+        "reflection": false,
+        "drawCalls": 243,
+        "materials": [
+          "[\"fabric_01\",1,0,[0,0]]|MeshStandardMaterial||false|false|false|false",
+          "[\"wood_01\",1,0,[0,0]]|MeshStandardMaterial||false|false|false|false"
+        ]
+      }
+    },
+    "D": {
+      "color": [
+        244.06051587301587,
+        213.00496031746033,
+        176.41964285714286
+      ],
+      "gpu": {
+        "stage": "D",
+        "progressive": true,
+        "gpu": [
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshStandardMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "metalness": 0,
+            "roughness": 1,
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": false,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": ""
+            },
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshStandardMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "metalness": 0,
+            "roughness": 1,
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": false,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": ""
+            },
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshStandardMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "metalness": 0,
+            "roughness": 1,
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": false,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": ""
+            },
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshStandardMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "metalness": 0,
+            "roughness": 1,
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": false,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": ""
+            },
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshStandardMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "metalness": 0,
+            "roughness": 1,
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": false,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": ""
+            },
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshStandardMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "metalness": 0,
+            "roughness": 1,
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": false,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": ""
+            },
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj34\",\"coffee:1\"]",
+              "id": "obj34",
+              "room": "obj13",
+              "label": "茶几",
+              "part": "主体"
+            },
+            "type": "MeshStandardMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "metalness": 0,
+            "roughness": 1,
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": false,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": ""
+            },
+            "version": 1
+          }
+        ],
+        "assigned": [
+          "[\"obj33\",\"sofa:2\"]",
+          "[\"obj34\",\"coffee:1\"]"
+        ],
+        "window": "obj25",
+        "sun": 1.48,
+        "area": 0,
+        "hemi": 2.12,
+        "eye": 74000,
+        "environment": 1,
+        "exposure": 1.08,
+        "reflection": false,
+        "drawCalls": 243,
+        "materials": [
+          "[\"fabric_01\",1,0,[0,0]]|MeshStandardMaterial|srgb|false|false|false|false",
+          "[\"wood_01\",1,0,[0,0]]|MeshStandardMaterial|srgb|false|false|false|false"
+        ]
+      }
+    },
+    "E-normal": {
+      "color": [
+        244.07142857142858,
+        213.00892857142858,
+        176.43353174603175
+      ],
+      "gpu": {
+        "stage": "D",
+        "progressive": true,
+        "gpu": [
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshStandardMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "metalness": 0,
+            "roughness": 1,
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": true,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": ""
+            },
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshStandardMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "metalness": 0,
+            "roughness": 1,
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": true,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": ""
+            },
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshStandardMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "metalness": 0,
+            "roughness": 1,
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": true,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": ""
+            },
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshStandardMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "metalness": 0,
+            "roughness": 1,
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": true,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": ""
+            },
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshStandardMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "metalness": 0,
+            "roughness": 1,
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": true,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": ""
+            },
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshStandardMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "metalness": 0,
+            "roughness": 1,
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": true,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": ""
+            },
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj34\",\"coffee:1\"]",
+              "id": "obj34",
+              "room": "obj13",
+              "label": "茶几",
+              "part": "主体"
+            },
+            "type": "MeshStandardMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "metalness": 0,
+            "roughness": 1,
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": true,
+            "roughnessMap": false,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": ""
+            },
+            "version": 1
+          }
+        ],
+        "assigned": [
+          "[\"obj33\",\"sofa:2\"]",
+          "[\"obj34\",\"coffee:1\"]"
+        ],
+        "window": "obj25",
+        "sun": 1.48,
+        "area": 0,
+        "hemi": 2.12,
+        "eye": 74000,
+        "environment": 1,
+        "exposure": 1.08,
+        "reflection": false,
+        "drawCalls": 243,
+        "materials": [
+          "[\"fabric_01\",1,0,[0,0]]|MeshStandardMaterial|srgb|true|false|false|false",
+          "[\"wood_01\",1,0,[0,0]]|MeshStandardMaterial|srgb|true|false|false|false"
+        ]
+      }
+    },
+    "E-full": {
+      "color": [
+        244.0793650793651,
+        213.34920634920636,
+        177.25595238095238
+      ],
+      "gpu": {
+        "stage": "D",
+        "progressive": true,
+        "gpu": [
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshStandardMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "metalness": 0,
+            "roughness": 1,
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": true,
+            "roughnessMap": true,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": ""
+            },
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshStandardMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "metalness": 0,
+            "roughness": 1,
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": true,
+            "roughnessMap": true,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": ""
+            },
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshStandardMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "metalness": 0,
+            "roughness": 1,
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": true,
+            "roughnessMap": true,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": ""
+            },
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshStandardMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "metalness": 0,
+            "roughness": 1,
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": true,
+            "roughnessMap": true,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": ""
+            },
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshStandardMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "metalness": 0,
+            "roughness": 1,
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": true,
+            "roughnessMap": true,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": ""
+            },
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj33\",\"sofa:2\"]",
+              "id": "obj33",
+              "room": "obj13",
+              "label": "沙发",
+              "part": "软垫"
+            },
+            "type": "MeshStandardMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "metalness": 0,
+            "roughness": 1,
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": true,
+            "roughnessMap": true,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": ""
+            },
+            "version": 1
+          },
+          {
+            "slot": {
+              "key": "[\"obj34\",\"coffee:1\"]",
+              "id": "obj34",
+              "room": "obj13",
+              "label": "茶几",
+              "part": "主体"
+            },
+            "type": "MeshStandardMaterial",
+            "color": [
+              1,
+              1,
+              1
+            ],
+            "metalness": 0,
+            "roughness": 1,
+            "map": {
+              "width": 512,
+              "height": 512,
+              "space": "srgb"
+            },
+            "normal": true,
+            "roughnessMap": true,
+            "vertexColors": false,
+            "uv": true,
+            "normals": true,
+            "environment": false,
+            "envMap": true,
+            "defines": {
+              "STANDARD": ""
+            },
+            "version": 1
+          }
+        ],
+        "assigned": [
+          "[\"obj33\",\"sofa:2\"]",
+          "[\"obj34\",\"coffee:1\"]"
+        ],
+        "window": "obj25",
+        "sun": 1.48,
+        "area": 0,
+        "hemi": 2.12,
+        "eye": 74000,
+        "environment": 1,
+        "exposure": 1.08,
+        "reflection": false,
+        "drawCalls": 243,
+        "materials": [
+          "[\"fabric_01\",1,0,[0,0]]|MeshStandardMaterial|srgb|true|true|false|false",
+          "[\"wood_01\",1,0,[0,0]]|MeshStandardMaterial|srgb|true|true|false|false"
+        ]
+      }
+    }
+  }
+}

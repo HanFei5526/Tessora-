@@ -12,6 +12,7 @@ import { sightline, verticalFov, type Recommendations } from './composition';
 import { bounds, useGeometry, inside } from './building';
 import { horizontal, overview, valid, type Lens, type SceneData } from './lens';
 import { viewport } from './viewport';
+import { isMaterialDebugEnabled } from './material-debug';
 import { Drawing } from './drawing';
 import './studio3d.css';
 
@@ -56,6 +57,8 @@ export default function Studio3D({
     tiles: scene.lens.tiles,
   }));
   const [contextRevision, restored] = useState(0);
+  const contextEvents = useRef<{ at: string; kind: string }[]>([]);
+  const debugMaterial = isMaterialDebugEnabled();
   const [ratio, setRatio] = useState(1),
     [error, report] = useState(''),
     [name, rename] = useState(''),
@@ -252,6 +255,33 @@ export default function Studio3D({
       active = false;
     };
   }, [lab, mode, stage, ready, assetIds, pics, pending, protectedFloor, scene]);
+  function exportMaterialDebug() {
+    const reportData = {
+      exportedAt: new Date().toISOString(),
+      project: {
+        planId: p.id,
+        planRevision: p.revision,
+        sceneId: scene.id,
+        activePlanIndex: active,
+        mode,
+        stage,
+        selected,
+        paint,
+        contextRevision,
+        contextEvents: contextEvents.current,
+      },
+      renderSnapshot: api.current?.debugSnapshot() ?? null,
+      screenshot: canvas.current?.toDataURL('image/png') ?? null,
+    };
+    (window as unknown as Record<string, unknown>).__tessoraMaterialDebug = reportData;
+    const blob = new Blob([JSON.stringify(reportData, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `tessora-material-debug-${Date.now()}.json`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
   const pad = Math.max(box.w, box.h) * 0.13;
   const patch = (v: Partial<Lens>) => set({ ...l, ...v });
   const locate = (room: string) => {
@@ -277,11 +307,15 @@ export default function Studio3D({
       api.current = view;
       const element = canvas.current!;
       const onLost = () => {
+        if (debugMaterial) contextEvents.current.push({ at: new Date().toISOString(), kind: 'webglcontextlost' });
         loaded(false);
         queueFinish(undefined);
         report('显示中断，正在恢复…');
       };
-      const onRestored = () => restored(v => v + 1);
+      const onRestored = () => {
+        if (debugMaterial) contextEvents.current.push({ at: new Date().toISOString(), kind: 'webglcontextrestored' });
+        restored((v) => v + 1);
+      };
       element.addEventListener('webglcontextlost', onLost);
       element.addEventListener('webglcontextrestored', onRestored);
       view.sync(items, []);
@@ -579,6 +613,11 @@ export default function Studio3D({
             </button>
           </div>
           <button onClick={() => pure(true)}>纯净预览</button>
+          {debugMaterial && (
+            <button type="button" onClick={exportMaterialDebug}>
+              导出材质诊断
+            </button>
+          )}
         </div>
         <div className="viewport">
           <canvas

@@ -78,6 +78,7 @@ export function floorReflection() {
       }
       const enabled = { value: 1 };
       const prepareMap = mat.onBeforeCompile;
+      const prevKey = mat.customProgramCacheKey.bind(mat);
       mat.onBeforeCompile = (shader, renderer) => {
         prepareMap.call(mat, shader, renderer);
         shader.uniforms.floorMatrix = matrix;
@@ -102,6 +103,7 @@ export function floorReflection() {
  #include <opaque_fragment>`,
           );
       };
+      mat.customProgramCacheKey = () => prevKey() + '|tessora-floor-reflection-v1';
       mat.needsUpdate = true;
       patched.set(mat, enabled);
     }

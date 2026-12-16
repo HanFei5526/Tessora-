@@ -18,9 +18,13 @@ const mapFragment = `
 const prepared = new WeakSet<MeshStandardMaterial>();
 export function setSwatchMode(material: MeshStandardMaterial, enabled: boolean) {
   if (!prepared.has(material)) {
-    material.onBeforeCompile = (shader) => {
+    const prevCompile = material.onBeforeCompile;
+    const prevKey = material.customProgramCacheKey.bind(material);
+    material.onBeforeCompile = (shader, renderer) => {
+      prevCompile.call(material, shader, renderer);
       shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', mapFragment);
     };
+    material.customProgramCacheKey = () => prevKey() + '|tessora-swatch-v1';
     prepared.add(material);
     material.needsUpdate = true;
   }

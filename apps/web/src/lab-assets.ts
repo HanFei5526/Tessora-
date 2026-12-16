@@ -2,6 +2,7 @@ import * as T from 'three';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import type { Slot } from './finishes';
 import { library, type MaterialInstance } from './material-catalog';
+import type { createDebugTimeline } from './material-debug';
 export function defaultAsset(s: Slot) {
   if (s.part === '地面') return 'Ceramic';
   if (s.part === '天花板') return 'Paint';
@@ -14,46 +15,48 @@ export function defaultAsset(s: Slot) {
   if (s.label === '落地灯') return 'Paint';
   return s.label === '茶几' ? 'Marble012' : 'Wood049';
 }
-export function resources(renderer: T.WebGLRenderer) {
+export function resources(renderer: T.WebGLRenderer, timeline?: ReturnType<typeof createDebugTimeline>) {
   const textures = new Map<string, T.Texture>(),
-    loader = new T.ImageLoader();
+    loader = new T.TextureLoader();
   let disposed = false,
     env: T.WebGLRenderTarget | undefined;
   async function load(url: string, srgb: boolean) {
     if (textures.has(url)) return;
-    // The image load event only guarantees decoding. Keep the previous
-    // binding until the actual WebGL transfer also succeeds.
+    timeline?.record('texture:load:start', { url, srgb });
     let timeout: ReturnType<typeof setTimeout> | undefined;
-    const image = await Promise.race([
+    const texture = await Promise.race([
       loader.loadAsync(url),
       new Promise<never>((_, reject) => {
         timeout = setTimeout(() => reject(Error('材质加载超时')), 15000);
       }),
     ]).finally(() => clearTimeout(timeout));
-    if (disposed) throw Error('已退出场景');
-    const canvas = document.createElement('canvas');
-    canvas.width = image.naturalWidth;
-    canvas.height = image.naturalHeight;
-    const ctx = canvas.getContext('2d');
-    if (!ctx || !canvas.width || !canvas.height) throw Error('材质图片解码失败');
-    ctx.drawImage(image, 0, 0);
-    const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-    if (srgb && !pixels.some((channel, i) => i % 4 !== 3 && channel > 0)) throw Error('材质颜色数据为空');
-    const texture = new T.DataTexture(new Uint8Array(pixels.buffer), canvas.width, canvas.height);
-    texture.flipY = true;
-    texture.generateMipmaps = true;
-    texture.minFilter = T.LinearMipmapLinearFilter;
-    texture.magFilter = T.LinearFilter;
+    if (disposed) {
+      texture.dispose();
+      throw Error('已退出场景');
+    }
+    const img = texture.image as { naturalWidth?: number; naturalHeight?: number; width?: number; height?: number } | null;
+    const width = img?.naturalWidth ?? img?.width ?? 0;
+    const height = img?.naturalHeight ?? img?.height ?? 0;
+    if (!width || !height) {
+      texture.dispose();
+      throw Error('材质图片解码失败');
+    }
     texture.colorSpace = srgb ? T.SRGBColorSpace : T.NoColorSpace;
     texture.wrapS = texture.wrapT = T.RepeatWrapping;
     texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-    texture.needsUpdate = true;
     const gl = renderer.getContext();
     try {
       if (gl.isContextLost()) throw Error('渲染上下文已中断');
+      // Drain unrelated prior GL errors before verifying this texture upload.
+      while (gl.getError() !== gl.NO_ERROR) {}
       renderer.initTexture(texture);
-      if (gl.getError() !== gl.NO_ERROR || gl.isContextLost()) throw Error('材质上传失败');
+      const glErr = gl.getError();
+      if (glErr !== gl.NO_ERROR || gl.isContextLost()) {
+        timeline?.record('texture:upload:error', { url, glErr, contextLost: gl.isContextLost() });
+        throw Error('材质上传失败');
+      }
       textures.set(url, texture);
+      timeline?.record('texture:load:ok', { url, width, height, srgb });
     } catch (error) {
       texture.dispose();
       throw error;
@@ -188,8 +191,9 @@ export function resources(renderer: T.WebGLRenderer) {
 }
 // Use author UVs for the nested GLB. For planar shell faces project mm onto their dominant plane.
 export function mapped(m: T.Mesh, instance: MaterialInstance) {
-  const g = m.geometry.clone(),
-    uv = g.getAttribute('uv'),
+  const g = m.geometry.clone();
+  if (!g.getAttribute('normal')) g.computeVertexNormals();
+  const uv = g.getAttribute('uv'),
     pos = g.getAttribute('position'),
     n = g.getAttribute('normal');
   const asset = library.find((a) => a.id === instance.asset);

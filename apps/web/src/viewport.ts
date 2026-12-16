@@ -235,8 +235,13 @@ export function viewport(
             }
             g.scene.rotation.x = Math.PI / 2;
             expandInstances(g.scene);
+            const normalized = new Set<T.BufferGeometry>();
             g.scene.traverse((m) => {
               if (m instanceof T.Mesh) {
+                if (!m.geometry.getAttribute('normal') && !normalized.has(m.geometry)) {
+                  m.geometry.computeVertexNormals();
+                  normalized.add(m.geometry);
+                }
                 const idx = g.parser.associations.get(m.material)?.materials;
                 if (idx !== undefined)
                   tag(
@@ -393,6 +398,7 @@ export function viewport(
     thumbnail,
     ready: () => [...nodes.values()].every((n) => n.children.length > 0),
     tileUpdate,
+    debugSnapshot: () => pipeline?.debugSnapshot() ?? null,
     dispose() {
       dead = true;
       pipeline?.dispose();

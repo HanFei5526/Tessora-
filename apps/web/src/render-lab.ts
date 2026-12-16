@@ -16,6 +16,7 @@ import { installed } from './lab-tiles';
 import type { ZoneTileLayer } from './plan-preview';
 import type { Lens } from './lens';
 import type { Slot } from './finishes';
+import { captureRenderDiagnostics, createDebugTimeline, isMaterialDebugEnabled } from './material-debug';
 export type LabOptions = {
   assets: string[];
   progressive: boolean;
@@ -39,8 +40,10 @@ export function lab(
   refresh: () => void,
   error: (s: string) => void,
 ) {
-  const cache = resources(renderer),
+  const timeline = createDebugTimeline(),
+    cache = resources(renderer, timeline),
     objects = new Map<T.Mesh, { id: string; material: T.MeshStandardMaterial; geometry: T.BufferGeometry }>();
+  let lastDebugSnapshot: ReturnType<typeof captureRenderDiagnostics> | null = null;
   let dead = false,
     tiles: ReturnType<typeof installed> | undefined,
     last: readonly ZoneTileLayer[] = [];
@@ -134,6 +137,7 @@ export function lab(
         if (previous?.id !== key) {
           previous?.material.dispose();
           previous?.geometry.dispose();
+          if (previous) timeline.record('material:dispose', { key: previous.id, slot: slot.key });
           const material = cache.create(id);
           material.userData.nativeColor = material.color.clone();
           material.side = id === 'Glass' ? T.DoubleSide : m.material.side;
@@ -148,6 +152,7 @@ export function lab(
             },
           );
           objects.set(m, { id: key, geometry, material });
+          timeline.record('material:create', { id, key, slot: slot.key, type: material.type });
         }
         const obj = objects.get(m)!;
 
@@ -244,23 +249,32 @@ export function lab(
       }
       renderer.toneMapping = o.tone === 'ACES' ? T.ACESFilmicToneMapping : T.NeutralToneMapping;
       renderer.toneMappingExposure = o.exposure;
-      reflector.draw(
-        renderer,
-        scene,
-        camera,
-        tiles.root,
-        l.room,
-        optimized && indoor && o.stage === 'D' && o.reflection
-          ? JSON.stringify([
-              l,
-              renderer.domElement.width,
-              renderer.domElement.height,
-              daylight.shadow.needsUpdate,
-              o.light,
-              [...originals.values()].map(([m]) => m.userData.appearance),
-            ])
-          : '',
-      );
+      // Reflector disables shadowMap.autoUpdate; avoid sampling an unallocated daylight shadow map (GL_INVALID_OPERATION 1282).
+      const hadDaylightShadowMap = !!daylight.shadow.map;
+      const prevDaylightCast = daylight.castShadow;
+      if (daylight.parent && !hadDaylightShadowMap) daylight.castShadow = false;
+      try {
+        reflector.draw(
+          renderer,
+          scene,
+          camera,
+          tiles.root,
+          l.room,
+          optimized && indoor && o.stage === 'D' && o.reflection
+            ? JSON.stringify([
+                l,
+                renderer.domElement.width,
+                renderer.domElement.height,
+                hadDaylightShadowMap,
+                daylight.shadow.needsUpdate,
+                o.light,
+                [...originals.values()].map(([m]) => m.userData.appearance),
+              ])
+            : '',
+        );
+      } finally {
+        daylight.castShadow = prevDaylightCast;
+      }
       if (!o.progressive && o.stage === 'D') {
         renderer.getDrawingBufferSize(size);
         if (width !== size.x || height !== size.y) {
@@ -274,7 +288,32 @@ export function lab(
         ao.enabled = o.ao && camera instanceof T.PerspectiveCamera;
         pass.camera = camera;
         composer.render();
+        if (daylight.parent && !hadDaylightShadowMap && daylight.shadow.map) {
+          requestAnimationFrame(() => {
+            if (!dead) refresh();
+          });
+        }
       } else renderer.render(scene, camera);
+      if (isMaterialDebugEnabled()) {
+        lastDebugSnapshot = captureRenderDiagnostics({
+          renderer,
+          scene,
+          lens: l,
+          options: o,
+          originals,
+          objects,
+          lights: [
+            { name: 'sun', light: sun },
+            { name: 'hemi', light: hemi },
+            { name: 'fill', light: fill },
+            { name: 'eye', light: eye },
+            { name: 'daylight', light: daylight },
+            { name: 'area', light: area },
+            { name: 'bounce', light: bounce },
+          ],
+          events: timeline.snapshot(),
+        });
+      }
       if (new URLSearchParams(location.search).has('lab'))
         renderer.domElement.dataset.audit = JSON.stringify({
           stage: o.stage,
@@ -336,6 +375,7 @@ export function lab(
       await Promise.all(o.assets.map(cache.ensure));
     },
     draw,
+    debugSnapshot: () => lastDebugSnapshot,
     dispose() {
       dead = true;
       tiles?.dispose();

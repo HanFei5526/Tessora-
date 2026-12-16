@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { groups, library, lookup, instance, type Binding, type MaterialInstance } from './material-catalog';
+import { groups, library, lookup, instance, usesSwatch, type Binding, type MaterialInstance } from './material-catalog';
 import { rgb, hex, oklch, fromLch, type Triple } from './color-science';
 const palette = [
   '#f7f5ef',
@@ -57,20 +57,17 @@ export function Library({
     )
     .sort((a, b) => Number(preferred.includes(b.group)) - Number(preferred.includes(a.group)));
   const base = current ?? instance(lookup('Paint')!);
-  const fixed = [3, 8].includes(lookup(base.asset)!.group) && !!lookup(base.asset)?.mm;
-  const apply = (baseColor: string) =>
-    onChoose({ ...(fixed ? instance(lookup('Paint')!) : base), baseColor });
+  const apply = (baseColor: string) => onChoose({ ...base, baseColor, recolor: true });
   return (
     <>
       <strong>色卡</strong>
-      {fixed && <small>选色将替换为哑光漆</small>}
       <div className="colorChips">
         {palette.map((c) => (
           <button
             key={c}
             aria-label={c}
             disabled={disabled}
-            aria-pressed={!fixed && c === base.baseColor.toLowerCase()}
+            aria-pressed={usesSwatch(base) && c === base.baseColor.toLowerCase()}
             style={{ background: c }}
             onClick={() => apply(c)}
           />

@@ -77,7 +77,9 @@ export function floorReflection() {
         continue;
       }
       const enabled = { value: 1 };
-      mat.onBeforeCompile = (shader) => {
+      const prepareMap = mat.onBeforeCompile;
+      mat.onBeforeCompile = (shader, renderer) => {
+        prepareMap.call(mat, shader, renderer);
         shader.uniforms.floorMatrix = matrix;
         shader.uniforms.floorView = { value: texture };
         shader.uniforms.floorStrength = enabled;

@@ -1,5 +1,6 @@
 import { floorReflection } from './floor-reflection';
-import { quickAssets } from './material-catalog';
+import { setSwatchMode } from './swatch-map';
+import { quickAssets, usesSwatch } from './material-catalog';
 import * as T from 'three';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -171,6 +172,7 @@ export function lab(
         }
         const obj = objects.get(m)!;
 
+        setSwatchMode(obj.material, usesSwatch(custom));
         if (index !== undefined) obj.material.color.copy(m.material.color);
         else obj.material.color.set(obj.material.userData.originalColor);
 
@@ -188,6 +190,7 @@ export function lab(
         if (!(tile instanceof T.Mesh)) continue;
         const floor = floors.get(tile.userData.room);
 
+        setSwatchMode(tile.material, usesSwatch(floor?.userData.appearance));
         tile.material.color.setHex(tile.material.map ? 0xffffff : 0xe1ddd5);
         tile.material.emissive.setHex(0);
         if (floor) {

@@ -11,6 +11,8 @@ export type MaterialAsset = {
 export type MaterialInstance = {
   asset: string;
   baseColor: string;
+  // Explicit selection matters even when a user picks the default multiplier (white).
+  recolor?: boolean;
   scale: number;
   rotation: number;
   offset: [number, number];
@@ -221,6 +223,7 @@ export function validBinding(v: Binding) {
   return (
     !!v &&
     !!lookup(v.asset) &&
+    (v.recolor === undefined || typeof v.recolor === 'boolean') &&
     typeof v.baseColor === 'string' &&
     /^#[a-f0-9]{6}$/i.test(v.baseColor) &&
     Number.isFinite(v.scale) &&
@@ -231,6 +234,11 @@ export function validBinding(v: Binding) {
     v.offset.length === 2 &&
     v.offset.every(Number.isFinite)
   );
+}
+export function usesSwatch(binding?: Binding) {
+  if (!binding || typeof binding === 'number') return false;
+  // Earlier projects stored only the multiplier.
+  return binding.recolor ?? (binding.baseColor.toLowerCase() !== lookup(binding.asset)?.color.toLowerCase());
 }
 export function instance(a: MaterialAsset): MaterialInstance {
   return { asset: a.id, baseColor: a.color, scale: 1, rotation: 0, offset: [0, 0] };

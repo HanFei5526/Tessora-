@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { instance, library, lookup, validBinding } from '../../apps/web/src/material-catalog';
+import { instance, library, lookup, usesSwatch, validBinding } from '../../apps/web/src/material-catalog';
 import * as T from 'three';
 import { mapped } from '../../apps/web/src/lab-assets';
 it('preserves numeric sample bindings while rejecting malformed or unknown instances', () => {
@@ -31,4 +31,16 @@ it('scales and rotates in millimeters without changing source UV', () => {
   const rotated = mapped(m, { ...v, rotation: Math.PI / 2, scale: 2, offset: [0.5, 0.5] });
   expect(rotated.getAttribute('uv').getY(0)).toBeCloseTo(0.25);
   expect(m.geometry.getAttribute('uv').getX(0)).toBe(0);
+});
+
+it('distinguishes a white swatch from native fabric and restores legacy overrides', () => {
+  const original = instance(lookup('Fabric037')!);
+  expect(usesSwatch(original)).toBe(false);
+  expect(usesSwatch({ ...original, baseColor: '#325390' })).toBe(true);
+  const white = { ...original, baseColor: '#ffffff', recolor: true };
+  const saved = JSON.parse(JSON.stringify(white));
+  expect(validBinding(saved)).toBe(true);
+  expect(usesSwatch(saved)).toBe(true);
+  expect(validBinding({ ...saved, recolor: 'true' })).toBe(false);
+  expect(usesSwatch(instance(lookup('Fabric037')!))).toBe(false);
 });

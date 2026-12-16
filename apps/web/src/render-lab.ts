@@ -11,13 +11,14 @@ import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
 import type { FloorPlan } from '@tessora/contracts';
 import { axis, inside, level, type Details } from './building';
-import { resources, mapped, defaultAsset } from './lab-assets';
+import { resources, mapped } from './lab-assets';
 import { installed } from './lab-tiles';
 import type { ZoneTileLayer } from './plan-preview';
 import type { Lens } from './lens';
 import type { Slot } from './finishes';
 export type LabOptions = {
   assets: string[];
+  progressive: boolean;
   reflection: boolean;
   stage: string;
   tone: string;
@@ -86,7 +87,7 @@ export function lab(
           if (!dead && active === tiles) error('砖面载入失败');
         });
     }
-    const optimized = o.stage !== 'B',
+    const optimized = !o.progressive && o.stage !== 'B',
       indoor = l.mode === '室内';
     const originalSun = sun.intensity;
     const originalVisibility = sun.visible;
@@ -105,7 +106,13 @@ export function lab(
     scene.updateMatrixWorld();
     try {
       scene.traverse((m) => {
-        if (m instanceof T.LineSegments && !m.userData.selection && m.visible && tiles?.root.children.length) {
+        if (
+          !o.progressive &&
+          m instanceof T.LineSegments &&
+          !m.userData.selection &&
+          m.visible &&
+          tiles?.root.children.length
+        ) {
           hiddenLines.push(m);
           m.visible = false;
         }
@@ -116,9 +123,11 @@ export function lab(
           ceilingMeshes.push(m);
         }
         const index = m.material.userData.appearance;
+        // Undefined is the original white-model surface, including after undo.
+        if (index === undefined) return;
         const custom = typeof index === 'object' ? index : undefined;
 
-        const id = custom?.asset ?? quickAssets[index] ?? defaultAsset(slot);
+        const id = custom?.asset ?? quickAssets[index];
         if (!cache.available(id)) return;
         const key = custom ? JSON.stringify([id, custom.scale, custom.rotation, custom.offset]) : id;
         const previous = objects.get(m);
@@ -126,7 +135,6 @@ export function lab(
           previous?.material.dispose();
           previous?.geometry.dispose();
           const material = cache.create(id);
-          material.userData.originalColor = material.color.getHex();
           material.side = id === 'Glass' ? T.DoubleSide : m.material.side;
           const geometry = mapped(
             m,
@@ -143,12 +151,12 @@ export function lab(
         const obj = objects.get(m)!;
 
         setSwatchMode(obj.material, usesSwatch(custom));
-        if (index !== undefined) obj.material.color.copy(m.material.color);
-        else obj.material.color.set(obj.material.userData.originalColor);
-
+        obj.material.color.copy(m.material.color);
+        // Local IBL keeps the white shell and unedited furniture under their original lights.
+        obj.material.envMap = o.progressive ? (cache.environment() ?? null) : null;
+        obj.material.envMapIntensity = o.progressive ? 0.32 : 1;
+        obj.material.envMapRotation.x = Math.PI / 2;
         if (slot.part === '地面') floors.set(slot.room, m.material);
-        if (slot.part === '地面' && index === undefined && tiledRooms.has(slot.room))
-          obj.material.color.setHex(0x99968f);
         originals.set(m, [m.material, m.geometry]);
         obj.material.emissive.copy(m.material.emissive);
         obj.material.clippingPlanes = m.material.clippingPlanes;
@@ -160,6 +168,8 @@ export function lab(
         if (!(tile instanceof T.Mesh)) continue;
         const floor = floors.get(tile.userData.room);
 
+        tile.visible = !o.progressive || !!floor;
+        if (!tile.visible) continue;
         setSwatchMode(tile.material, usesSwatch(floor?.userData.appearance));
         tile.material.color.setHex(tile.material.map ? 0xffffff : 0xe1ddd5);
         tile.material.emissive.setHex(0);
@@ -237,7 +247,7 @@ export function lab(
         camera,
         tiles.root,
         l.room,
-        indoor && o.stage === 'D' && o.reflection
+        optimized && indoor && o.stage === 'D' && o.reflection
           ? JSON.stringify([
               l,
               renderer.domElement.width,
@@ -248,7 +258,7 @@ export function lab(
             ])
           : '',
       );
-      if (o.stage === 'D') {
+      if (!o.progressive && o.stage === 'D') {
         renderer.getDrawingBufferSize(size);
         if (width !== size.x || height !== size.y) {
           width = size.x;
@@ -265,6 +275,8 @@ export function lab(
       if (new URLSearchParams(location.search).has('lab'))
         renderer.domElement.dataset.audit = JSON.stringify({
           stage: o.stage,
+          progressive: o.progressive,
+          assigned: [...new Set([...originals.keys()].map((m) => m.userData.slot.key))],
           window: pane?.id,
           sun: daylight.parent ? daylight.intensity : sun.intensity,
           area: area.parent ? area.intensity : 0,
@@ -272,21 +284,23 @@ export function lab(
           eye: eye.intensity,
           environment: scene.environmentIntensity,
           exposure: renderer.toneMappingExposure,
-          reflection: indoor && o.stage === 'D' && o.reflection && tiledRooms.has(l.room),
+          reflection: optimized && indoor && o.stage === 'D' && o.reflection && tiledRooms.has(l.room),
           drawCalls: renderer.info.render.calls,
           materials: [
             ...new Set(
-              [...objects.values()].map(({ material: m, id }) =>
-                [
-                  id,
-                  m.type,
-                  m.map?.colorSpace,
-                  !!m.normalMap,
-                  !!m.roughnessMap,
-                  !!m.aoMap,
-                  !!m.metalnessMap,
-                ].join('|'),
-              ),
+              [...originals.keys()]
+                .map((mesh) => objects.get(mesh)!)
+                .map(({ material: m, id }) =>
+                  [
+                    id,
+                    m.type,
+                    m.map?.colorSpace,
+                    !!m.normalMap,
+                    !!m.roughnessMap,
+                    !!m.aoMap,
+                    !!m.metalnessMap,
+                  ].join('|'),
+                ),
             ),
           ],
         });
@@ -316,11 +330,7 @@ export function lab(
   return {
     init: cache.init,
     prepare: async (o: LabOptions) => {
-      const ids = new Set(o.assets);
-      scene.traverse((m) => {
-        if (m.userData.slot) ids.add(defaultAsset(m.userData.slot));
-      });
-      await Promise.all([...ids].map(cache.ensure));
+      await Promise.all(o.assets.map(cache.ensure));
     },
     draw,
     dispose() {

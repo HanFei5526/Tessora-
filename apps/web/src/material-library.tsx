@@ -21,12 +21,14 @@ const palette = [
 ];
 export function Library({
   selected,
+  initialAsset,
   onChoose,
   used,
   preferred,
   disabled,
 }: {
   selected?: Binding;
+  initialAsset: string;
   onChoose: (b: Binding) => void;
   used: Binding[];
   preferred: number[];
@@ -56,7 +58,7 @@ export function Library({
         (a.name + a.id + groups[a.group]).toLowerCase().includes(query.trim().toLowerCase()),
     )
     .sort((a, b) => Number(preferred.includes(b.group)) - Number(preferred.includes(a.group)));
-  const base = current ?? instance(lookup('Paint')!);
+  const base = current ?? instance(lookup(initialAsset)!);
   const apply = (baseColor: string) => onChoose({ ...base, baseColor, recolor: true });
   return (
     <>

@@ -67,7 +67,7 @@ export default function Studio3D({
     indoor = l.mode === '室内';
   const [selected, select] = useState<string[]>([]),
     [hover, over] = useState(''),
-    [white, setWhite] = useState(!scene.finishes),
+    [mode, setMode] = useState<'白模' | '逐件搭配' | '材质效果'>('逐件搭配'),
     [clean, pure] = useState(false);
   const [pending, queueFinish] = useState<Binding>(),
     [scope, range] = useState('单选');
@@ -81,6 +81,7 @@ export default function Studio3D({
     plans: [{} as Paint],
   };
   const paint = plans[active];
+  const white = mode === '白模' || (mode === '逐件搭配' && !Object.keys(paint).length);
   function recommend(slot: Slot) {
     const { part } = slot;
     if (['主体', '软垫'].includes(part) && !['Fabric030', 'Leather001'].includes(defaultAsset(slot)))
@@ -169,8 +170,7 @@ export default function Studio3D({
       ),
     ].sort(),
   );
-  const showWhite = white;
-  const stage = showWhite && pending === undefined ? 'A' : 'D';
+  const stage = white && pending === undefined ? 'A' : 'D';
   const stored = target ? paint[target.key] : undefined;
   const binding = stored;
   const current = target
@@ -218,7 +218,7 @@ export default function Studio3D({
       persist({ finishes: { active, plans: plans.map((v, i) => (i === active ? next : v)) } });
     queueFinish(undefined);
     range('单选');
-    setWhite(false);
+    if (mode === '白模') setMode('逐件搭配');
   }
   useEffect(() => {
     if (protectedFloor) {
@@ -231,7 +231,10 @@ export default function Studio3D({
     let active = true;
     busy(true);
     api.current
-      .configure({ ...lab, stage, assets: JSON.parse(assetIds) }, pending !== undefined)
+      .configure(
+        { ...lab, stage, progressive: mode !== '材质效果', assets: JSON.parse(assetIds) },
+        pending !== undefined,
+      )
       .then(() => {
         if (active && !batch && pending !== undefined) commit();
       })
@@ -246,7 +249,7 @@ export default function Studio3D({
     return () => {
       active = false;
     };
-  }, [lab, stage, ready, assetIds, pics, pending, protectedFloor, scene]);
+  }, [lab, mode, stage, ready, assetIds, pics, pending, protectedFloor, scene]);
   const pad = Math.max(box.w, box.h) * 0.13;
   const patch = (v: Partial<Lens>) => set({ ...l, ...v });
   const locate = (room: string) => {
@@ -535,23 +538,18 @@ export default function Studio3D({
       <section>
         <div className="lensbar">
           <div className="modeSwitch">
-            <button
-              aria-pressed={showWhite}
-              onClick={() => {
-                queueFinish(undefined);
-                setWhite(true);
-              }}
-            >
-              白模
-            </button>
-            <button
-              aria-pressed={!showWhite}
-              onClick={() => {
-                setWhite(false);
-              }}
-            >
-              材质效果
-            </button>
+            {(['白模', '逐件搭配', '材质效果'] as const).map((view) => (
+              <button
+                key={view}
+                aria-pressed={mode === view}
+                onClick={() => {
+                  queueFinish(undefined);
+                  setMode(view);
+                }}
+              >
+                {view}
+              </button>
+            ))}
           </div>
           <div className="modeSwitch">
             <button
@@ -663,7 +661,7 @@ export default function Studio3D({
                   aria-pressed={i === active}
                   disabled={pending !== undefined}
                   onClick={() => {
-                    setWhite(false);
+                    if (mode === '白模') setMode('逐件搭配');
                     persist({ finishes: { plans, active: i } });
                   }}
                 >
@@ -714,23 +712,26 @@ export default function Studio3D({
             )}
             {current && (
               <div className="currentFinish" aria-live="polite">
-                <img src={'/lab/previews/' + current.asset + '.webp'} alt="" />
+                {stored !== undefined && <img src={'/lab/previews/' + current.asset + '.webp'} alt="" />}
                 <div>
                   <small>
                     {loading && pending !== undefined
                       ? '加载中 · ' + materialName(pending)
                       : stored === undefined
-                        ? '默认材质'
+                        ? '白模'
                         : '当前材质'}
                   </small>
-                  <strong>{materialName(current)}</strong>
+                  <strong>{stored === undefined ? '尚未搭配' : materialName(current)}</strong>
                 </div>
-                <i title={'基础色 ' + current.baseColor} style={{ background: current.baseColor }} />
+                {stored !== undefined && (
+                  <i title={'基础色 ' + current.baseColor} style={{ background: current.baseColor }} />
+                )}
               </div>
             )}
             <Library
               key={target.key}
-              selected={current}
+              initialAsset={defaultAsset(target)}
+              selected={stored === undefined ? undefined : current}
               onChoose={(value) => {
                 fail('');
                 queueFinish(value);

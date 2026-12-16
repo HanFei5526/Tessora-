@@ -210,3 +210,81 @@
     flex-wrap: wrap;
   }
 }
+.space3 {
+  top: 60px;
+  grid-template-columns: 224px minmax(0, 1fr) 324px;
+}
+.space3 .library {
+  border-right: 1px solid #eee;
+  padding: 12px;
+}
+.materials i {
+  display: block;
+  width: 52px;
+  height: 32px;
+  border-radius: 5px;
+  margin-bottom: 4px;
+}
+.space3 .library .rooms {
+  display: grid;
+  grid-template-columns: 1fr;
+  overflow: visible;
+  height: auto;
+}
+.space3 .library .rooms button {
+  width: 100%;
+  height: auto;
+}
+.space3 .library .rooms img {
+  width: 100%;
+  height: auto;
+}
+.space3 .finishPanel {
+  padding: 8px;
+  background: #f5f6f5;
+  border-radius: 10px;
+}
+.space3 canvas {
+  touch-action: none;
+}
+
+.space3 .swatches {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+  margin-bottom: 14px;
+}
+.space3 .swatches button {
+  display: block;
+  margin: 0;
+  padding: 6px 2px;
+  white-space: nowrap;
+}
+.space3.pure {
+  inset: 0;
+  grid-template-columns: 1fr;
+}
+.space3.pure :is(aside, .caption, .lensbar) {
+  display: none;
+}
+.space3.pure section {
+  padding: 0;
+}
+.space3 .leavePure {
+  position: absolute;
+  right: 16px;
+  top: 16px;
+  z-index: 2;
+  opacity: 0;
+}
+.space3 .leavePure:is(:hover, :focus),
+.space3.pure:hover .leavePure {
+  opacity: 1;
+}
+.materials i {
+  margin: auto auto 5px;
+}
+.space3 .library .rooms {
+  max-height: 35vh;
+  overflow: auto;
+}

@@ -25,8 +25,15 @@ export type Lens = {
   zoom: number;
   tiles: boolean;
 };
-export type View = { id: string; name: string; lens: Lens; image: string; sceneId: string };
+export type View = {
+  id: string;
+  name: string;
+  lens: Lens;
+  image: string;
+  sceneId: string;
+};
 export type SceneData = {
+  finishes?: { active: number; plans: Record<string, number>[] };
   id: string;
   variantId: string;
   variantName?: string;
@@ -67,7 +74,10 @@ export function doorLeaves(p: FloorPlan, d: Details): Polygon[] {
         const x = o.reverse ? r - o.frame - 36 : l + o.frame,
           y = (sign * w.thickness) / 2,
           v = y + sign * (r - l - 2 * o.frame);
-        return { outer: [point(x, y), point(x + 36, y), point(x + 36, v), point(x, v)], holes: [] };
+        return {
+          outer: [point(x, y), point(x + 36, y), point(x + 36, v), point(x, v)],
+          holes: [],
+        };
       }),
   );
 }
@@ -122,6 +132,22 @@ export function horizontal(fov: number, ratio: number) {
   return 2 * Math.atan(Math.tan((fov * Math.PI) / 360) * ratio);
 }
 export function validScene(s: SceneData) {
+  const f = s?.finishes;
+  if (
+    f !== undefined &&
+    (!f ||
+      !Array.isArray(f.plans) ||
+      !Number.isInteger(f.active) ||
+      !f.plans[f.active] ||
+      !f.plans.every(
+        (p) =>
+          p &&
+          typeof p === 'object' &&
+          !Array.isArray(p) &&
+          Object.values(p).every((n) => Number.isInteger(n) && n >= 0 && n < 8),
+      ))
+  )
+    return false;
   const num = (v: number) => Number.isFinite(v) && Math.abs(v) < 1e8;
   const lens = (l: Lens) =>
     l &&

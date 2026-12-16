@@ -1,3 +1,4 @@
+import { walls, tag } from './finishes';
 import * as T from 'three';
 import type { GeometryAdapter } from '@tessora/geometry-adapter';
 import type { FloorPlan, Polygon, Ring } from '@tessora/contracts';
@@ -29,14 +30,26 @@ export function shell(plan: FloorPlan, d: Details, geo: GeometryAdapter) {
     const { base, height } = level(r, d);
     levels.add(base);
     levels.add(base + height);
-    add(r.id, solid(r.boundary, 90), base - 90, 0xeff0f1);
-    add(r.id, solid(r.boundary, 60), base + height, 0xfafafa, ceiling);
+    tag(add(r.id, solid(r.boundary, 90), base - 90, 0xeff0f1), r.id, r.id, r.name ?? '房间', '地面');
+    tag(
+      add(r.id, solid(r.boundary, 60), base + height, 0xfafafa, ceiling),
+      r.id,
+      r.id,
+      r.name ?? '房间',
+      '天花板',
+    );
   }
   for (const e of plan.elements)
     if (e.id !== 'studio-focus') {
       const r = plan.rooms.find((r) => inside(e.footprint.outer[0], r.boundary)),
         l = r ? level(r, d) : { base: 0, height: 2800 };
-      add(e.id, solid(e.footprint, d[e.id]?.height ?? l.height), l.base, 0xf7f7f7);
+      tag(
+        add(e.id, solid(e.footprint, d[e.id]?.height ?? l.height), l.base, 0xf7f7f7),
+        e.id,
+        r?.id ?? '',
+        '固定构件',
+        '柱面',
+      );
     }
   for (const w of plan.walls)
     for (const o of holes(plan, w, d)) {
@@ -61,6 +74,17 @@ export function shell(plan: FloorPlan, d: Details, geo: GeometryAdapter) {
         const [u, v] = point(t, y);
         m.position.set(u, v, z + height / 2);
         m.rotation.z = a + angle;
+        tag(
+          m,
+          o.id,
+          plan.rooms.find(
+            (r) =>
+              inside(point(t, w.thickness / 2 + 10), r.boundary) ||
+              inside(point(t, -w.thickness / 2 - 10), r.boundary),
+          )?.id ?? '',
+          o.pane ? '窗' : '门',
+          o.pane ? '窗框' : color === 0xf5f5f5 ? '门扇' : color === 0x999999 ? '把手' : '门框',
+        );
         return m;
       }
       const depth = o.pane ? 75 : w.thickness;
@@ -70,6 +94,7 @@ export function shell(plan: FloorPlan, d: Details, geo: GeometryAdapter) {
         box((l + r) / 2, 0, o.bottom, n, depth, f);
         box((l + r) / 2, 0, o.bottom + f, 38, depth, h - 2 * f);
         const glass = box((l + r) / 2, 0, o.bottom + f, n, 8, h - 2 * f);
+        tag(glass, o.id, glass.userData.slot.room, '窗', '玻璃');
         glass.userData.operation = o.casement
           ? { hinges: 'side', outward: o.flip, primaryRight: o.reverse }
           : { hinges: 'fixed' };
@@ -106,13 +131,16 @@ export function shell(plan: FloorPlan, d: Details, geo: GeometryAdapter) {
     const z = zs[i - 1],
       top = zs[i];
     for (const p of section(plan, geo, d, (z + top) / 2)) {
-      const m = add('wall', solid(p, top - z), z);
-      m.userData.sources = plan.walls
-        .filter((w) => {
-          const { point, length } = axis(w);
-          return [0, 0.25, 0.5, 0.75, 1].some((k) => inside(point(k * length, 0), p));
-        })
-        .map((w) => w.id);
+      for (const b of walls(solid(p, top - z), plan)) {
+        const m = add('wall', b.geometry, z);
+        if (b.id) tag(m, b.id, b.room, '墙体', '墙面', JSON.stringify([b.side, b.room]));
+        m.userData.sources = plan.walls
+          .filter((w) => {
+            const { point, length } = axis(w);
+            return [0, 0.25, 0.5, 0.75, 1].some((k) => inside(point(k * length, 0), p));
+          })
+          .map((w) => w.id);
+      }
     }
   }
   const caps = new T.Group();

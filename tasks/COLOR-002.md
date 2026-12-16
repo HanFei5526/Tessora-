@@ -39,3 +39,15 @@ SceneData 继续使用原项目资产实例和历史。可选 factors 按本地�
 - node scripts/color002-probe.mjs 生成五类额外测试项目与九房间构图数据。
 - python -X utf8 tests/e2e/color002.py 在 5604 原版和 5605 新版运行通过。核验旧项目、真实浏览器前后对照、二维精确编辑、拖动、吸附模式下放置、Shift 多选、复制删除、撤销重做、布局切换、预览只读、保存与重导入、原视角与铺贴快照不变、连续放门、全选房间、45° 方向、空白恢复面板。
 - python -X utf8 tests/e2e/ux009-simplicity.py http://127.0.0.1:5605/ 通过。未连接外部 AI 服务做在线回归。历史 COLOR-001 旧版三维拖家具用例仅适用于 5604。
+
+## COLOR-002 补充 · 材质交互基础验证
+
+进行中。05 主责，基线 main e9c7d57，分支 codex/color-002-pick，未合入。未新增依赖。原只读白模改为可点选，常用操作集中在右侧。使用 npm run dev -- --port 5612，另行执行 python tests/e2e/picking.py。使用 Chrome 和已有 Playwright 环境。
+
+[真实录屏](../evidence/picking/workflow.webm) · [预览](../evidence/picking/preview.png) · [应用](../evidence/picking/result.png) · [纯净画面](../evidence/picking/clean.png) · [测试](../evidence/picking/tests.txt) · [资产](../evidence/picking/assets.json)
+
+npm run typecheck 通过。npm test 38 文件、227 项通过。浏览器脚本通过，验证地面、天花板、墙、沙发软垫、休闲椅软垫选择，墙漆取消与确认、显示切换、撤销重做、框架与其他家具隔离、项目库保存及刷新恢复。核对 appliedPlans、tile、layout、zoneDesigns 不变。正交与透视、隐藏、透明穿透、裁切、实例变换、同墙两侧分组另有单测。
+
+项目文件内 scene.finishes 按方案存储绑定，键由对象 ID 与区域构成。墙面通过合并体三角形法向、轴线距离、房间采样归属，左、右分开。家具引用资产与原始材质索引。10 个 GLB 共 81 个网格，各一个 primitive，均有 UV0，无需合并组拆分。实例按静态节点路径和实例序号展开。8 个同步样本索引须保持兼容。Shift 多选，Alt 穿透透明面。批量以确认按钮显示的数量为准。
+
+待验证或决策：共线墙段、交接与洞口变化可能导致三角形归属偏差，尚无跨拓扑自动迁移。失效键保留并提示。资产重排需要迁移。正式材质实例契约、异步 PBR 资源及专业分区命名待完善。现有反馈为轻量自发光，未实现轮廓。多选批量、开洞后继承、真实双房换色、触屏及各设备缩放仍需浏览器专项验收。

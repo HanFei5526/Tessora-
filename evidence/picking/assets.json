@@ -1,0 +1,656 @@
+{
+ "bed.glb": {
+  "slots": [
+   "frame",
+   "upholstery",
+   "cushion"
+  ],
+  "meshes": [
+   [
+    {
+     "material": 0,
+     "uv": true,
+     "indices": 3
+    }
+   ],
+   [
+    {
+     "material": 0,
+     "uv": true,
+     "indices": 7
+    }
+   ],
+   [
+    {
+     "material": 0,
+     "uv": true,
+     "indices": 11
+    }
+   ],
+   [
+    {
+     "material": 0,
+     "uv": true,
+     "indices": 15
+    }
+   ],
+   [
+    {
+     "material": 1,
+     "uv": true,
+     "indices": null
+    }
+   ],
+   [
+    {
+     "material": 1,
+     "uv": true,
+     "indices": null
+    }
+   ],
+   [
+    {
+     "material": 2,
+     "uv": true,
+     "indices": null
+    }
+   ],
+   [
+    {
+     "material": 1,
+     "uv": true,
+     "indices": null
+    }
+   ],
+   [
+    {
+     "material": 2,
+     "uv": true,
+     "indices": null
+    }
+   ],
+   [
+    {
+     "material": 2,
+     "uv": true,
+     "indices": null
+    }
+   ],
+   [
+    {
+     "material": 2,
+     "uv": true,
+     "indices": null
+    }
+   ]
+  ]
+ },
+ "case.glb": {
+  "slots": [
+   "frame",
+   "upholstery",
+   "trim"
+  ],
+  "meshes": [
+   [
+    {
+     "material": 0,
+     "uv": true,
+     "indices": null
+    }
+   ],
+   [
+    {
+     "material": 0,
+     "uv": true,
+     "indices": null
+    }
+   ],
+   [
+    {
+     "material": 1,
+     "uv": true,
+     "indices": null
+    }
+   ],
+   [
+    {
+     "material": 2,
+     "uv": true,
+     "indices": null
+    }
+   ],
+   [
+    {
+     "material": 1,
+     "uv": true,
+     "indices": null
+    }
+   ],
+   [
+    {
+     "material": 2,
+     "uv": true,
+     "indices": null
+    }
+   ],
+   [
+    {
+     "material": 1,
+     "uv": true,
+     "indices": null
+    }
+   ],
+   [
+    {
+     "material": 2,
+     "uv": true,
+     "indices": null
+    }
+   ],
+   [
+    {
+     "material": 1,
+     "uv": true,
+     "indices": null
+    }
+   ],
+   [
+    {
+     "material": 2,
+     "uv": true,
+     "indices": null
+    }
+   ]
+  ]
+ },
+ "chair.glb": {
+  "slots": [
+   "frame",
+   "upholstery"
+  ],
+  "meshes": [
+   [
+    {
+     "material": 0,
+     "uv": true,
+     "indices": 3
+    }
+   ],
+   [
+    {
+     "material": 0,
+     "uv": true,
+     "indices": 7
+    }
+   ],
+   [
+    {
+     "material": 0,
+     "uv": true,
+     "indices": 11
+    }
+   ],
+   [
+    {
+     "material": 0,
+     "uv": true,
+     "indices": 15
+    }
+   ],
+   [
+    {
+     "material": 1,
+     "uv": true,
+     "indices": null
+    }
+   ],
+   [
+    {
+     "material": 0,
+     "uv": true,
+     "indices": null
+    }
+   ],
+   [
+    {
+     "material": 0,
+     "uv": true,
+     "indices": null
+    }
+   ],
+   [
+    {
+     "material": 1,
+     "uv": true,
+     "indices": 28
+    }
+   ]
+  ]
+ },
+ "club.glb": {
+  "slots": [
+   "frame",
+   "upholstery",
+   "cushion"
+  ],
+  "meshes": [
+   [
+    {
+     "material": 0,
+     "uv": true,
+     "indices": 3
+    }
+   ],
+   [
+    {
+     "material": 0,
+     "uv": true,
+     "indices": 7
+    }
+   ],
+   [
+    {
+     "material": 0,
+     "uv": true,
+     "indices": 11
+    }
+   ],
+   [
+    {
+     "material": 0,
+     "uv": true,
+     "indices": 15
+    }
+   ],
+   [
+    {
+     "material": 1,
+     "uv": true,
+     "indices": null
+    }
+   ],
+   [
+    {
+     "material": 1,
+     "uv": true,
+     "indices": null
+    }
+   ],
+   [
+    {
+     "material": 1,
+     "uv": true,
+     "indices": null
+    }
+   ],
+   [
+    {
+     "material": 1,
+     "uv": true,
+     "indices": null
+    }
+   ],
+   [
+    {
+     "material": 2,
+     "uv": true,
+     "indices": null
+    }
+   ],
+   [
+    {
+     "material": 2,
+     "uv": true,
+     "indices": null
+    }
+   ]
+  ]
+ },
+ "coffee.glb": {
+  "slots": [
+   "frame",
+   "upholstery"
+  ],
+  "meshes": [
+   [
+    {
+     "material": 0,
+     "uv": true,
+     "indices": 3
+    }
+   ],
+   [
+    {
+     "material": 0,
+     "uv": true,
+     "indices": 7
+    }
+   ],
+   [
+    {
+     "material": 0,
+     "uv": true,
+     "indices": 11
+    }
+   ],
+   [
+    {
+     "material": 0,
+     "uv": true,
+     "indices": 15
+    }
+   ],
+   [
+    {
+     "material": 1,
+     "uv": true,
+     "indices": null
+    }
+   ],
+   [
+    {
+     "material": 0,
+     "uv": true,
+     "indices": null
+    }
+   ]
+  ]
+ },
+ "desk.glb": {
+  "slots": [
+   "frame",
+   "upholstery",
+   "cushion"
+  ],
+  "meshes": [
+   [
+    {
+     "material": 0,
+     "uv": true,
+     "indices": 3
+    }
+   ],
+   [
+    {
+     "material": 0,
+     "uv": true,
+     "indices": 7
+    }
+   ],
+   [
+    {
+     "material": 0,
+     "uv": true,
+     "indices": 11
+    }
+   ],
+   [
+    {
+     "material": 0,
+     "uv": true,
+     "indices": 15
+    }
+   ],
+   [
+    {
+     "material": 1,
+     "uv": true,
+     "indices": null
+    }
+   ],
+   [
+    {
+     "material": 0,
+     "uv": true,
+     "indices": null
+    }
+   ],
+   [
+    {
+     "material": 2,
+     "uv": true,
+     "indices": null
+    }
+   ]
+  ]
+ },
+ "lamp.glb": {
+  "slots": [
+   "trim",
+   "upholstery",
+   "cushion"
+  ],
+  "meshes": [
+   [
+    {
+     "material": 0,
+     "uv": true,
+     "indices": 3
+    }
+   ],
+   [
+    {
+     "material": 1,
+     "uv": true,
+     "indices": 7
+    }
+   ],
+   [
+    {
+     "material": 2,
+     "uv": true,
+     "indices": 11
+    }
+   ]
+  ]
+ },
+ "night.glb": {
+  "slots": [
+   "frame",
+   "upholstery",
+   "trim"
+  ],
+  "meshes": [
+   [
+    {
+     "material": 0,
+     "uv": true,
+     "indices": null
+    }
+   ],
+   [
+    {
+     "material": 0,
+     "uv": true,
+     "indices": null
+    }
+   ],
+   [
+    {
+     "material": 1,
+     "uv": true,
+     "indices": null
+    }
+   ],
+   [
+    {
+     "material": 2,
+     "uv": true,
+     "indices": null
+    }
+   ],
+   [
+    {
+     "material": 1,
+     "uv": true,
+     "indices": null
+    }
+   ],
+   [
+    {
+     "material": 2,
+     "uv": true,
+     "indices": null
+    }
+   ]
+  ]
+ },
+ "sofa.glb": {
+  "slots": [
+   "frame",
+   "upholstery",
+   "cushion"
+  ],
+  "meshes": [
+   [
+    {
+     "material": 0,
+     "uv": true,
+     "indices": 3
+    }
+   ],
+   [
+    {
+     "material": 0,
+     "uv": true,
+     "indices": 7
+    }
+   ],
+   [
+    {
+     "material": 0,
+     "uv": true,
+     "indices": 11
+    }
+   ],
+   [
+    {
+     "material": 0,
+     "uv": true,
+     "indices": 15
+    }
+   ],
+   [
+    {
+     "material": 1,
+     "uv": true,
+     "indices": null
+    }
+   ],
+   [
+    {
+     "material": 1,
+     "uv": true,
+     "indices": null
+    }
+   ],
+   [
+    {
+     "material": 1,
+     "uv": true,
+     "indices": null
+    }
+   ],
+   [
+    {
+     "material": 1,
+     "uv": true,
+     "indices": null
+    }
+   ],
+   [
+    {
+     "material": 2,
+     "uv": true,
+     "indices": null
+    }
+   ],
+   [
+    {
+     "material": 2,
+     "uv": true,
+     "indices": null
+    }
+   ],
+   [
+    {
+     "material": 2,
+     "uv": true,
+     "indices": null
+    }
+   ],
+   [
+    {
+     "material": 2,
+     "uv": true,
+     "indices": null
+    }
+   ],
+   [
+    {
+     "material": 2,
+     "uv": true,
+     "indices": null
+    }
+   ],
+   [
+    {
+     "material": 2,
+     "uv": true,
+     "indices": null
+    }
+   ]
+  ]
+ },
+ "table.glb": {
+  "slots": [
+   "frame",
+   "upholstery"
+  ],
+  "meshes": [
+   [
+    {
+     "material": 0,
+     "uv": true,
+     "indices": 3
+    }
+   ],
+   [
+    {
+     "material": 0,
+     "uv": true,
+     "indices": 7
+    }
+   ],
+   [
+    {
+     "material": 0,
+     "uv": true,
+     "indices": 11
+    }
+   ],
+   [
+    {
+     "material": 0,
+     "uv": true,
+     "indices": 15
+    }
+   ],
+   [
+    {
+     "material": 1,
+     "uv": true,
+     "indices": null
+    }
+   ],
+   [
+    {
+     "material": 0,
+     "uv": true,
+     "indices": null
+    }
+   ]
+  ]
+ }
+}

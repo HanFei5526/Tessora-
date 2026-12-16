@@ -1,3 +1,5 @@
+import { editor, tag, expandInstances } from './finishes';
+import { catalog } from './catalog';
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { FloorPlan } from '@tessora/contracts';
@@ -20,7 +22,11 @@ export function viewport(
   let lines = joints(layers, p, d),
     current = layers;
   const scene = new T.Scene(),
-    renderer = new T.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+    renderer = new T.WebGLRenderer({
+      canvas,
+      antialias: true,
+      preserveDrawingBuffer: true,
+    });
   renderer.outputColorSpace = T.SRGBColorSpace;
   renderer.toneMapping = T.NeutralToneMapping;
   renderer.toneMappingExposure = 1.08;
@@ -134,6 +140,7 @@ export function viewport(
   observer.observe(canvas);
   const nodes = new Map<string, T.Group>(),
     loader = new GLTFLoader();
+  const finish = editor(scene, canvas, () => camera, render);
   function sync(items: Item[], selected: string[]) {
     for (const [id, node] of nodes)
       if (!items.some((i) => i.id === id)) {
@@ -157,8 +164,26 @@ export function viewport(
               return;
             }
             g.scene.rotation.x = Math.PI / 2;
+            expandInstances(g.scene);
             g.scene.traverse((m) => {
               if (m instanceof T.Mesh) {
+                const idx = g.parser.associations.get(m.material)?.materials;
+                if (idx !== undefined)
+                  tag(
+                    m,
+                    m.userData.instanceKey ? JSON.stringify([i.id, m.userData.instanceKey]) : i.id,
+                    room?.id ?? '',
+                    catalog.find((a) => a.id === i.asset)?.name ?? i.asset,
+                    (
+                      {
+                        frame: '框架',
+                        trim: '装饰',
+                        upholstery: '主体',
+                        cushion: '软垫',
+                      } as Record<string, string>
+                    )[m.material.name] ?? '区域 ' + idx,
+                    i.asset + ':' + idx,
+                  );
                 m.userData.original = m.material;
                 m.material = new T.MeshStandardMaterial({
                   color:
@@ -168,6 +193,7 @@ export function viewport(
                 m.castShadow = m.receiveShadow = true;
               }
             });
+            finish.scan(g.scene);
             holder.add(g.scene);
             const { w, d } = dimensions({ ...i, scale: 1, factors: undefined });
             const shade = new T.Mesh(
@@ -190,7 +216,12 @@ export function viewport(
             render();
           },
           undefined,
-          () => error('家具加载失败 ' + i.asset),
+          () => {
+            if (!dead && holder.parent) {
+              holder.add(new T.Group());
+              error('家具加载失败 ' + i.asset);
+            }
+          },
         );
       }
       const room = p.rooms.find((r) => inside([i.x, i.y], r.boundary));
@@ -226,6 +257,7 @@ export function viewport(
     render();
   }
   return {
+    finish,
     update,
     sync,
     thumbnail,
@@ -234,6 +266,7 @@ export function viewport(
     dispose() {
       dead = true;
       observer.disconnect();
+      finish.releaseBases();
       release(scene);
       const map = sun.shadow.map;
       if (map?.depthTexture) {

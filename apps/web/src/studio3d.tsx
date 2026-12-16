@@ -1,3 +1,4 @@
+import { samples, type Slot, type Paint } from './finishes';
 import { useEffect, useRef, useState } from 'react';
 import type { Draft } from './workspace';
 import type { ZoneTileLayer } from './plan-preview';
@@ -9,6 +10,7 @@ import { Drawing } from './drawing';
 import './studio3d.css';
 
 type Props = {
+  history: (type: 'undo' | 'redo') => void;
   draft: Draft;
   scene: SceneData;
   initialRoom?: string;
@@ -19,6 +21,7 @@ type Props = {
 };
 const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
 export default function Studio3D({
+  history,
   draft,
   scene,
   initialRoom,
@@ -36,10 +39,18 @@ export default function Studio3D({
   const box = bounds(p.rooms.flatMap((r) => r.boundary.outer));
   const first = p.rooms.find((r) => r.id === initialRoom) ?? p.rooms[0];
   function all(room: string) {
-    return { ...overview(p.rooms[0]), room, x: box.x + box.w / 2, y: box.y + box.h / 2 };
+    return {
+      ...overview(p.rooms[0]),
+      room,
+      x: box.x + box.w / 2,
+      y: box.y + box.h / 2,
+    };
   }
   const main = (id: string) => recommendations.get(id)?.[0]?.lens;
-  const [l, set] = useState<Lens>(() => ({ ...(main(first.id) ?? all(first.id)), tiles: scene.lens.tiles }));
+  const [l, set] = useState<Lens>(() => ({
+    ...(main(first.id) ?? all(first.id)),
+    tiles: scene.lens.tiles,
+  }));
   const [ratio, setRatio] = useState(1),
     [error, report] = useState(''),
     [name, rename] = useState(''),
@@ -51,6 +62,78 @@ export default function Studio3D({
     best = choices[0];
   const ok = valid(l, p, items, d),
     indoor = l.mode === '室内';
+  const [selected, select] = useState<string[]>([]),
+    [hover, over] = useState(''),
+    [white, setWhite] = useState(!scene.finishes),
+    [clean, pure] = useState(false);
+  const [trial, preview] = useState<number>(),
+    [scope, range] = useState('单选');
+  const moved = useRef(false);
+  const slots = api.current?.finish.slots,
+    list = [...(slots?.values() ?? [])],
+    target = slots?.get(selected[0]);
+  const { active, plans } = scene.finishes ?? {
+    active: 0,
+    plans: [{} as Paint],
+  };
+  const paint = plans[active];
+  const recommend = (part: string) =>
+    part === '玻璃'
+      ? [7]
+      : part === '地面'
+        ? [2, 3]
+        : ['墙面', '天花板', '柱面'].includes(part)
+          ? [0, 1, 2]
+          : ['主体', '软垫'].includes(part)
+            ? [4, 5]
+            : [2, 6];
+  const targets = target
+    ? scope === '单选'
+      ? selected
+      : list
+          .filter((s) =>
+            scope === '同类'
+              ? !!target.room && s.room === target.room && s.part === target.part
+              : s.id === target.id && recommend(s.part).join() === recommend(target.part).join(),
+          )
+          .map((s) => s.key)
+    : [];
+  const next = { ...paint };
+  if (trial !== undefined) for (const key of targets) next[key] = trial;
+  function choose(slot?: Slot, multi = false) {
+    preview(undefined);
+    range('单选');
+    select(
+      !slot
+        ? []
+        : multi
+          ? [...(selected.includes(slot.key) ? [] : [slot.key]), ...selected.filter((k) => k !== slot.key)]
+          : [slot.key],
+    );
+  }
+  useEffect(() => {
+    preview(undefined);
+  }, [scene]);
+  useEffect(() => {
+    api.current?.finish.display(
+      trial !== undefined ? next : white ? {} : paint,
+      clean ? [] : targets,
+      clean ? '' : hover,
+      trial !== undefined,
+    );
+  }, [ready, pics, scene, white, clean, selected, hover, trial, scope, geo]);
+  useEffect(() => {
+    function keys(e: KeyboardEvent) {
+      if (!(e.ctrlKey || e.metaKey) || (e.target as HTMLElement)?.closest('input,textarea,select')) return;
+      const k = e.key.toLowerCase();
+      if (k === 'z' || k === 'y') {
+        e.preventDefault();
+        history(k === 'y' || e.shiftKey ? 'redo' : 'undo');
+      }
+    }
+    window.addEventListener('keydown', keys);
+    return () => window.removeEventListener('keydown', keys);
+  }, [history]);
   const pad = Math.max(box.w, box.h) * 0.13;
   const patch = (v: Partial<Lens>) => set({ ...l, ...v });
   const locate = (room: string) => set({ ...(main(room) ?? all(room)), tiles: l.tiles });
@@ -59,12 +142,21 @@ export default function Studio3D({
     const c = document.createElement('canvas');
     c.width = 224;
     c.height = Math.round((c.width * canvas.current!.height) / canvas.current!.width);
+    api.current?.finish.display(trial !== undefined ? next : white ? {} : paint, [], '', false);
     c.getContext('2d')!.drawImage(canvas.current!, 0, 0, c.width, c.height);
+    api.current?.finish.display(
+      trial !== undefined ? next : white ? {} : paint,
+      clean ? [] : targets,
+      clean ? '' : hover,
+      trial !== undefined,
+    );
     return c.toDataURL('image/jpeg', 0.84);
   };
   useEffect(() => {
     if (!geo) return;
     try {
+      loaded(false);
+      report('');
       const view = viewport(canvas.current!, p, d, geo, layers, report);
       api.current = view;
       view.sync(items, []);
@@ -110,7 +202,10 @@ export default function Studio3D({
       lens: l,
       image: snapshot(),
     };
-    persist({ lens: l, views: id ? views.map((w) => (w.id === id ? v : w)) : [...views, v] });
+    persist({
+      lens: l,
+      views: id ? views.map((w) => (w.id === id ? v : w)) : [...views, v],
+    });
     rename('');
   }
   const choice = choices.findIndex(
@@ -163,117 +258,9 @@ export default function Studio3D({
     </label>
   );
   return (
-    <div className="space3" role="region" aria-label="空间色彩预览">
-      <section>
-        <div className="lensbar">
-          <button
-            onClick={() => {
-              if (ok) persist({ lens: l });
-              close(r.id);
-            }}
-          >
-            ← 返回二维建模
-          </button>
-          <div>
-            {(['轴测', '顶视', '室内', '自由'] as const).map((mode, i) => (
-              <button
-                key={mode}
-                aria-pressed={mode === l.mode}
-                onClick={() => (mode === '室内' ? locate(r.id) : set({ ...all(r.id), mode, tiles: l.tiles }))}
-              >
-                {['整户轴测', '顶视', '室内透视', '自由观察'][i]}
-              </button>
-            ))}
-          </div>
-          <button aria-pressed={l.tiles} onClick={() => patch({ tiles: !l.tiles })}>
-            砖缝
-          </button>
-        </div>
-        <div className="viewport">
-          <canvas
-            ref={canvas}
-            style={
-              l.ratio
-                ? { aspectRatio: l.ratio, width: 'min(100cqw, ' + 100 * l.ratio + 'cqh)', height: 'auto' }
-                : { width: '100%', height: '100%' }
-            }
-            onContextMenu={(e) => e.preventDefault()}
-            onPointerDown={(e) => {
-              e.currentTarget.setPointerCapture(e.pointerId);
-              drag.current = { x: e.clientX, y: e.clientY, l, pan: e.button === 2 || l.mode === '顶视' };
-            }}
-            onPointerMove={(e) => {
-              const g = drag.current;
-              if (!g) return;
-              const v = g.l,
-                dx = e.clientX - g.x,
-                dy = e.clientY - g.y;
-              if (g.pan) {
-                const k = box.w / e.currentTarget.clientWidth / v.zoom,
-                  a = v.mode === '顶视' ? Math.PI / 2 : v.yaw;
-                patch({
-                  x: v.x + k * (-dx * Math.sin(a) + dy * Math.cos(a)),
-                  y: v.y + k * (dx * Math.cos(a) + dy * Math.sin(a)),
-                });
-              } else
-                patch({
-                  yaw: v.yaw + dx * 0.006,
-                  pitch: indoor ? 0 : clamp(v.pitch + dy * 0.006, 0.08, 1.54),
-                });
-            }}
-            onLostPointerCapture={() => {
-              drag.current = undefined;
-            }}
-            onWheel={(e) =>
-              patch(
-                indoor
-                  ? { fov: clamp(l.fov + Math.sign(e.deltaY) * 2, 20, 85) }
-                  : { zoom: clamp(l.zoom * Math.exp(-e.deltaY * 0.001), 0.3, 6) },
-              )
-            }
-          />
-        </div>
-        <div className="caption">
-          <div>
-            <strong>{title}</strong>
-            <footer role="status">
-              {error ||
-                (!ok
-                  ? '当前机位失效，暂显示整户。点击推荐视角重新定位。'
-                  : !best
-                    ? '未找到安全室内机位，请检查房间和家具净空。'
-                    : !ready
-                      ? '正在载入白模…'
-                      : indoor && choice === 0
-                        ? best.front < 0.7 ||
-                          !best.sides ||
-                          best.axis < 0.99 ||
-                          best.wallHeight > 0.83 ||
-                          best.wallWidth < 0.2 ||
-                          r.boundary.outer.length > 5
-                          ? '局部空间取景 · 可切换辅助视角'
-                          : '系统推荐的一点透视'
-                        : '拖动观察 · 右键平移 · 滚轮缩放')}
-            </footer>
-          </div>
-          <button
-            aria-label="收藏当前视角"
-            title="保存当前视角"
-            disabled={!ok || !ready || !!error}
-            onClick={() => save()}
-          >
-            <svg
-              viewBox="0 0 24 24"
-              width="19"
-              height="19"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.6"
-            >
-              <path d="M6 21V5Q6 3 8 3H16Q18 3 18 5V21L12 17Z" />
-            </svg>
-          </button>
-        </div>
+    <div className={clean ? 'space3 pure' : 'space3'} role="region" aria-label="空间色彩预览">
+      <aside className="library">
+        <h3>房间与视角</h3>{' '}
         <div className="rooms">
           {p.rooms.map((v, i) => (
             <button key={v.id} onClick={() => locate(v.id)} aria-pressed={v.id === r.id && indoor}>
@@ -282,12 +269,6 @@ export default function Studio3D({
             </button>
           ))}
         </div>
-      </section>
-      <aside>
-        <small>基础预览 · 专业材质、色卡及高品质实时渲染待开发</small>
-        <h2>
-          空间色彩 <small>白模预览</small>
-        </h2>
         <h3>室内取景</h3>
         {choices.map((c, i) => (
           <button key={i} onClick={() => set({ ...c.lens, tiles: l.tiles })} aria-pressed={choice === i}>
@@ -412,7 +393,9 @@ export default function Studio3D({
             </button>
             <button
               onClick={() =>
-                persist({ views: [...views, { ...v, id: crypto.randomUUID(), name: v.name + ' 副本' }] })
+                persist({
+                  views: [...views, { ...v, id: crypto.randomUUID(), name: v.name + ' 副本' }],
+                })
               }
             >
               复制
@@ -420,6 +403,265 @@ export default function Studio3D({
             <button onClick={() => persist({ views: views.filter((w) => w.id !== v.id) })}>删除</button>
           </div>
         ))}
+      </aside>
+      {clean && (
+        <button className="leavePure" onClick={() => pure(false)}>
+          退出纯净
+        </button>
+      )}
+      <section>
+        <div className="lensbar">
+          <button
+            onClick={() => {
+              if (ok) persist({ lens: l });
+              close(r.id);
+            }}
+          >
+            ← 返回二维建模
+          </button>
+          <div>
+            {(['轴测', '顶视', '室内', '自由'] as const).map((mode, i) => (
+              <button
+                key={mode}
+                aria-pressed={mode === l.mode}
+                onClick={() => (mode === '室内' ? locate(r.id) : set({ ...all(r.id), mode, tiles: l.tiles }))}
+              >
+                {['整户轴测', '顶视', '室内透视', '自由观察'][i]}
+              </button>
+            ))}
+          </div>
+          <button aria-pressed={l.tiles} onClick={() => patch({ tiles: !l.tiles })}>
+            砖缝
+          </button>
+        </div>
+        <div className="viewport">
+          <canvas
+            ref={canvas}
+            style={
+              l.ratio
+                ? {
+                    aspectRatio: l.ratio,
+                    width: 'min(100cqw, ' + 100 * l.ratio + 'cqh)',
+                    height: 'auto',
+                  }
+                : { width: '100%', height: '100%' }
+            }
+            onContextMenu={(e) => e.preventDefault()}
+            onPointerDown={(e) => {
+              moved.current = !e.isPrimary || e.button !== 0;
+              if (!e.isPrimary) return;
+              e.currentTarget.setPointerCapture(e.pointerId);
+              drag.current = {
+                x: e.clientX,
+                y: e.clientY,
+                l,
+                pan: e.button === 2 || l.mode === '顶视',
+              };
+            }}
+            onPointerMove={(e) => {
+              const g = drag.current;
+              if (!g) {
+                if (!clean && ready)
+                  over(api.current?.finish.pick(e.clientX, e.clientY, e.altKey)?.key ?? '');
+                return;
+              }
+              if (!e.isPrimary) return;
+              if (Math.hypot(e.clientX - g.x, e.clientY - g.y) < 5) return;
+              moved.current = true;
+              const v = g.l,
+                dx = e.clientX - g.x,
+                dy = e.clientY - g.y;
+              if (g.pan) {
+                const k = box.w / e.currentTarget.clientWidth / v.zoom,
+                  a = v.mode === '顶视' ? Math.PI / 2 : v.yaw;
+                patch({
+                  x: v.x + k * (-dx * Math.sin(a) + dy * Math.cos(a)),
+                  y: v.y + k * (dx * Math.cos(a) + dy * Math.sin(a)),
+                });
+              } else
+                patch({
+                  yaw: v.yaw + dx * 0.006,
+                  pitch: indoor ? 0 : clamp(v.pitch + dy * 0.006, 0.08, 1.54),
+                });
+            }}
+            onPointerLeave={() => over('')}
+            onPointerUp={(e) => {
+              const g = drag.current;
+              if (g && !clean && ready && !moved.current && Math.hypot(e.clientX - g.x, e.clientY - g.y) < 5)
+                choose(api.current?.finish.pick(e.clientX, e.clientY, e.altKey), e.shiftKey);
+            }}
+            onLostPointerCapture={() => {
+              drag.current = undefined;
+            }}
+            onWheel={(e) => (
+              (moved.current = true),
+              patch(
+                indoor
+                  ? { fov: clamp(l.fov + Math.sign(e.deltaY) * 2, 20, 85) }
+                  : {
+                      zoom: clamp(l.zoom * Math.exp(-e.deltaY * 0.001), 0.3, 6),
+                    },
+              )
+            )}
+          />
+        </div>
+        <div className="caption">
+          <div>
+            <strong>{title}</strong>
+            <footer role="status">
+              {error ||
+                (!ok
+                  ? '当前机位失效，暂显示整户。点击推荐视角重新定位。'
+                  : !best
+                    ? '未找到安全室内机位，请检查房间和家具净空。'
+                    : !ready
+                      ? '正在载入白模…'
+                      : indoor && choice === 0
+                        ? best.front < 0.7 ||
+                          !best.sides ||
+                          best.axis < 0.99 ||
+                          best.wallHeight > 0.83 ||
+                          best.wallWidth < 0.2 ||
+                          r.boundary.outer.length > 5
+                          ? '局部空间取景 · 可切换辅助视角'
+                          : '系统推荐的一点透视'
+                        : '拖动观察 · 右键平移 · 滚轮缩放')}
+            </footer>
+          </div>
+          <button
+            aria-label="收藏当前视角"
+            title="保存当前视角"
+            disabled={!ok || !ready || !!error}
+            onClick={() => save()}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              width="19"
+              height="19"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.6"
+            >
+              <path d="M6 21V5Q6 3 8 3H16Q18 3 18 5V21L12 17Z" />
+            </svg>
+          </button>
+        </div>
+      </section>
+      <aside className="materials">
+        <button
+          onClick={() => {
+            preview(undefined);
+            setWhite(!white);
+          }}
+        >
+          {white ? '材质效果' : '恢复白模'}
+        </button>
+        <button onClick={() => pure(!clean)}>{clean ? '退出纯净' : '纯净预览'}</button>
+        <h3>色卡与材质 · 试验</h3>
+        <div className="swatches">
+          {samples
+            .map((v, i) => ({ v, i }))
+            .sort(
+              (a, b) =>
+                Number(recommend(target?.part ?? '').includes(b.i)) -
+                Number(recommend(target?.part ?? '').includes(a.i)),
+            )
+            .map(({ v, i }) => (
+              <button key={i} disabled={!target} aria-pressed={trial === i} onClick={() => preview(i)}>
+                <i style={{ background: v[1] }} />
+                {v[0]}
+              </button>
+            ))}
+        </div>
+        {ready && Object.keys(paint).some((k) => !slots?.has(k)) && (
+          <p>部分绑定失效，请核对空间或家具变更。</p>
+        )}
+        {target ? (
+          <div className="finishPanel">
+            <h3>
+              {target.label} · {target.part}
+            </h3>
+            <p>
+              {p.rooms.find((v) => v.id === target.room)?.name} · {samples[paint[target.key]]?.[0] ?? '原色'}
+            </p>
+            {list
+              .filter((v) => v.id === target.id)
+              .map((v) => (
+                <button key={v.key} aria-pressed={selected.includes(v.key)} onClick={() => choose(v)}>
+                  {v.part} {p.rooms.find((a) => a.id === v.room)?.name}
+                </button>
+              ))}
+            <select
+              value={scope}
+              onChange={(e) => {
+                range(e.target.value);
+                preview(undefined);
+              }}
+            >
+              <option value="单选">当前选择</option>
+              <option value="兼容">对象兼容区域</option>
+              <option disabled={!target.room} value="同类">
+                本房间同类表面
+              </option>
+            </select>
+            <p>仅调整外观。更换瓷砖或规格请返回铺贴设计。</p>
+            {trial !== undefined && (
+              <>
+                <p>
+                  预览 · {samples[trial][0]}{' '}
+                  {targets.some((k) => !recommend(slots?.get(k)?.part ?? '').includes(trial))
+                    ? '与部分区域不匹配'
+                    : ''}
+                </p>
+                <details>
+                  <summary>高级 PBR</summary>粗糙度 {samples[trial][2]} · 金属度 {samples[trial][3]}
+                </details>
+                <button
+                  onClick={() => {
+                    persist({
+                      finishes: {
+                        active,
+                        plans: plans.map((v, i) => (i === active ? next : v)),
+                      },
+                    });
+                    preview(undefined);
+                    setWhite(false);
+                  }}
+                >
+                  确认应用 · {targets.length} 处
+                </button>
+                <button onClick={() => preview(undefined)}>取消预览</button>
+              </>
+            )}
+          </div>
+        ) : (
+          <p>点选表面或家具，Shift 多选，Alt 穿透玻璃。拖动观察。</p>
+        )}
+        <h2>
+          空间色彩 <small>{trial !== undefined ? '材质预览' : white ? '白模预览' : '材质效果'}</small>
+        </h2>
+        <h3>色彩方案</h3>
+        {plans.map((_, i) => (
+          <button
+            key={i}
+            aria-pressed={i === active}
+            onClick={() => persist({ finishes: { plans, active: i } })}
+          >
+            方案 {i + 1}
+          </button>
+        ))}
+        <button
+          onClick={() =>
+            persist({
+              finishes: {
+                plans: [...plans, { ...paint }],
+                active: plans.length,
+              },
+            })
+          }
+        >
+          另存方案
+        </button>
       </aside>
     </div>
   );

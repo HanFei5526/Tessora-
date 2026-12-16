@@ -1381,9 +1381,9 @@ function Workbench() {
             <button type="button" role="tab" aria-selected={inScene} aria-pressed={inScene} onClick={()=>enterScene(true)}>空间色彩</button>
           </div>
         )}
-        {productPage==='studio' && activeProject.current && !inScene && <div className="header-history" aria-label="历史操作">
-          {studioMode==='spatial'&&scene&&<button onClick={toggleFurniture} aria-pressed={editingFurniture}>家具布局</button>}
-          {studioMode==='spatial'&&<button aria-pressed={measure} onClick={()=>{switchCanvasTool('select');setMeasure(!measure)}}>{measure?'点两处 · 结束测量':'测量'}</button>}
+        {productPage==='studio' && activeProject.current && <div className="header-history" aria-label="历史操作">
+          {!inScene&&studioMode==='spatial'&&scene&&<button onClick={toggleFurniture} aria-pressed={editingFurniture}>家具布局</button>}
+          {!inScene&&studioMode==='spatial'&&<button aria-pressed={measure} onClick={()=>{switchCanvasTool('select');setMeasure(!measure)}}>{measure?'点两处 · 结束测量':'测量'}</button>}
 
           <button className="header-undo" title="撤销 (Ctrl+Z)" aria-label="撤销" disabled={!workspace.past.length} onClick={() => history('undo')}><StudioIcon name="undo" /></button>
           <button className="header-redo" title="重做 (Ctrl+Y)" aria-label="重做" disabled={!workspace.future.length} onClick={() => history('redo')}><StudioIcon name="redo" /></button>
@@ -1402,7 +1402,7 @@ function Workbench() {
         <h2>空间色彩 · 基础预览</h2><p>请先在空间建模中绘制一个闭合房间，即可查看三维白模。</p>
         <button className="primary" onClick={()=>openStudioStage('spatial')}>去绘制房间</button>
       </section>}
-      {inScene&&scene&&draft.plan.rooms.length>0&&<Suspense fallback={<p>加载白模…</p>}><Studio3D scene={scene} recommendations={recommendations} initialRoom={(editingFurniture&&furniture.item?draft.plan.rooms.find(r=>inside([furniture.item.x,furniture.item.y],r.boundary)):selectedRoom)?.id} draft={draft} layers={Object.entries(currentZoneResults).map(([zoneId,result])=>({zoneId,tiles:result.tiles,surfaces:draft.appliedPlans?.[zoneId]?.surfaces,assignments:result.pattern?.assignments}))} change={changeScene} close={id=>{
+      {inScene&&scene&&draft.plan.rooms.length>0&&<Suspense fallback={<p>加载白模…</p>}><Studio3D history={history} scene={scene} recommendations={recommendations} initialRoom={(editingFurniture&&furniture.item?draft.plan.rooms.find(r=>inside([furniture.item.x,furniture.item.y],r.boundary)):selectedRoom)?.id} draft={draft} layers={Object.entries(currentZoneResults).map(([zoneId,result])=>({zoneId,tiles:result.tiles,surfaces:draft.appliedPlans?.[zoneId]?.surfaces,assignments:result.pattern?.assignments}))} change={changeScene} close={id=>{
  enterScene(false)
  if(studioMode!=='spatial')switchStudioMode('spatial')
  if(!editingFurniture)switchCanvasTool('select')

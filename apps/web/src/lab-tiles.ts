@@ -49,9 +49,11 @@ export function installed(layers: readonly ZoneTileLayer[], plan: FloorPlan, d: 
             uv.setXY(j, (a * dx + b * dy) / spec.widthMm, (c * dx + f * dy) / spec.heightMm);
           }
           const url = face?.imageUrl ?? '';
-          if (!materials.has(url)) {
+          const room = plan.rooms.find((r) => piece.shape.outer.some((v) => inside(v, r.boundary)));
+          const key = JSON.stringify([room?.id, url]);
+          if (!materials.has(key)) {
             const mat = new T.MeshStandardMaterial({ color: url ? 0xffffff : 0xe1ddd5, roughness: 0.41 });
-            materials.set(url, mat);
+            materials.set(key, mat);
             if (url)
               pending.push(
                 loader.loadAsync(url).then((t) => {
@@ -60,17 +62,23 @@ export function installed(layers: readonly ZoneTileLayer[], plan: FloorPlan, d: 
                     return;
                   }
                   t.colorSpace = T.SRGBColorSpace;
-                  maps.set(url, t);
+                  maps.set(key, t);
                   mat.map = t;
                   mat.needsUpdate = true;
                 }),
               );
           }
-          const mesh = new T.Mesh(g, materials.get(url));
-          const room = plan.rooms.find((r) => piece.shape.outer.some((v) => inside(v, r.boundary)));
+          const mesh = new T.Mesh(g, materials.get(key));
+
           mesh.position.z = (room ? level(room, d).base : 0) + 0.6;
           mesh.receiveShadow = true;
-          mesh.userData = { tile: tile.id, face: face?.id, root: alloc?.rootId ?? tile.id, piece: piece.id };
+          mesh.userData = {
+            room: room?.id,
+            tile: tile.id,
+            face: face?.id,
+            root: alloc?.rootId ?? tile.id,
+            piece: piece.id,
+          };
           root.add(mesh);
         }
       });

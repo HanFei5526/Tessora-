@@ -1,14 +1,16 @@
 from pathlib import Path
+import sys
+lab="--lab" in sys.argv
 import json
 from playwright.sync_api import sync_playwright
-out=Path('evidence/picking')
+out=Path('evidence/lab/editing' if lab else 'evidence/picking')
 out.mkdir(exist_ok=True)
 with sync_playwright() as driver:
     browser=driver.chromium.launch(executable_path=r'C:\Program Files\Google\Chrome\Application\chrome.exe',headless=True)
     page=browser.new_page(viewport=dict(width=1536,height=960),record_video_dir=str(out))
     page.set_default_timeout(20000)
     page.on('pageerror',lambda e:print(e,flush=True))
-    page.goto('http://localhost:5612/')
+    page.goto('http://localhost:5612/' + ('?lab' if lab else ''))
     page.wait_for_selector('.home-start')
     page.locator('input[accept*="json"]').first.set_input_files('evidence/color002/review.tessora.json')
     page.wait_for_selector('.plan .cut')
@@ -80,5 +82,18 @@ with sync_playwright() as driver:
     click(.51,.65)
     check('沙发')
     assert '织物' in page.locator('.finishPanel').inner_text()
+    if lab:
+        btn('D 输出与抗锯齿')
+        page.wait_for_selector('canvas[data-stage="D"]',timeout=60000)
+        click(.5,.27)
+        check('墙面')
+        assert '墙漆' in page.locator('.finishPanel').inner_text()
+        page.mouse.move(10,10)
+        before=c.screenshot()
+        btn('织物')
+        assert before!=c.screenshot()
+        btn('取消预览')
+        assert before==c.screenshot()
+        page.screenshot(path=out/'lab.png')
     page.close()
     browser.close()

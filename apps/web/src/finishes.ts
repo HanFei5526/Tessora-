@@ -115,6 +115,7 @@ export function editor(
     for (const { m, base, slot } of meshes) {
       const sample = samples[paint[slot.key]],
         mat = m.material as T.MeshStandardMaterial;
+      mat.userData.appearance = sample ? paint[slot.key] : undefined;
       mat.color.copy(base.color);
       if (sample) mat.color.set(sample[1]);
       mat.roughness = sample?.[2] ?? base.roughness;

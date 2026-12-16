@@ -55,3 +55,9 @@ npm run typecheck 通过。npm test 38 文件、227 项通过。浏览器脚本�
 ## COLOR-002 第二阶段研发 · Rendering & Material Lab
 
 第一阶段待负责人视觉审查。输入 56833c9，沿用 codex/color-002-pick 工作树，未合并。详见[审计与实验报告](../evidence/lab/README.md)、[同镜头对照](../evidence/lab/index.html)及[运行录屏](../evidence/lab/workflow.webm)。执行 npm run dev -- --port 5612 后打开 http://localhost:5612/?lab 。构建与 230 项测试通过。生产材质库及后续业务阶段待视觉审查。
+
+## COLOR-002 修复实验入口缺失材质编辑
+
+基线 1e9c6e1。实验入口原先以对照面板替换编辑区并强制空绑定。现共用编辑区和项目命令，实验室对照移到右侧下方。B–D 优先显示已选材质，铺贴只变更外观色。标准样本可返回空间编辑。实验光照和样本不写入项目。
+
+npm run typecheck、npm test 230 项通过。python tests/e2e/picking.py --lab 从白模完成墙和沙发编辑、撤销重做、刷新恢复及铺贴核对，D 档预览画面变化且取消后画布截图一致。[实拍](../evidence/lab/editing/lab.png) · [录屏](../evidence/lab/editing/workflow.webm)。未合入 main。

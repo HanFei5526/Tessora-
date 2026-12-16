@@ -116,7 +116,7 @@ export default function Studio3D({
   }, [scene]);
   useEffect(() => {
     api.current?.finish.display(
-      experiment ? {} : trial !== undefined ? next : white ? {} : paint,
+      trial !== undefined ? next : white ? {} : paint,
       clean ? [] : targets,
       clean ? '' : hover,
       trial !== undefined,
@@ -172,7 +172,7 @@ export default function Studio3D({
     api.current?.finish.display(trial !== undefined ? next : white ? {} : paint, [], '', false);
     c.getContext('2d')!.drawImage(canvas.current!, 0, 0, c.width, c.height);
     api.current?.finish.display(
-      experiment ? {} : trial !== undefined ? next : white ? {} : paint,
+      trial !== undefined ? next : white ? {} : paint,
       clean ? [] : targets,
       clean ? '' : hover,
       trial !== undefined,
@@ -577,109 +577,21 @@ export default function Studio3D({
         </div>
       </section>
       <aside className="materials">
-        {experiment ? (
-          <div className="lab">
-            <h2>材质与光照实验室</h2>
-            <p>同机位对照 · 临时观察，不写入项目</p>
-            {['A 白模', 'B 基础材质', 'C 环境与窗光', 'D 输出与抗锯齿'].map((v) => (
-              <button
-                key={v}
-                disabled={loading}
-                aria-pressed={v[0] === lab.stage}
-                onClick={() => setLab({ ...lab, sample: '', stage: v[0] })}
-              >
-                {v}
-              </button>
-            ))}
-            <h3>{loading ? '正在准备材质…' : '色调映射'}</h3>
-            {['Neutral', 'ACES'].map((tone) => (
-              <button
-                key={tone}
-                disabled={!!lab.sample || lab.stage === 'A'}
-                aria-pressed={lab.tone === tone}
-                onClick={() => setLab({ ...lab, tone })}
-              >
-                {tone}
-              </button>
-            ))}
-            <h3>室内照明 · C / D</h3>
-            {['柔和日光', '明亮日间', '暖光', '中性', '冷光'].map((light) => (
-              <button
-                key={light}
-                disabled={!!lab.sample || lab.stage < 'C'}
-                aria-pressed={lab.light === light}
-                onClick={() => setLab({ ...lab, light })}
-              >
-                {light}
-              </button>
-            ))}
-            <label>
-              曝光 {lab.exposure}
-              <input
-                type="range"
-                min=".5"
-                max="2"
-                step=".01"
-                disabled={!!lab.sample || lab.stage === 'A'}
-                value={lab.exposure}
-                onChange={(e) => setLab({ ...lab, exposure: +e.target.value })}
-              />
-            </label>
-            <button
-              disabled={!!lab.sample || lab.stage !== 'D'}
-              aria-pressed={lab.ao}
-              onClick={() => setLab({ ...lab, ao: !lab.ao })}
-            >
-              透视接触阴影
-            </button>
-            <h3>像素比上限</h3>
-            {[0.75, 1, 2].map((quality) => (
-              <button
-                key={quality}
-                aria-pressed={lab.quality === quality}
-                onClick={() => setLab({ ...lab, quality })}
-              >
-                {quality}×
-              </button>
-            ))}
-            <h3>标准样本 · 固定中性照明</h3>
-            {Object.entries({
-              Paint: '墙漆',
-              Plaster001: '灰泥',
-              Wood049: '木材',
-              Tiles074: '瓷砖',
-              Fabric030: '织物',
-              Marble006: '石材',
-              Leather001: '皮革',
-              Metal032: '金属',
-              Glass: '玻璃',
-            }).map(([sample, name]) => (
-              <button
-                key={sample}
-                aria-pressed={sample === lab.sample}
-                disabled={loading}
-                onClick={() => setLab({ ...lab, stage: 'D', sample })}
-              >
-                {name}
-              </button>
-            ))}
-            {lab.sample && <p>点击 A–D 返回空间。样本显示完整纹理，非尺寸参照。</p>}
-            <h3>当前表面</h3>
-            <p>{target ? target.label + ' · ' + target.part : '点击场景查看表面'}</p>
-            <p>{error}</p>
-          </div>
+        {lab.sample ? (
+          <button onClick={() => setLab({ ...lab, sample: '' })}>返回空间编辑</button>
         ) : (
           <>
             <button
               onClick={() => {
                 preview(undefined);
+                if (!white && lab.stage !== 'A') setLab({ ...lab, stage: 'A' });
                 setWhite(!white);
               }}
             >
               {white ? '材质效果' : '恢复白模'}
             </button>
             <button onClick={() => pure(!clean)}>{clean ? '退出纯净' : '纯净预览'}</button>
-            <h3>色卡与材质 · 试验</h3>
+            <h3>色卡与材质</h3>
             <div className="swatches">
               {samples
                 .map((v, i) => ({ v, i }))
@@ -786,6 +698,102 @@ export default function Studio3D({
               另存方案
             </button>
           </>
+        )}
+        {experiment && (
+          <div className="lab">
+            <h2>材质与光照实验室</h2>
+            <p>光照与样本仅供观察，确认应用的材质随项目保存</p>
+            {['A 白模', 'B 基础材质', 'C 环境与窗光', 'D 输出与抗锯齿'].map((v) => (
+              <button
+                key={v}
+                disabled={loading}
+                aria-pressed={v[0] === lab.stage && !lab.sample && (lab.stage !== 'A' || white)}
+                onClick={() => {
+                  preview(undefined);
+                  setWhite(v[0] === 'A');
+                  setLab({ ...lab, sample: '', stage: v[0] });
+                }}
+              >
+                {v}
+              </button>
+            ))}
+            <h3>{loading ? '正在准备材质…' : '色调映射'}</h3>
+            {['Neutral', 'ACES'].map((tone) => (
+              <button
+                key={tone}
+                disabled={!!lab.sample || lab.stage === 'A'}
+                aria-pressed={lab.tone === tone}
+                onClick={() => setLab({ ...lab, tone })}
+              >
+                {tone}
+              </button>
+            ))}
+            <h3>室内照明 · C / D</h3>
+            {['柔和日光', '明亮日间', '暖光', '中性', '冷光'].map((light) => (
+              <button
+                key={light}
+                disabled={!!lab.sample || lab.stage < 'C'}
+                aria-pressed={lab.light === light}
+                onClick={() => setLab({ ...lab, light })}
+              >
+                {light}
+              </button>
+            ))}
+            <label>
+              曝光 {lab.exposure}
+              <input
+                type="range"
+                min=".5"
+                max="2"
+                step=".01"
+                disabled={!!lab.sample || lab.stage === 'A'}
+                value={lab.exposure}
+                onChange={(e) => setLab({ ...lab, exposure: +e.target.value })}
+              />
+            </label>
+            <button
+              disabled={!!lab.sample || lab.stage !== 'D'}
+              aria-pressed={lab.ao}
+              onClick={() => setLab({ ...lab, ao: !lab.ao })}
+            >
+              透视接触阴影
+            </button>
+            <h3>像素比上限</h3>
+            {[0.75, 1, 2].map((quality) => (
+              <button
+                key={quality}
+                aria-pressed={lab.quality === quality}
+                onClick={() => setLab({ ...lab, quality })}
+              >
+                {quality}×
+              </button>
+            ))}
+            <h3>标准样本 · 固定中性照明</h3>
+            {Object.entries({
+              Paint: '墙漆',
+              Plaster001: '灰泥',
+              Wood049: '木材',
+              Tiles074: '瓷砖',
+              Fabric030: '织物',
+              Marble006: '石材',
+              Leather001: '皮革',
+              Metal032: '金属',
+              Glass: '玻璃',
+            }).map(([sample, name]) => (
+              <button
+                key={sample}
+                aria-pressed={sample === lab.sample}
+                disabled={loading}
+                onClick={() => setLab({ ...lab, stage: 'D', sample })}
+              >
+                {name}
+              </button>
+            ))}
+            {lab.sample && <p>点击 A–D 返回空间。样本显示完整纹理，非尺寸参照。</p>}
+            <h3>当前表面</h3>
+            <p>{target ? target.label + ' · ' + target.part : '点击场景查看表面'}</p>
+            <p>{error}</p>
+          </div>
         )}
       </aside>
     </div>

@@ -35,7 +35,7 @@ export function lab(
   error: (s: string) => void,
 ) {
   const cache = resources(renderer),
-    objects = new Map<T.Mesh, { material: T.MeshStandardMaterial; geometry: T.BufferGeometry }>();
+    objects = new Map<T.Mesh, { id: string; material: T.MeshStandardMaterial; geometry: T.BufferGeometry }>();
   let dead = false,
     tiles: ReturnType<typeof installed> | undefined,
     last: readonly ZoneTileLayer[] = [];
@@ -105,6 +105,7 @@ export function lab(
       light = eye.intensity,
       windowLight = fill.intensity,
       shadow = sun.shadow.intensity;
+    const floors = new Map<string, T.MeshStandardMaterial>();
     const originals = new Map<T.Mesh, [T.Material, T.BufferGeometry]>();
     const room = plan.rooms.find((r) => r.id === l.room);
     const pane = plan.windows?.find((w) => room?.wallBoundary?.wallIds.includes(w.wallId));
@@ -114,9 +115,16 @@ export function lab(
       scene.traverse((m) => {
         if (!(m instanceof T.Mesh) || !m.userData.slot) return;
         const slot: Slot = m.userData.slot;
-        if (!objects.has(m)) {
-          const id = defaultAsset(slot),
-            material = cache.create(id);
+        const index = m.material.userData.appearance;
+        const id =
+          ['Paint', 'Plaster001', 'Wood049', 'Marble006', 'Fabric030', 'Leather001', 'Metal032', 'Glass'][
+            index
+          ] ?? defaultAsset(slot);
+        const previous = objects.get(m);
+        if (previous?.id !== id) {
+          previous?.material.dispose();
+          previous?.geometry.dispose();
+          const material = cache.create(id);
           material.side = id === 'Glass' ? T.DoubleSide : m.material.side;
           const geometry = mapped(m, {
             asset: id,
@@ -125,9 +133,11 @@ export function lab(
             scale: 1,
             offset: [0, 0],
           });
-          objects.set(m, { geometry, material });
+          objects.set(m, { id, geometry, material });
         }
         const obj = objects.get(m)!;
+        if (index !== undefined) obj.material.color.copy(m.material.color);
+        if (slot.part === '地面') floors.set(slot.room, m.material);
         originals.set(m, [m.material, m.geometry]);
         obj.material.emissive.copy(m.material.emissive);
         obj.material.clippingPlanes = m.material.clippingPlanes;
@@ -135,6 +145,16 @@ export function lab(
         m.material = obj.material;
         m.geometry = obj.geometry;
       });
+      for (const tile of tiles.root.children) {
+        if (!(tile instanceof T.Mesh)) continue;
+        const floor = floors.get(tile.userData.room);
+        tile.material.color.setHex(tile.material.map ? 0xffffff : 0xe1ddd5);
+        tile.material.emissive.setHex(0);
+        if (floor) {
+          tile.material.emissive.copy(floor.emissive);
+          if (floor.userData.appearance !== undefined) tile.material.color.copy(floor.color);
+        }
+      }
       scene.add(tiles.root);
       if (optimized) {
         scene.environment = cache.environment();

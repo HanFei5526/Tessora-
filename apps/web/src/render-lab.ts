@@ -1,3 +1,4 @@
+import { floorReflection } from './floor-reflection';
 import { quickAssets } from './material-catalog';
 import * as T from 'three';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
@@ -8,7 +9,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
 import type { FloorPlan } from '@tessora/contracts';
-import { axis, inside, type Details } from './building';
+import { axis, inside, level, type Details } from './building';
 import { resources, mapped, defaultAsset } from './lab-assets';
 import { installed } from './lab-tiles';
 import type { ZoneTileLayer } from './plan-preview';
@@ -16,6 +17,7 @@ import type { Lens } from './lens';
 import type { Slot } from './finishes';
 export type LabOptions = {
   assets: string[];
+  reflection: boolean;
   stage: string;
   tone: string;
   light: string;
@@ -41,7 +43,19 @@ export function lab(
   let dead = false,
     tiles: ReturnType<typeof installed> | undefined,
     last: readonly ZoneTileLayer[] = [];
-  const area = new T.RectAreaLight();
+  const reflector = floorReflection();
+  const area = new T.RectAreaLight(),
+    bounce = new T.RectAreaLight(0xffe5cb);
+  const daylight = new T.DirectionalLight(0xffecd1);
+  let shadowRoom = '';
+  daylight.shadow.autoUpdate = false;
+  daylight.castShadow = true;
+  daylight.shadow.mapSize.set(2048, 2048);
+  daylight.shadow.normalBias = 3;
+  daylight.shadow.bias = -0.00012;
+  daylight.shadow.radius = 4;
+  daylight.shadow.intensity = 1;
+
   RectAreaLightUniformsLib.init();
   const pass = new RenderPass(scene, new T.Camera()),
     output = new OutputPass(),
@@ -101,13 +115,18 @@ export function lab(
           if (!dead && active === tiles) error('砖面载入失败');
         });
     }
-    const optimized = o.stage !== 'B' && o.stage !== 'P',
+    const optimized = o.stage !== 'B',
       indoor = l.mode === '室内';
+    const originalSun = sun.intensity;
+    const originalVisibility = sun.visible;
     const ambient = hemi.intensity,
       light = eye.intensity,
       windowLight = fill.intensity,
       shadow = sun.shadow.intensity;
+    const tiledRooms = new Set(tiles.root.children.map((m) => m.userData.room));
     const floors = new Map<string, T.MeshStandardMaterial>();
+    const ceilingMeshes: T.Mesh[] = [];
+    const hiddenLines: T.LineSegments[] = [];
     const originals = new Map<T.Mesh, [T.Material, T.BufferGeometry]>();
     const room = plan.rooms.find((r) => r.id === l.room);
     const pane = plan.windows?.find((w) => room?.wallBoundary?.wallIds.includes(w.wallId));
@@ -115,11 +134,19 @@ export function lab(
     scene.updateMatrixWorld();
     try {
       scene.traverse((m) => {
+        if (m instanceof T.LineSegments && m.visible && tiles?.root.children.length) {
+          hiddenLines.push(m);
+          m.visible = false;
+        }
         if (!(m instanceof T.Mesh) || !m.userData.slot) return;
         const slot: Slot = m.userData.slot;
+        if (indoor && optimized && slot.part === '天花板' && !m.castShadow) {
+          m.castShadow = true;
+          ceilingMeshes.push(m);
+        }
         const index = m.material.userData.appearance;
         const custom = typeof index === 'object' ? index : undefined;
-        if (o.stage === 'P' && typeof index !== 'object') return;
+
         const id = custom?.asset ?? quickAssets[index] ?? defaultAsset(slot);
         if (!cache.available(id)) return;
         const key = custom ? JSON.stringify([id, custom.scale, custom.rotation, custom.offset]) : id;
@@ -143,12 +170,13 @@ export function lab(
           objects.set(m, { id: key, geometry, material });
         }
         const obj = objects.get(m)!;
-        obj.material.envMap = o.stage === 'P' ? cache.environment() : null;
-        obj.material.envMapIntensity = o.stage === 'P' ? 0.36 : 1;
+
         if (index !== undefined) obj.material.color.copy(m.material.color);
         else obj.material.color.set(obj.material.userData.originalColor);
 
         if (slot.part === '地面') floors.set(slot.room, m.material);
+        if (slot.part === '地面' && index === undefined && tiledRooms.has(slot.room))
+          obj.material.color.setHex(0x99968f);
         originals.set(m, [m.material, m.geometry]);
         obj.material.emissive.copy(m.material.emissive);
         obj.material.clippingPlanes = m.material.clippingPlanes;
@@ -159,7 +187,7 @@ export function lab(
       for (const tile of tiles.root.children) {
         if (!(tile instanceof T.Mesh)) continue;
         const floor = floors.get(tile.userData.room);
-        tile.visible = o.stage !== 'P' || !!floor;
+
         tile.material.color.setHex(tile.material.map ? 0xffffff : 0xe1ddd5);
         tile.material.emissive.setHex(0);
         if (floor) {
@@ -167,17 +195,23 @@ export function lab(
           if (floor.userData.appearance !== undefined) tile.material.color.copy(floor.color);
         }
       }
-      if (o.stage !== 'P' || floors.size) scene.add(tiles.root);
+      scene.add(tiles.root);
       if (optimized) {
         scene.environment = cache.environment();
         scene.environmentRotation.x = Math.PI / 2;
 
-        scene.environmentIntensity = indoor ? (pane ? 0.31 : 0.14) : 0.55;
-        hemi.intensity = indoor ? 0.83 : 1.35;
-        eye.intensity = indoor ? 30000 : 0;
+        scene.environmentIntensity = indoor ? (pane ? 0.23 : 0.12) : 0.55;
+        hemi.intensity = indoor ? (pane?.id ? 0.58 : 0.72) : 1.35;
+        if (indoor) sun.visible = false;
+        eye.intensity = indoor ? (pane ? 8000 : 72000) : 0;
         fill.intensity = 0;
         sun.shadow.intensity = 0.85;
         if (indoor && room && pane && wall) {
+          const { base } = level(room, d);
+          if (shadowRoom !== room.id) {
+            daylight.shadow.needsUpdate = true;
+            shadowRoom = room.id;
+          }
           const { point } = axis(wall),
             [a, b] = pane.spanMm,
             t = (a + b) / 2;
@@ -187,11 +221,35 @@ export function lab(
             [u, v] = point(t, sign * (dist + 500));
           area.width = b - a;
           area.height = pane.heightMm;
-          area.position.set(x, y, pane.sillMm + pane.heightMm * 0.5);
+          area.position.set(x, y, base + pane.sillMm + pane.heightMm * 0.5);
           area.up.set(0, 0, 1);
           area.lookAt(u, v, area.position.z);
           area.intensity = o.light === '明亮日间' ? 6.2 : o.light === '柔和日光' ? 3.8 : 1.2;
-          scene.add(area);
+          const [nx, ny] = [(u - x) / 500, (v - y) / 500];
+          const depth = Math.max(1000, ...room.boundary.outer.map(([a, b]) => (a - x) * nx + (b - y) * ny));
+          const mid = area.position.clone();
+          // Window-local daylight study. Aperture and obstructions come from the live shell shadow map.
+          const ray = new T.Vector3(nx - 0.48 * ny, ny + 0.48 * nx, -0.48).normalize();
+          daylight.target.position.copy(mid).addScaledVector(ray, depth * 0.45);
+          daylight.position.copy(mid).addScaledVector(ray, -depth * 1.8);
+          const extent = Math.max(3000, depth * 0.84, area.width);
+          Object.assign(daylight.shadow.camera, {
+            left: -extent,
+            right: extent,
+            bottom: -extent,
+            top: extent,
+            near: 10,
+            far: depth * 4,
+          });
+          daylight.shadow.camera.updateProjectionMatrix();
+          daylight.intensity = o.light === '明亮日间' ? 4.1 : o.light === '柔和日光' ? 2.65 : 0;
+          area.intensity *= 1.35;
+          bounce.position.set(x + nx * depth * 0.4, y + ny * depth * 0.4, base + 60);
+          bounce.width = area.width * 1.4;
+          bounce.height = depth * 0.58;
+          bounce.lookAt(bounce.position.x, bounce.position.y, base + 1800);
+          bounce.intensity = area.intensity * 0.12;
+          scene.add(area, bounce, daylight, daylight.target);
         }
         if (['暖光', '中性', '冷光'].includes(o.light) && indoor) {
           eye.color.setHex(o.light === '暖光' ? 0xffce9d : o.light === '冷光' ? 0xc8ddff : 0xffffff);
@@ -200,6 +258,23 @@ export function lab(
       }
       renderer.toneMapping = o.tone === 'ACES' ? T.ACESFilmicToneMapping : T.NeutralToneMapping;
       renderer.toneMappingExposure = o.exposure;
+      reflector.draw(
+        renderer,
+        scene,
+        camera,
+        tiles.root,
+        l.room,
+        indoor && o.stage === 'D' && o.reflection
+          ? JSON.stringify([
+              l,
+              renderer.domElement.width,
+              renderer.domElement.height,
+              daylight.shadow.needsUpdate,
+              o.light,
+              [...originals.values()].map(([m]) => m.userData.appearance),
+            ])
+          : '',
+      );
       if (o.stage === 'D') {
         renderer.getDrawingBufferSize(size);
         if (width !== size.x || height !== size.y) {
@@ -214,9 +289,41 @@ export function lab(
         pass.camera = camera;
         composer.render();
       } else renderer.render(scene, camera);
+      if (new URLSearchParams(location.search).has('lab'))
+        renderer.domElement.dataset.audit = JSON.stringify({
+          stage: o.stage,
+          window: pane?.id,
+          sun: daylight.parent ? daylight.intensity : sun.intensity,
+          area: area.parent ? area.intensity : 0,
+          hemi: hemi.intensity,
+          eye: eye.intensity,
+          environment: scene.environmentIntensity,
+          exposure: renderer.toneMappingExposure,
+          reflection: indoor && o.stage === 'D' && o.reflection && tiledRooms.has(l.room),
+          drawCalls: renderer.info.render.calls,
+          materials: [
+            ...new Set(
+              [...objects.values()].map(({ material: m, id }) =>
+                [
+                  id,
+                  m.type,
+                  m.map?.colorSpace,
+                  !!m.normalMap,
+                  !!m.roughnessMap,
+                  !!m.aoMap,
+                  !!m.metalnessMap,
+                ].join('|'),
+              ),
+            ),
+          ],
+        });
       renderer.domElement.dataset.tiles = String(tiles.root.children.length);
     } finally {
-      scene.remove(area, tiles.root);
+      scene.remove(area, bounce, daylight, daylight.target, tiles.root);
+      sun.intensity = originalSun;
+      sun.visible = originalVisibility;
+      ceilingMeshes.forEach((m) => (m.castShadow = false));
+      hiddenLines.forEach((m) => (m.visible = true));
       originals.forEach(([mat, g], m) => {
         m.material = mat;
         m.geometry = g;
@@ -237,7 +344,7 @@ export function lab(
     init: cache.init,
     prepare: async (o: LabOptions) => {
       const ids = new Set(o.sample ? [o.sample] : o.assets);
-      if (!o.sample && o.stage !== 'P')
+      if (!o.sample)
         scene.traverse((m) => {
           if (m.userData.slot) ids.add(defaultAsset(m.userData.slot));
         });
@@ -254,10 +361,13 @@ export function lab(
         o.geometry.dispose();
         o.material.dispose();
       });
+      reflector.dispose();
       ao.dispose();
       ao.gtaoMaterial.dispose();
       ao.blendMaterial.dispose();
       cache.dispose();
+      daylight.shadow.dispose();
+      bounce.dispose();
       area.dispose();
       pass.dispose();
       output.dispose();

@@ -1,0 +1,63 @@
+from pathlib import Path
+import sys
+lab="--lab" in sys.argv
+import json
+from playwright.sync_api import sync_playwright
+out=Path('evidence/r1')
+out.mkdir(exist_ok=True)
+with sync_playwright() as driver:
+    browser=driver.chromium.launch(executable_path=r'C:\Program Files\Google\Chrome\Application\chrome.exe',headless=True)
+    page=browser.new_page(viewport=dict(width=1536,height=960),)
+    page.set_default_timeout(60000)
+    page.on('pageerror',lambda e:print(e,flush=True))
+    page.add_init_script('''window.shaders=new Set();const p=WebGL2RenderingContext.prototype,u=p.useProgram;p.useProgram=function(v){if(v)window.shaders.add(v);return u.call(this,v)}''')
+    page.goto('http://localhost:5612/' + ('?lab' if lab else ''))
+    page.wait_for_selector('.home-start')
+    page.locator('input[accept*="json"]').first.set_input_files('evidence/color002/review.tessora.json')
+    page.wait_for_selector('.plan .cut')
+    page.get_by_role('tab',name='空间色彩').click()
+    page.wait_for_selector('.rooms img')
+    page.locator('.rooms button').first.click()
+    page.wait_for_timeout(900)
+    page.screenshot(path=out/'start.png')
+    c=page.locator('.space3 canvas')
+    b=c.bounding_box()
+    def click(x,y):
+        page.mouse.click(b['x']+x*b['width'],b['y']+y*b['height'])
+        page.wait_for_timeout(300)
+        print(page.locator('.finishPanel h3').all_text_contents(),flush=True)
+    def btn(name):
+        page.locator('.space3').get_by_role('button',name=name).first.click()
+        page.wait_for_timeout(450)
+    def check(part):
+        assert part in page.locator('.finishPanel h3').inner_text()
+    click(.5,.27)
+    check('墙面')
+    btn('材质库')
+    assert page.locator('.materialGrid img').count()==24
+    def pick(name):
+        page.locator('.materialGrid').get_by_role('button',name=name,exact=True).click()
+    pick('平纹木板')
+    page.locator('.materials summary').filter(has_text='纹理设置').click()
+    page.locator('.materials details input[type=range]').nth(1).fill('90')
+    btn('确认应用')
+    click(.51,.65)
+    check('沙发')
+    pick('密织布面')
+    btn('色卡')
+    page.locator('input[aria-label=HEX]').fill('#aad7ed')
+    page.locator('input[aria-label=HEX]').press('Enter')
+    btn('确认应用')
+    page.wait_for_timeout(1400)
+    page.mouse.move(15,15)
+    page.wait_for_timeout(600)
+    file=page.evaluate("""()=>new Promise(resolve=>{const db=indexedDB.open('tessora-projects')
+    db.onsuccess=()=>{const r=db.result.transaction('library').objectStore('library').getAll()
+    r.onsuccess=()=>resolve(r.result[0].file)}})""")
+    (out/'baseline.tessora.json').write_text(json.dumps(file,ensure_ascii=False),encoding='utf8')
+    page.screenshot(path=out/'before.png')
+    c.screenshot(path=out/'A.png')
+    data=c.evaluate("""c=>{const gl=c.getContext('webgl2');return {...c.dataset,programs:[...shaders].filter(p=>gl.isProgram(p)).map(p=>Array.from({length:gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS)},(_,i)=>gl.getActiveUniform(p,i).name)),files:performance.getEntriesByType('resource').filter(r=>r.name.includes('/lab/')).map(r=>[r.name,r.transferSize])}}""")
+    (out/'gpu-A.json').write_text(json.dumps(data,indent=2))
+    print(file['draft']['scene']['finishes'],data['lens'])
+    browser.close()

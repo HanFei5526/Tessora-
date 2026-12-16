@@ -6,13 +6,13 @@ export function defaultAsset(s: Slot) {
   if (s.part === '地面') return 'Ceramic';
   if (s.part === '天花板') return 'Paint';
   if (s.part === '玻璃') return 'Glass';
-  if (['墙面', '柱面'].includes(s.part)) return 'Plaster001';
+  if (['墙面', '柱面'].includes(s.part)) return 'Paint';
   if (['把手', '装饰', '窗框'].includes(s.part)) return 'Metal032';
   if (s.part === '框架' || s.label === '门') return 'Wood049';
   if (s.label === '休闲椅') return 'Leather001';
   if (['沙发', '双人床', '餐椅'].includes(s.label)) return 'Fabric030';
   if (s.label === '落地灯') return 'Paint';
-  return s.label === '茶几' ? 'Marble006' : 'Wood049';
+  return s.label === '茶几' ? 'Marble012' : 'Wood049';
 }
 export function resources(renderer: T.WebGLRenderer) {
   const textures = new Map<string, T.Texture>(),
@@ -105,6 +105,12 @@ export function resources(renderer: T.WebGLRenderer) {
       metalness: a.metal ? 1 : 0,
       metalnessMap: map('Metalness'),
     };
+    if (a.group === 2 || a.group === 3)
+      return new T.MeshPhysicalMaterial({
+        ...params,
+        clearcoat: a.group === 2 ? 0.12 : 0.24,
+        clearcoatRoughness: a.group === 2 ? 0.45 : 0.26,
+      });
     return a.group === 4
       ? new T.MeshPhysicalMaterial({ ...params, sheen: 0.35, sheenColor: 0xd7e5e3, sheenRoughness: 0.84 })
       : new T.MeshStandardMaterial(params);

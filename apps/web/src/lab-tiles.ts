@@ -52,7 +52,7 @@ export function installed(layers: readonly ZoneTileLayer[], plan: FloorPlan, d: 
           const room = plan.rooms.find((r) => piece.shape.outer.some((v) => inside(v, r.boundary)));
           const key = JSON.stringify([room?.id, url]);
           if (!materials.has(key)) {
-            const mat = new T.MeshStandardMaterial({ color: url ? 0xffffff : 0xe1ddd5, roughness: 0.41 });
+            const mat = new T.MeshStandardMaterial({ color: url ? 0xffffff : 0xe1ddd5, roughness: 0.28 });
             materials.set(key, mat);
             if (url)
               pending.push(

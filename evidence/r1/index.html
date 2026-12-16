@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>COLOR-002-R1 实拍对照</title>
+<style>
+body{font:15px/1.6 system-ui,sans-serif;max-width:1120px;margin:30px auto;padding:0 18px;color:#252c34}
+h1{font-size:23px}nav{display:flex;flex-wrap:wrap;gap:8px}button{font:inherit;background:white;border:1px solid #d9dfe5;border-radius:7px;padding:6px 12px;cursor:pointer}button[aria-pressed=true]{background:#eaf4fb;color:#174d72}
+figure{margin:18px 0 8px;position:relative}img{display:block;width:100%;border-radius:8px}#leftImage{position:absolute;inset:0;clip-path:inset(0 50% 0 0)}.label{position:absolute;top:12px;padding:4px 9px;background:white;border-radius:5px}#left{left:12px}#right{right:12px}input{width:100%;accent-color:#236596}footer{display:flex;flex-wrap:wrap;gap:12px;margin:18px 0}a{color:#236596}
+</style>
+</head>
+<body>
+<h1>空间色彩 · 实时渲染对照</h1>
+<nav aria-label="选择对照组" id="pairs"></nav>
+<figure>
+<img id="rightImage" alt="对照右侧">
+<img id="leftImage" alt="对照左侧">
+<span id="left" class="label"></span><span id="right" class="label"></span>
+</figure>
+<input id="split" aria-label="调整左右画面的分界线" type="range" value="50">
+<p id="note"></p>
+<footer>
+<a href="http://localhost:5613/">打开工作台</a>
+<a href="after.webm">操作录屏</a>
+<a href="fabric.png">织物特写</a>
+<a href="dining.png">餐厅实拍</a>
+<a href="bedroom.png">卧室实拍</a>
+<a href="overview.png">整户实拍</a>
+</footer>
+<script>
+const find = id => document.getElementById(id);
+const options = [
+  ['A / D 改进前后','A','D','原材质渲染','最终实时渲染'],
+  ['A / B 材质','A','B','原材质渲染','修正材质系统'],
+  ['B / C 光照','B','C','修正材质系统','窗光与环境反射'],
+  ['C / D 后处理','C','D','窗光与环境反射','最终实时渲染'],
+  ['D / E 材质和白模','D','E','最终实时渲染','雪白白模'],
+  ['地砖反射','floor-without-reflection','floor','关闭地面反射','启用地面反射'],
+];
+for (const [label,leftFile,rightFile,left,right] of options) {
+  const button = document.createElement('button');
+  button.textContent = label;
+  find('pairs').append(button);
+  button.onclick = () => {
+    for (const item of find('pairs').children) item.setAttribute('aria-pressed',item === button);
+    find('leftImage').src = leftFile + '.png';
+    find('rightImage').src = rightFile + '.png';
+    find('left').textContent = left;
+    find('right').textContent = right;
+    find('note').textContent = leftFile.startsWith('floor') ? '两张画面使用同一个低机位。分界线可拖动，观察地砖里的家具、窗光和门框。' : '两侧使用同一个项目、家具布局和客厅主视角。拖动分界线看变化。';
+  };
+}
+find('split').oninput = event => find('leftImage').style.clipPath = 'inset(0 ' + (100 - event.target.value) + '% 0 0)';
+find('pairs').firstChild.click();
+</script>
+</body>
+</html>

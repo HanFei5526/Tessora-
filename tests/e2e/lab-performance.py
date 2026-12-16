@@ -10,13 +10,14 @@ with sync_playwright() as driver:
     page.on('pageerror',lambda e:print(e,flush=True))
     page.on('console',lambda m: print(m.text[:350],flush=True) if m.type=='error' else None)
     page.on('response',lambda r: print(r.url,flush=True) if r.status>=400 else None)
-    page.goto('http://localhost:5612/?lab')
+    page.goto('http://localhost:5613/?lab')
     page.wait_for_selector('.home-start')
     page.locator('input[accept*="json"]').first.set_input_files('evidence/color002/review.tessora.json')
     page.wait_for_selector('.plan .cut')
     page.get_by_role('tab',name='空间色彩').click()
     page.wait_for_selector('.rooms img')
     page.locator('.rooms button').first.click()
+    page.get_by_text('渲染实验',exact=True).click()
     page.wait_for_timeout(900)
     results={}
     for label in ['A 白模','B 基础材质','C 环境与窗光','D 输出与抗锯齿','0.75×','1×','2×']:

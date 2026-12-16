@@ -368,3 +368,201 @@
 .space3 .materials fieldset input[aria-label='RGB'] {
   width: 128px;
 }
+.space3:not(.pure) {
+  grid-template-columns: clamp(158px, 12vw, 208px) minmax(0, 1fr) clamp(270px, 19vw, 314px);
+}
+.space3 section {
+  padding: 10px;
+  min-width: 0;
+}
+.space3 aside.materials {
+  padding: 14px;
+}
+.space3 .library .rooms {
+  max-height: 58vh;
+  gap: 10px;
+}
+.space3 .library .rooms button {
+  margin: 0;
+  font-size: 12px;
+  line-height: 24px;
+}
+.space3 .library .rooms img {
+  display: block;
+  aspect-ratio: 16/9;
+  object-fit: cover;
+}
+.space3 .library h3 {
+  margin: 8px 0 14px;
+}
+.space3 .lensbar {
+  gap: 8px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.space3 .lensbar .modeSwitch {
+  display: flex;
+  gap: 0;
+  border: 1px solid #e3e6e9;
+  border-radius: 10px;
+  padding: 2px;
+}
+.space3 .modeSwitch button {
+  margin: 0;
+  border: 0;
+  padding: 7px 13px;
+}
+.space3 .lensbar summary {
+  margin: 0;
+}
+.space3 .lensbar details {
+  margin: 0;
+  position: relative;
+}
+.space3 .more > div {
+  position: absolute;
+  top: 30px;
+  right: 0;
+  z-index: 4;
+  width: 222px;
+  background: white;
+  border: 1px solid #e5e9ed;
+  border-radius: 10px;
+  padding: 10px;
+}
+.space3 .saveVariant,
+.space3 .applyBar button:first-child {
+  background: #236596;
+  color: white;
+  border-color: #236596;
+}
+.space3 .finishPanel {
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+.space3 .finishPanel h3 {
+  margin: 8px 0 14px;
+  font-size: 16px;
+}
+.space3 .parts {
+  display: flex;
+  flex-wrap: wrap;
+}
+.space3 .parts button {
+  font-size: 12px;
+  padding: 6px 8px;
+}
+.space3 .currentFinish {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 14px 0;
+  padding: 12px 0;
+  border-block: 1px solid #edf0f2;
+}
+.space3 .currentFinish img {
+  width: 66px;
+  height: 54px;
+  object-fit: cover;
+  border-radius: 8px;
+}
+.space3 .currentFinish strong {
+  display: block;
+  margin-top: 5px;
+  font-size: 14px;
+}
+.space3 .currentFinish i {
+  margin: 0 0 0 auto;
+  width: 24px;
+  height: 24px;
+  border: 1px solid #ddd;
+}
+.space3 .materialTabs {
+  margin: 8px 0;
+  padding: 4px 0;
+  top: -14px;
+}
+.space3 .materialTabs button {
+  flex: 1;
+}
+.space3 .materialGrid {
+  max-height: 31vh;
+  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.space3 .materialGrid img {
+  height: 9vh;
+  object-fit: cover;
+}
+.space3 .emptyGuide {
+  margin: 20px 8px;
+  font-size: 14px;
+  line-height: 1.9;
+  color: #5c6876;
+}
+.space3 .applyBar {
+  bottom: -14px;
+  display: flex;
+}
+.space3 .applyBar button:first-child {
+  flex: 1;
+}
+.space3 .caption {
+  margin: 6px 4px;
+}
+.space3 .caption strong {
+  font-size: 13px;
+  font-weight: 500;
+}
+.space3 .variants {
+  margin-left: auto;
+}
+.space3 .materials details {
+  margin: 10px 0;
+}
+.space3 .materials summary {
+  font-weight: 400;
+}
+.space3.pure .leavePure {
+  opacity: 0;
+}
+.space3.pure:hover .leavePure {
+  opacity: 0;
+}
+.space3.pure .leavePure:hover,
+.space3.pure .leavePure:focus {
+  opacity: 1;
+}
+.space3 .colorChips button[aria-pressed='true'] {
+  outline: 2px solid #2f638c;
+  outline-offset: -3px;
+  border: 2px solid white;
+}
+.space3 .more > div {
+  box-shadow: 0 5px 20px #25304710;
+}
+.space3 .finishPanel details {
+  padding: 9px 0;
+  margin: 5px 0;
+  border-top: 0;
+}
+.space3 .finishPanel .materialGrid {
+  max-height: 27vh;
+}
+.space3 .materials .applyBar {
+  border-top: 1px solid #e9edf0;
+}
+.space3 .materials .currentFinish small {
+  color: #35658a;
+}
+.space3 .library details {
+  margin: 10px 0;
+  padding: 12px 0;
+}
+.space3 .caption footer:empty {
+  display: none;
+}
+.space3 .materials .materialGrid button[aria-pressed='true'] {
+  border-color: #367bb0;
+}

@@ -36,8 +36,8 @@ export function Library({
   preferred: number[];
   disabled: boolean;
 }) {
-  const [tab, open] = useState('快捷'),
-    [filter, category] = useState('全部'),
+  const [tab, open] = useState('材质库'),
+    [filter, category] = useState('适用'),
     [query, search] = useState('');
   const [stars, favorite] = useState<string[]>(() => {
     try {
@@ -53,7 +53,8 @@ export function Library({
   const shown = library
     .filter(
       (a) =>
-        (filter === '全部' ||
+        ((filter === '适用' && (preferred.includes(a.group) || a.id === current?.asset)) ||
+          filter === '全部' ||
           groups[a.group] === filter ||
           (filter === '收藏' && stars.includes(a.id)) ||
           (filter === '项目' && colors.some((c) => c.asset === a.id))) &&
@@ -65,15 +66,13 @@ export function Library({
   return (
     <>
       <div className="materialTabs">
-        {['快捷', '材质库', '色卡'].map((t) => (
+        {['材质库', '颜色'].map((t) => (
           <button key={t} aria-pressed={tab === t} onClick={() => open(t)}>
-            {t}
+            {t === '材质库' ? '材质' : t}
           </button>
         ))}
       </div>
-      {tab === '快捷' ? (
-        children
-      ) : tab === '材质库' ? (
+      {tab === '材质库' ? (
         <>
           <div className="materialSearch">
             <input
@@ -83,7 +82,7 @@ export function Library({
               onChange={(e) => search(e.target.value)}
             />
             <select aria-label="材质分类" value={filter} onChange={(e) => category(e.target.value)}>
-              {['全部', '收藏', '项目', ...groups].map((t) => (
+              {['适用', '全部', '收藏', '项目', ...groups].map((t) => (
                 <option key={t}>{t}</option>
               ))}
             </select>
@@ -94,7 +93,7 @@ export function Library({
                 <button
                   disabled={disabled}
                   aria-pressed={current?.asset === a.id}
-                  title={a.id}
+                  title={a.name}
                   onClick={() => preview(instance(a))}
                 >
                   <img loading="lazy" alt="" src={'/lab/previews/' + a.id + '.webp'} />
@@ -121,13 +120,16 @@ export function Library({
         </>
       ) : (
         <>
-          <p>Tessora 通用数字色卡 · {lookup(base.asset)?.name}基础色</p>
-          {!!lookup(base.asset)?.mm && <small>基础色与原纹理相乘，白色保留原纹理颜色。</small>}
+          <p>
+            {lookup(base.asset)?.mm ? '纹理调色' : '基础色'} · {base.baseColor.toUpperCase()}
+          </p>
+          {!!lookup(base.asset)?.mm && <small>颜色会与纹理叠加。选择白色可保留纹理原色。</small>}
           <div className="colorChips">
             {[...new Set([...colors.map((v) => v.baseColor), ...palette])].map((c) => (
               <button
                 key={c}
                 disabled={disabled}
+                aria-pressed={c.toLowerCase() === base.baseColor.toLowerCase()}
                 aria-label={c}
                 title={c}
                 style={{ background: c }}
@@ -135,15 +137,22 @@ export function Library({
               />
             ))}
           </div>
-          <ColorEdit
-            key={base.asset + String(selected)}
-            color={base.baseColor}
-            disabled={disabled}
-            apply={apply}
-          />
+          <details>
+            <summary>自定义颜色</summary>
+            <ColorEdit
+              key={base.asset + String(selected)}
+              color={base.baseColor}
+              disabled={disabled}
+              apply={apply}
+            />
+          </details>
         </>
       )}
-      {current && tab !== '快捷' && <Adjust value={current} preview={preview} />}
+      {current && <Adjust value={current} preview={preview} />}
+      <details>
+        <summary>快捷样本</summary>
+        {children}
+      </details>
     </>
   );
 }
@@ -153,7 +162,9 @@ function Adjust({ value, preview }: { value: MaterialInstance; preview: (v: Mate
   return (
     <details>
       <summary>{a.name} · 纹理设置</summary>
-      <p>ambientCG · {a.id} · CC0 · 1K</p>
+      <details>
+        <summary>材质来源</summary>ambientCG · {a.id} · CC0 · 1K
+      </details>
       <label>
         {a.scale === 'estimated' ? '估计幅宽' : '纹理幅宽'} {Math.round(a.mm * value.scale)} mm
         <input
@@ -221,7 +232,10 @@ function ColorEdit({
           if (/^#[a-f0-9]{6}$/i.test(e.target.value)) {
             message('');
             apply(e.target.value);
-          } else message('请输入六位 HEX');
+          } else {
+            e.target.value = color;
+            message('请输入六位 HEX');
+          }
         }}
         onKeyDown={(e) => {
           if (e.key === 'Enter') e.currentTarget.blur();
@@ -239,6 +253,9 @@ function ColorEdit({
         onBlur={(e) => {
           const parts = e.target.value.trim().split(/[,， ]+/);
           if (parts.length !== 3 || !parts.every((n) => /^\d+$/.test(n) && +n <= 255)) {
+            e.target.value = rgb(color)
+              .map((x) => Math.round(x * 255))
+              .join(', ');
             message('请输入三个 0 到 255 的整数');
             return;
           }

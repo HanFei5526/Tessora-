@@ -1,0 +1,38 @@
+{
+  "gpu": "ANGLE (Intel, Intel(R) UHD Graphics (0x00009BC4) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "rows": [
+    {
+      "input": 0,
+      "output": 0
+    },
+    {
+      "input": 16777215,
+      "output": 16777215
+    },
+    {
+      "input": 8421504,
+      "output": 8421504
+    },
+    {
+      "input": 16711680,
+      "output": 16711680
+    },
+    {
+      "input": 65280,
+      "output": 65280
+    },
+    {
+      "input": 255,
+      "output": 255
+    },
+    {
+      "input": 3373769,
+      "output": 3373769
+    },
+    {
+      "input": 15710516,
+      "output": 15710516
+    }
+  ],
+  "version": "184"
+}

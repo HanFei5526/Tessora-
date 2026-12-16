@@ -94,7 +94,8 @@ export function viewport(
     if (pipeline && o.stage !== 'A') await pipeline.prepare(o);
     if (dead || token !== version) return;
     options = o;
-    renderer.setPixelRatio(Math.min(devicePixelRatio, o.stage === 'A' ? 2 : o.quality));
+    const pixelRatio = Math.min(devicePixelRatio, o.stage === 'A' ? 2 : o.quality);
+    if (renderer.getPixelRatio() !== pixelRatio) renderer.setPixelRatio(pixelRatio);
     if (lens) update(lens);
   }
   const render = () => {
@@ -109,6 +110,7 @@ export function viewport(
           renderer.render(scene, camera);
         }
       } else renderer.render(scene, camera);
+      if(options?.stage==="A") delete canvas.dataset.audit;
       if (options) {
         canvas.dataset.lens = JSON.stringify(lens);
       }

@@ -10,15 +10,8 @@ import { openingFootprint, wallPieces } from '@tessora/spatial';
 import { findWallHit, snapPoint } from './snap';
 import type { SnapGuide, SnapOptions } from './snap';
 
-export function toSvgPoint([x, y]: Point): Point {
-  return [x, -y];
-}
-
-export function polygonPath(polygon: Polygon): string {
-  return [polygon.outer, ...polygon.holes].map(ring =>
-    'M ' + ring.map(point => toSvgPoint(point).join(' ')).join(' L ') + ' Z').join(' ');
-}
-
+import {toSvgPoint,polygonPath} from './svg-path'
+export {toSvgPoint,polygonPath}
 export function previewBox(polygons: readonly Polygon[]): string {
   const points = polygons.flatMap(polygon => [polygon.outer, ...polygon.holes].flatMap(ring => ring.map(toSvgPoint)));
   if (points.length === 0) return '0 -4500 6000 4500';
@@ -54,6 +47,7 @@ export type CanvasToolMode =
   | 'pan'
   | 'wall'
   | 'opening'
+  | 'window'
   | 'column'
   | 'net-rect'
   | 'net-poly'
@@ -88,7 +82,13 @@ export type DoorDragTarget = Pick<NonNullable<ReturnType<typeof findWallHit>>, '
 
 export const defaultColumnSizeMm = 400;
 
+import {footprint} from './lens'
+import {Drawing} from './drawing'
 interface PreviewProps {
+  editor?:import('./layout-editor').LayoutEditor;
+  furniture?:import('./lens').Item[];
+  measure?:boolean;
+  paper?:import('./building').Details;
   readonly surfaces?: SurfaceProject;
   readonly plan: FloorPlan;
   readonly name: string;
@@ -117,10 +117,12 @@ interface PreviewProps {
 }
 
 export function PlanPreview({
-  surfaces, plan, name, selected, marqueeMode = false, selections = [], onBoxSelect, activeZoneId, zones = [], zoneTiles, toolMode, drawing,
+  editor, furniture, measure, paper, surfaces, plan, name, selected, marqueeMode = false, selections = [], onBoxSelect, activeZoneId, zones = [], zoneTiles, toolMode, drawing,
   snapOptions, underlay, fitTrigger = 0, zoomStep, narrowThresholdMm = 50,
   onHoverPoint, onAdd, onPlaceOpening, onOpeningDrag, onSelect, onVertex, onVertexDrag, onGridDrag,
 }: PreviewProps) {
+  const [ruler,setRuler]=useState<Point[]>([])
+  useEffect(()=>setRuler([]),[measure,plan])
   const boxGesture = useRef<{id: number; x: number; y: number; additive: boolean} | undefined>(undefined);
   const [selectionBox, setSelectionBox] = useState<{x: number; y: number; width: number; height: number} | undefined>();
   const isSelected = (kind: ShapeSelection['kind'], id: string) => selections.length
@@ -310,13 +312,13 @@ export function PlanPreview({
       return;
     }
 
-    if (isDrawingTool || toolMode === 'opening' || toolMode === 'calibrate') {
+    if (isDrawingTool || (toolMode === 'opening' || toolMode === 'window') || toolMode === 'calibrate') {
       const world = clientToWorld(event.clientX, event.clientY);
       if (!world) return;
       const snapped = toolMode === 'column' ? { point: world, guides: [] } : snapWorld(world);
       setHoverSnap(snapped);
       onHoverPoint?.(snapped.point);
-      if (toolMode === 'opening') {
+      if ((toolMode === 'opening' || toolMode === 'window')) {
         const hit = findWallHit(world, plan, Math.max(activeBox[2], activeBox[3]) * 0.015);
         setWallHoverId(hit?.wallId ?? null);
       } else {
@@ -409,7 +411,7 @@ export function PlanPreview({
     const world = clientToWorld(event.clientX, event.clientY);
     if (!world) return;
 
-    if (toolMode === 'opening' && onPlaceOpening) {
+    if ((toolMode === 'opening' || toolMode === 'window') && onPlaceOpening) {
       const hit = findWallHit(world, plan, Math.max(activeBox[2], activeBox[3]) * 0.02);
       if (hit) onPlaceOpening(hit.wallId, hit.alongMm);
       return;
@@ -437,26 +439,36 @@ export function PlanPreview({
     <svg
       ref={svgRef}
       className={[
-        'plan',
-        isDrawingTool || toolMode === 'opening' || toolMode === 'calibrate' ? 'drawing' : '',
+        'plan',editor?'layout-mode':'', paper?'paper':'',
+        isDrawingTool || (toolMode === 'opening' || toolMode === 'window') || toolMode === 'calibrate' ? 'drawing' : '',
         toolMode === 'pan' ? 'panning' : '',
       ].filter(Boolean).join(' ')}
       role="group"
       aria-label={name + '二维画布'}
       viewBox={viewBox}
       onWheel={handleWheel}
-      onClickCapture={event => { if (marqueeMode) { event.stopPropagation(); if (!ignoreClick.current) onSelect(null); } }}
+      onClickCapture={event => {
+        if(editor){event.stopPropagation();return}
+        if(measure){
+          event.stopPropagation()
+          const q=clientToWorld(event.clientX,event.clientY)
+          if(q)setRuler(prev=>[...(prev.length===1?prev:[]),snapWorld(q).point])
+          return
+        }
+        if (marqueeMode) { event.stopPropagation(); if (!ignoreClick.current) onSelect(null); } }}
       onClick={handleClick}
       onPointerDownCapture={event => {
+        if(editor&&event.button===0){event.stopPropagation();const q=clientToWorld(event.clientX,event.clientY);if(q)editor.down(event,q);return}
+        if(measure){event.stopPropagation();return}
         if (marqueeMode && event.button === 0) {
           event.stopPropagation();
           handlePointerDown(event);
         }
       }}
       onPointerDown={handlePointerDown}
-      onPointerMove={handlePointerMove}
-      onPointerUp={event => finishPointer(event, 'end')}
-      onPointerCancel={event => finishPointer(event, 'cancel')}
+      onPointerMove={e=>{if(!editor||!(e.buttons&1)){handlePointerMove(e);return}const q=clientToWorld(e.clientX,e.clientY);if(q)editor.move(e,q)}}
+      onPointerUp={event => {editor?.end();finishPointer(event,'end')}}
+      onPointerCancel={event => {editor?.end(true);finishPointer(event,'cancel')}}
       onLostPointerCapture={event => finishPointer(event, 'cancel')}
     >
       {underlay?.visible && (
@@ -495,13 +507,19 @@ export function PlanPreview({
             }
           }}
           onClick={event => {
-            if (ignoreClick.current || isDrawingTool || toolMode === 'pan' || toolMode === 'opening') return;
+            if (ignoreClick.current || isDrawingTool || toolMode === 'pan' || (toolMode === 'opening' || toolMode === 'window')) return;
             event.stopPropagation();
             onSelect({ kind, id });
           }}
         >{isColumn && <title>矩形柱</title>}</path>
       ))}
 
+      {paper&&<Drawing plan={plan} size={markRadius*1.42} details={paper} items={furniture}/>}
+      {measure&&ruler.length>0&&<g stroke="#19679c" pointerEvents="none">
+        {ruler.map(([x,y],i)=><circle key={i} cx={x} cy={-y} r={markRadius*.6} fill="#19679c"/>)}
+        {ruler.length===2&&<><line x1={ruler[0][0]} y1={-ruler[0][1]} x2={ruler[1][0]} y2={-ruler[1][1]} strokeWidth={markRadius*.15}/>
+        <text x={(ruler[0][0]+ruler[1][0])/2} y={-(ruler[0][1]+ruler[1][1])/2-markRadius} textAnchor="middle" fontSize={markRadius*1.8} stroke="white" strokeWidth={markRadius*.3} paintOrder="stroke">{Math.round(Math.hypot(ruler[1][0]-ruler[0][0],ruler[1][1]-ruler[0][1]))} mm</text></>}
+      </g>}
       {wallShapes.map(wall => (
         <path
           key={wall.key} data-selection-kind="wall" data-selection-id={wall.wallId}
@@ -513,7 +531,7 @@ export function PlanPreview({
           d={polygonPath(wall.shape)}
           onClick={event => {
             if (ignoreClick.current || isDrawingTool || toolMode === 'pan') return;
-            if (toolMode === 'opening' && onPlaceOpening) {
+            if ((toolMode === 'opening' || toolMode === 'window') && onPlaceOpening) {
               event.stopPropagation();
               const world = clientToWorld(event.clientX, event.clientY);
               const hit = world && findWallHit(world, plan, Math.max(activeBox[2], activeBox[3]) * 0.04);
@@ -526,7 +544,7 @@ export function PlanPreview({
         />
       ))}
 
-      {plan.openings.map((opening, index) => {
+      {[...plan.openings, ...plan.windows ?? []].map((opening, index) => {
         const wall = plan.walls.find(item => item.id === opening.wallId);
         const footprint = wall && openingFootprint(wall, opening.spanMm);
         if (!wall || !footprint) return null;
@@ -534,9 +552,12 @@ export function PlanPreview({
         const id = opening.id;
         const width = opening.spanMm[1] - opening.spanMm[0];
         const select = () => onSelect({ kind: 'opening', id });
-        const label = `门洞 ${index + 1} · ${Number(width.toFixed(2))} mm`;
+        const pane = 'sillMm' in opening;
+        const label = `${pane ? '窗户' : '门洞'} ${index + 1 - (pane ? plan.openings.length : 0)} · ${Number(width.toFixed(2))} mm`;
         return <path
-          key={id} data-selection-kind="opening" data-selection-id={id}
+          key={id} data-window={pane || undefined}
+          style={pane ? { fill:'#afdfed', stroke:isSelected('opening',id) ? '#ee8041' : '#137093', strokeWidth:2 } : undefined}
+          data-selection-kind="opening" data-selection-id={id}
           className={'threshold' + (editable ? ' editable' : '') + (isSelected('opening', id) ? ' selected' : '')}
           d={polygonPath(footprint)}
           fillRule="evenodd"
@@ -584,7 +605,7 @@ export function PlanPreview({
             style={{ ['--zone-color' as string]: color }}
             aria-hidden="true"
             onClick={event => {
-              if (ignoreClick.current || isDrawingTool || toolMode === 'pan' || toolMode === 'opening') return;
+              if (ignoreClick.current || isDrawingTool || toolMode === 'pan' || (toolMode === 'opening' || toolMode === 'window')) return;
               event.stopPropagation();
               onSelect({ kind: 'zone', id: layer.zoneId });
             }}
@@ -629,7 +650,7 @@ export function PlanPreview({
           fillRule="evenodd"
           vectorEffect="non-scaling-stroke"
           onClick={event => {
-            if (ignoreClick.current || isDrawingTool || toolMode === 'pan' || toolMode === 'opening') return;
+            if (ignoreClick.current || isDrawingTool || toolMode === 'pan' || (toolMode === 'opening' || toolMode === 'window')) return;
             event.stopPropagation();
             onSelect({ kind: 'zone', id: zone.id });
           }}
@@ -734,6 +755,7 @@ export function PlanPreview({
           )}
         </g>
       )}
+      {editor&&furniture?.filter(i=>editor.ids.includes(i.id)).map(i=><path className="layout-outline" key={i.id} d={polygonPath(footprint(i))}/>)}
       {selectionBox && <rect {...selectionBox} fill="rgba(70,110,240,.12)" stroke="#466ef0" strokeWidth={1} vectorEffect="non-scaling-stroke" pointerEvents="none" />}
     </svg>
   );

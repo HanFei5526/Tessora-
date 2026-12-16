@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 
-export type ProductPage = 'home' | 'projects' | 'studio' | 'color' | 'styling';
+export type ProductPage = 'home' | 'projects' | 'studio';
 
 function readPage(): ProductPage {
   const page = window.location.hash.slice(1);
-  return ['home', 'projects', 'studio', 'color', 'styling'].includes(page)
+  return ['home', 'projects', 'studio'].includes(page)
     ? page as ProductPage : 'home';
 }
 

@@ -1,0 +1,212 @@
+.space3 {
+  position: fixed;
+  inset: 0;
+  background: white;
+  z-index: 10000;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 290px;
+  color: #282d34;
+  font-size: 13px;
+}
+.space3 section {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 16px;
+}
+.space3 aside {
+  min-height: 0;
+  overflow: auto;
+  padding: 18px;
+  border-left: 1px solid #eceef0;
+}
+.viewport {
+  flex: 1;
+  container-type: size;
+  display: grid;
+  place-items: center;
+  grid-template-columns: 100%;
+  grid-template-rows: 100%;
+  min-height: 0;
+}
+.space3 canvas,
+.space3 svg {
+  display: block;
+  touch-action: none;
+  cursor: grab;
+}
+.space3 aside svg {
+  width: 100%;
+  height: 176px;
+  cursor: crosshair;
+}
+.space3 h2 {
+  font-size: 17px;
+  font-weight: 600;
+  margin: 4px 0 20px;
+}
+.space3 small,
+.space3 p,
+.space3 footer {
+  color: #747b82;
+  font-size: 12px;
+  font-weight: 400;
+}
+.space3 footer {
+  text-align: center;
+  margin-top: 12px;
+}
+.space3 h3 {
+  font-size: 14px;
+  font-weight: 550;
+  margin: 20px 0 10px;
+}
+.space3 :is(button, select, input) {
+  font-size: 13px;
+  font-weight: 400;
+  padding: 8px 10px;
+  background: white;
+  border: 1px solid #e6e8eb;
+  border-radius: 9px;
+  color: inherit;
+  min-width: 0;
+  max-width: 100%;
+  margin: 2px;
+}
+.space3 button:hover,
+.space3 button[aria-pressed='true'] {
+  color: #216597;
+  background: #f0f7fc;
+  border-color: #cbdfee;
+}
+.space3 button:disabled {
+  opacity: 0.4;
+}
+.space3 .lensbar,
+.space3 .save {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px;
+}
+.space3 .save input {
+  flex: 1;
+}
+.space3 .inputs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+.space3 .rooms {
+  display: flex;
+  gap: 14px;
+  overflow-x: auto;
+  flex-shrink: 0;
+  padding-top: 12px;
+  border-top: 1px solid #eee;
+}
+.space3 .rooms button {
+  flex: none;
+  width: clamp(138px, 19vh, 216px);
+  display: block;
+  padding: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: white;
+  border: none;
+  text-align: left;
+  color: #30343b;
+}
+.space3 .rooms button[aria-pressed='true'] {
+  color: #266c9c;
+}
+.space3 .rooms button[aria-pressed='true'] img {
+  outline: 2px solid #5792ba;
+  outline-offset: -2px;
+}
+.space3 .caption {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 12px 0;
+}
+.space3 .caption strong {
+  font-size: 16px;
+  font-weight: 550;
+}
+.space3 .caption footer {
+  text-align: left;
+  margin: 5px 0 0;
+}
+.space3 .caption button {
+  color: #206492;
+  padding: 8px;
+}
+.space3 .caption svg {
+  cursor: pointer;
+}
+.space3 canvas {
+  border-radius: 15px;
+}
+.space3 .lensbar {
+  margin-bottom: 12px;
+}
+
+.space3 .rooms img {
+  width: 100%;
+  display: block;
+  margin-bottom: 6px;
+  aspect-ratio: 16/9;
+  border-radius: 12px;
+}
+.space3 details {
+  border-block: 1px solid #eee;
+  padding: 15px 0;
+  margin: 18px 0;
+}
+.space3 summary {
+  cursor: pointer;
+}
+.space3 label {
+  font-size: 12px;
+  display: block;
+  margin-top: 9px;
+}
+.space3 output {
+  float: right;
+  color: #41688a;
+  font-variant-numeric: tabular-nums;
+}
+.space3 .depth input {
+  padding: 0;
+  accent-color: #3b729b;
+  cursor: pointer;
+}
+.space3 label input,
+.space3 select {
+  width: 96%;
+}
+.space3 .saved {
+  margin-top: 14px;
+}
+.space3 .shot {
+  display: flex;
+  width: 98%;
+  gap: 10px;
+  align-items: center;
+  text-align: left;
+  overflow-wrap: anywhere;
+  padding: 5px;
+}
+.space3 .shot img {
+  width: 80px;
+  border-radius: 5px;
+}
+@media (max-width: 1120px) {
+  .space3 {
+    grid-template-columns: minmax(0, 1fr) 248px;
+  }
+  .space3 .lensbar {
+    flex-wrap: wrap;
+  }
+}

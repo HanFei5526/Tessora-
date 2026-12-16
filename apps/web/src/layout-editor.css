@@ -1,0 +1,66 @@
+.layout-editor {
+  padding: 8px 15px 18px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.layout-editor :is(input, button, select) {
+  background: white;
+  color: #343c42;
+  border: 1px solid #e6e9ec;
+  border-radius: 8px;
+  padding: 7px;
+  font-size: 13px;
+  min-width: 0;
+}
+.layout-editor button:hover,
+.layout-editor button[aria-pressed='true'],
+.header-history button[aria-pressed='true'] {
+  color: #216b9d;
+  background: #eef6fc;
+}
+.layout-grid,
+.layout-fields {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: repeat(3, 1fr);
+}
+.layout-fields {
+  grid-template-columns: 1fr 1fr;
+  margin-top: 10px;
+}
+.layout-fields input {
+  display: block;
+  width: 100%;
+  margin-top: 3px;
+  font-variant-numeric: tabular-nums;
+}
+.layout-editor p,
+.layout-fields label {
+  color: #66727d;
+  font-size: 12px;
+}
+.layout-editor h3 {
+  margin: 16px 0 8px;
+  font-size: 14px;
+}
+.layout-editor select {
+  width: 55%;
+  margin-right: 8px;
+}
+.layout-editor details {
+  margin-top: 12px;
+}
+.layout-editor details p {
+  margin: 4px 0;
+}
+.plan.layout-mode {
+  cursor: crosshair;
+}
+.layout-outline {
+  pointer-events: none;
+  fill: none;
+  stroke: #267aae;
+  stroke-dasharray: 5 3;
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}

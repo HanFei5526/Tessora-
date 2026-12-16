@@ -1,0 +1,41 @@
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+import sys
+out=Path('evidence/ctrl013')
+out.mkdir(exist_ok=True)
+with sync_playwright() as pw:
+    browser=pw.chromium.launch(executable_path=r'C:\Program Files\Google\Chrome\Application\chrome.exe')
+    page=browser.new_page(viewport=dict(width=1536,height=960))
+    page.set_default_timeout(10000)
+    def snap(name):
+        page.wait_for_timeout(900)
+        page.screenshot(path=out/(name+'.png'))
+    def tab(name):
+        page.get_by_role('tab',name=name).click()
+        assert page.locator('.workflow-tabs [role=tab][aria-selected=true]').inner_text()==name
+    page.goto(sys.argv[1])
+    page.wait_for_selector('.home-start')
+    snap('first')
+    page.get_by_text('创建我的第一个家').click()
+    page.get_by_label('项目名称',exact=True).fill('新家')
+    page.get_by_role('button',name='创建项目',exact=True).click()
+    tab('空间色彩')
+    page.get_by_text('去绘制房间').click()
+    page.locator('.product-brand').click()
+    page.get_by_text('继续设计我的家',exact=True).click()
+    page.wait_for_selector('.left-stack')
+    page.locator('input[accept*="json"]').first.set_input_files('evidence/home.tessora.json')
+    page.wait_for_selector('.plan .cut')
+    snap('plan')
+    tab('铺贴设计')
+    snap('tiles')
+    tab('空间色彩')
+    page.wait_for_selector('.rooms img')
+    page.locator('.rooms button').first.click()
+    snap('preview')
+    tab('空间建模')
+    page.locator('.product-brand').click()
+    snap('home')
+    page.get_by_text('继续设计我的家',exact=True).click()
+    page.wait_for_selector('.plan .cut')
+    print('PASS')

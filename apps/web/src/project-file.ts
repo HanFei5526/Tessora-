@@ -20,11 +20,14 @@ const object = (value: unknown): value is Record<string, unknown> => typeof valu
 const finitePoint = (value: unknown) => Array.isArray(value) && value.length === 2 && value.every(Number.isFinite);
 const validator = createSpatialEngine({boolean() { throw Error('Validation cannot calculate'); }, offset() { throw Error('Validation cannot calculate'); }});
 function requireValid(ok: boolean, message: string): asserts ok { if (!ok) throw Error(message); }
+import {validScene,type SceneData} from './lens'
 export function parseProjectFile(input: unknown): ProjectFile {
   requireValid(object(input) && (input.version === 2 || input.version === 3 || input.version === 4), '不支持的项目文件版本。');
   requireValid(object(input.draft), '项目缺少设计数据。');
   requireValid(input.mechanismVersion===undefined||input.mechanismVersion===1,'不支持的铺贴机制版本。');
   const d = input.draft;
+  requireValid(d.scene===undefined||validScene(d.scene as SceneData),'三维场景数据无效。')
+  requireValid(d.details===undefined||object(d.details)&&Object.values(d.details).every(v=>object(v)&&Object.entries(v).every(([key,n])=>['flip','reverse','casement'].includes(key)?typeof n==='boolean':typeof n==='number'&&Number.isFinite(n)&&Math.abs(n)<20000&&(key==='base'||n>0))),'标高数据无效。')
   requireValid(d.surfaces === undefined || validSurfaceProject(d.surfaces), '砖面资源或用户确认数据无效。');
   requireValid(input.assistantHistory === undefined || validAssistantHistory(input.assistantHistory), '协同调用记录无效。');
   const plan = validator.validatePlan(d.plan);
@@ -81,7 +84,7 @@ export function parseProjectFile(input: unknown): ProjectFile {
     const roomOffsetsMm=Object.fromEntries(zone.roomIds.map((id:string)=>{const room=plan.value.rooms.find(r=>r.id===id)!;const boundary=deriveRoomBoundary(room,plan.value.walls);requireValid(boundary.ok,'旧项目房间净边界无效，无法迁移起铺位置。');return [id,[0-Math.min(...boundary.value.outer.map(p=>p[0])),0-Math.min(...boundary.value.outer.map(p=>p[1]))]];}));
     return {...zone,roomOffsetsMm};
   }):zones;
-  return {...input,mechanismVersion:1,version:input.version === 4 ? 4 : 3,fixtureId:typeof input.fixtureId === 'string' ? input.fixtureId : '',draft:{...d,zones:migratedZones} as unknown as Draft,
+  return {assistantHistory:input.assistantHistory,mechanismVersion:1,version:input.version === 4 ? 4 : 3,fixtureId:typeof input.fixtureId === 'string' ? input.fixtureId : '',draft:{...d,zones:migratedZones} as unknown as Draft,
     ...(underlay ? {underlay:underlay as unknown as UnderlayConfig} : {}),calibrateDistanceMm:Number(distance)};
 }
 

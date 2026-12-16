@@ -72,6 +72,11 @@ export function snapPoint(
     ]};
   }
 
+  if(scope==='model'&&options.endpoint)for(const {axis:[a,b]} of plan.walls){
+    const point:Point=[(a[0]+b[0])/2,(a[1]+b[1])/2]
+    if(Math.hypot(raw[0]-point[0],raw[1]-point[1])<=toleranceMm&&Math.hypot(a[0]-b[0],a[1]-b[1])>4*toleranceMm)
+      return {point,kind:'edge',guides:[{point,kind:'edge',label:'墙中点',segment:[a,b]}]}
+  }
   if (options.endpoint) {
     let bestPt: Point | undefined;
     let bestDist = toleranceMm;

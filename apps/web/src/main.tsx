@@ -1,3 +1,11 @@
+import {exportDrawing} from './export-drawing'
+import {lazy,Suspense} from 'react'
+import {useLayoutEditor} from './layout-editor'
+import {recommend} from './composition'
+import {overview,type SceneData} from './lens'
+import {inside} from './building'
+const noDetails={}
+const Studio3D=lazy(()=>import('./studio3d'))
 import { ScrollFrame } from './scroll-frame';
 import { useProductNavigation } from './product-navigation';
 import { createPortal } from 'react-dom';
@@ -46,6 +54,7 @@ import './styles.css';
 type StudioMode = 'spatial' | 'tiling';
 type DrawKind = 'wall' | 'net-rect' | 'net-poly' | 'exclusion' | 'column' | 'zone-rect' | 'zone-poly' | 'calibrate';
 type DrawingState = { kind: DrawKind; points: readonly Point[] };
+
 
 const areaFormatter = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 });
 const projectFileSizeLimit = 30 * 1024 * 1024;
@@ -107,7 +116,7 @@ function Workbench() {
       snapshotId: 'custom',
       draft: {
         ...defaults.draft,
-        plan: { ...defaults.draft.plan, id: 'custom-plan', revision: 'empty', rooms: [], walls: [], openings: [], elements: [], connections: [] },
+        plan: { ...defaults.draft.plan, id: 'custom-plan', revision: 'empty', rooms: [], walls: [], openings: [], windows: [], elements: [], connections: [] },
         zones: [],
         activeZoneId: '',
         zoneDesigns: {},
@@ -115,11 +124,11 @@ function Workbench() {
     };
   });
 
-  const [interaction, setInteraction] = useState<{message: string; initial?: string; resolve: (value: string | undefined) => void}>();
+  const [interaction, setInteraction] = useState<{message: string; initial?: string; title?: string; resolve: (value: string | undefined) => void}>();
   const interactionRef = useRef<HTMLDialogElement>(null);
   const interactionInput = useRef<HTMLInputElement>(null);
-  function requestInteraction(message: string, initial?: string): Promise<string | undefined> {
-    return new Promise(resolve => setInteraction({message, initial, resolve}));
+  function requestInteraction(message: string, initial?: string, title?: string): Promise<string | undefined> {
+    return new Promise(resolve => setInteraction({message, initial, title, resolve}));
   }
   function finishInteraction(value?: string) {
     interaction?.resolve(value);
@@ -131,6 +140,8 @@ function Workbench() {
   }, [interaction]);
   const [productPage, setProductPage] = useProductNavigation();
   const [aiOpen, setAiOpen] = useState(false);
+  const [measure,setMeasure]=useState(false)
+  const [inScene,enterScene]=useState(false)
   const [studioMode, setStudioMode] = useState<StudioMode>('spatial');
   const [propertiesOpen, setPropertiesOpen] = useState(true);
   const narrowThreshold = 50;
@@ -141,6 +152,7 @@ function Workbench() {
   const [drawing, setDrawing] = useState<DrawingState | undefined>({ kind: 'wall', points: [] });
   const [redrawZoneId, setRedrawZoneId] = useState<string | null>(null);
   const [defaultWallThickness, setDefaultWallThickness] = useState(200);
+  const [windowWidth, setWindowWidth] = useState(1500);
   const [defaultDoorWidth, setDefaultDoorWidth] = useState(900);
   const [snapOptions, setSnapOptions] = useState<SnapOptions>({ endpoint: true, edge: true, ortho: true, perpendicular: true });
   const [hoverPoint, setHoverPoint] = useState<Point | undefined>(undefined);
@@ -205,6 +217,7 @@ function Workbench() {
     setProjects(await projectRepository.list());
   }
   function showProjectForm() {
+    enterScene(false);
     setProductPage('studio');
     setProjectName('');
     setProjectFormError('');
@@ -224,7 +237,7 @@ function Workbench() {
         draft: {
           ...openFixture(fixtures[0]).draft,
           plan: {...draft.plan, id: newLocalId(), revision: newLocalId(),
-            rooms: [], walls: [], openings: [], elements: [], connections: []},
+            rooms: [], walls: [], openings: [], windows: [], elements: [], connections: []},
           zones: [], activeZoneId: '', zoneDesigns: {},
         },
       };
@@ -249,8 +262,14 @@ function Workbench() {
         if (await requestInteraction('永久删除此项目及其内嵌资源？此操作无法撤销。') === undefined) return;
         await projectRepository.purge(record.id);
       } else if (action === 'open') {
+        if (activeProject.current?.id === record.id) {
+          setProjectFormOpen(false);
+          setProjectManagerOpen(false);
+          setProductPage('studio');
+          return;
+        }
         await storageQueue.current;
-        await persistProject(projectFile());
+        if (activeProject.current) await persistProject(projectFile());
         activeProject.current = record;
         applyProject(record.file);
         savedContent.current = JSON.stringify(record.file);
@@ -273,15 +292,20 @@ function Workbench() {
   const [saveNotice, setSaveNotice] = useState('正在读取本地项目…');
   const savedContent = useRef('');
   const storageQueue = useRef(Promise.resolve());
+  const pendingAutosave = useRef('');
+  const writingProject = useRef<{ id: string; content: string } | null>(null);
   const currentDraft = useRef(workspace.draft);
   currentDraft.current = workspace.draft;
-  function projectFile(): ProjectFile { return {version:4,mechanismVersion:1,fixtureId,draft,underlay,calibrateDistanceMm,assistantHistory}; }
+  function projectFile(): ProjectFile {
+    return {version:4,mechanismVersion:1,fixtureId,draft,underlay,calibrateDistanceMm,assistantHistory};
+  }
   function applyProject(value: ProjectFile) {
+    furniture.reset();enterScene(false)
     cancelPending();
     setMultiSelection([]);
     setZoneResults({});
     const recognized = recognizeWallRooms(value.draft.plan, newLocalId(), newLocalId);
-    const geometryKey=(p:FloorPlan)=>JSON.stringify([p.walls,p.rooms,p.openings,p.elements]);
+    const geometryKey=(p:FloorPlan)=>JSON.stringify([p.walls,p.rooms,p.openings,p.windows,p.elements]);
     const plan = geometryKey(recognized)===geometryKey(value.draft.plan)?value.draft.plan:recognized;
     const validRooms = new Set(plan.rooms.map(room => room.id));
     const restoredZones = (value.draft.zones ?? []).map(zone => withValidZoneRooms(zone,validRooms)).filter(zone => zone.roomIds.length);
@@ -322,19 +346,30 @@ function Workbench() {
     const projectId = activeProject.current.id;
     const value = projectFile();
     const content = JSON.stringify(value);
-    if (content === savedContent.current || (workspace.revision === 0 && !underlay)) return;
+    pendingAutosave.current = content;
+    const writingDifferentVersion = writingProject.current?.id === projectId && writingProject.current.content !== content;
+    if (content === savedContent.current && !writingDifferentVersion) {
+      setSaveNotice(notice => /等待自动保存|正在自动保存/.test(notice) ? '已自动保存' : notice);
+      return;
+    }
+    if (workspace.revision === 0 && !underlay) return;
     setSaveNotice('有更改，等待自动保存…');
     const timer = setTimeout(() => {
       setSaveNotice('正在自动保存…');
       storageQueue.current = storageQueue.current.catch(() => {}).then(async () => {
-        if (activeProject.current?.id !== projectId) return;
-        await persistProject(value);
-        if (activeProject.current?.id === projectId) {
-          savedContent.current = content;
-          setSaveNotice('已自动保存');
+        if (activeProject.current?.id !== projectId || pendingAutosave.current !== content) return;
+        writingProject.current = { id: projectId, content };
+        try {
+          await persistProject(value);
+          if (activeProject.current?.id === projectId) {
+            savedContent.current = content;
+            if (pendingAutosave.current === content) setSaveNotice('已自动保存');
+          }
+        } finally {
+          writingProject.current = null;
         }
       }).catch(() => {
-        if (activeProject.current?.id === projectId) setSaveNotice('自动保存失败，旧记录保留；请导出项目备份。');
+        if (activeProject.current?.id === projectId && pendingAutosave.current === content) setSaveNotice('自动保存失败，旧记录保留；请导出项目备份。');
       });
     }, 600);
     return () => clearTimeout(timer);
@@ -360,6 +395,15 @@ function Workbench() {
   const underlayInputRef = useRef<HTMLInputElement>(null);
 
   const { draft } = workspace;
+  const scene=useMemo<SceneData|undefined>(()=>draft.scene??(draft.plan.rooms[0]?{id:newLocalId(),variantId:newLocalId(),items:[],views:[],lens:overview(draft.plan.rooms[0])}:undefined),[draft.scene,draft.plan])
+  const changeScene=(value:SceneData)=>dispatch({type:'edit',draft:{...draft,scene:value}})
+  const furniture=useLayoutEditor(draft.plan,draft.details??noDetails,scene,changeScene)
+  const recommendations=useMemo(()=>recommend(draft.plan,scene?.items??[],draft.details??noDetails),[draft.plan,draft.details,scene?.items])
+  const editingFurniture=studioMode==='spatial'&&furniture.open&&!!scene
+  function toggleFurniture(){
+    if(editingFurniture){furniture.reset();return}
+    switchCanvasTool('select');setSelection(null);setMultiSelection([]);setPropertiesOpen(true);furniture.setOpen(true)
+  }
   const displayDraft = vertexDragDraft ?? draft;
   const zones = displayDraft.zones ?? [];
   const activeZoneId = draft.activeZoneId ?? zones[0]?.id ?? '';
@@ -419,7 +463,7 @@ function Workbench() {
     ? draft.plan.rooms.find(item => item.id === selection.id)
     : draft.plan.rooms.find(item => activeZone?.roomIds.includes(item.id)) ?? draft.plan.rooms[0];
   const selectedWall = selection?.kind === 'wall' ? draft.plan.walls.find(w => w.id === selection.id) : undefined;
-  const selectedOpening = selection?.kind === 'opening' ? draft.plan.openings.find(o => o.id === selection.id) : undefined;
+  const selectedOpening = selection?.kind === 'opening' ? [...draft.plan.openings, ...draft.plan.windows ?? []].find(o => o.id === selection.id) : undefined;
   const selectedConnection = selectedOpening ? draft.plan.connections.find(c => c.openingId === selectedOpening.id) : undefined;
   const selectedColumn = selection?.kind === 'element'
     ? draft.plan.elements.find(element => element.id === selection.id && element.kind === 'column') : undefined;
@@ -478,6 +522,8 @@ function Workbench() {
   }
 
   function switchCanvasTool(mode: CanvasToolMode) {
+    furniture.reset()
+    setMeasure(false)
     setMarqueeMode(false);
     setToolMode(mode);
     setLengthInput('');
@@ -490,7 +536,7 @@ function Workbench() {
   }
 
   function switchStudioMode(mode: StudioMode) {
-    setStudioMode(mode);
+    furniture.reset();setStudioMode(mode);
     if (mode === 'tiling') setPropertiesOpen(true);
     if (mode === 'tiling') {
       if(activeZone && activeZone.roomIds.every(id=>draft.plan.rooms.some(room=>room.id===id))){
@@ -710,8 +756,9 @@ function Workbench() {
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if (document.querySelector('.product-pages')) return;
-      if (!interactionRef.current?.open && event.key === 'Escape' && (toolMode === 'opening' || toolMode === 'column')) {
+      if(document.querySelector('.studio[inert]'))return;
+      if (productPage !== 'studio' || document.querySelector('.product-pages')) return;
+      if (!interactionRef.current?.open && event.key === 'Escape' && (toolMode === 'opening' || toolMode === 'window' || toolMode === 'column')) {
         event.preventDefault();
         switchCanvasTool('select');
         setSelection(null);
@@ -732,12 +779,17 @@ function Workbench() {
       if (modifier && (event.key.toLowerCase() === 'z' || event.key.toLowerCase() === 'y')) {
         event.preventDefault(); history(event.shiftKey || event.key.toLowerCase() === 'y' ? 'redo' : 'undo'); return;
       }
+      if(editingFurniture){
+        if(event.key==='Escape'){if(furniture.pending)furniture.place('');else furniture.reset()}
+        if(event.key==='Delete'||event.key==='Backspace'){event.preventDefault();if(furniture.ids.length)furniture.remove()}
+        return
+      }
       if (event.key === 'Escape') { setMultiSelection([]); setSelection(null); }
       if (toolMode === 'select' && modifier && event.key.toLowerCase() === 'a') {
         event.preventDefault();
         setMultiSelection(studioMode === 'tiling' ? (draft.zones ?? []).map(zone => ({kind: 'zone', id: zone.id})) : [
           ...draft.plan.walls.map(wall => ({kind: 'wall' as const, id: wall.id})),
-          ...draft.plan.openings.map(opening => ({kind: 'opening' as const, id: opening.id})),
+          ...[...draft.plan.openings, ...draft.plan.windows ?? []].map(opening => ({kind: 'opening' as const, id: opening.id})),
           ...draft.plan.rooms.map(room => ({kind: 'room' as const, id: room.id})),
           ...draft.plan.elements.map(element => ({kind: 'element' as const, id: element.id})),
         ]); return;
@@ -785,7 +837,8 @@ function Workbench() {
     }
     if (phase === 'cancel' || base !== draft) return;
     if (phase === 'move') openingDragBase.current = base;
-    const opening = base.plan.openings.find(item => item.id === openingId);
+    const pane = base.plan.windows?.find(w => w.id === openingId);
+    const opening = pane ?? base.plan.openings.find(item => item.id === openingId);
     if (!opening) return;
     const width = opening.spanMm[1] - opening.spanMm[0];
     if (!target || target.wallLengthMm < width) {
@@ -794,7 +847,7 @@ function Workbench() {
       return;
     }
     const offset = Math.max(0, Math.min(target.wallLengthMm - width, target.offsetMm));
-    const next = placeOpening(base.plan, { id: opening.id, wallId: target.wallId, offsetMm: offset, widthMm: width }, newLocalId());
+    const next = placeOpening(base.plan, { id: opening.id, wallId: target.wallId, offsetMm: offset, widthMm: width, window: pane }, newLocalId());
     if (!next.ok) {
       setVertexDragDraft(undefined);
       setStatus(next.issues.map(issue => issue.message).join(' '));
@@ -802,7 +855,7 @@ function Workbench() {
       setStatus('');
       setVertexDragDraft({ ...base, plan: next.value });
     } else {
-      const moved = next.value.openings.find(item => item.id === openingId);
+      const moved = [...next.value.openings, ...next.value.windows ?? []].find(item => item.id === openingId);
       if (moved && (moved.wallId !== opening.wallId || moved.spanMm[0] !== opening.spanMm[0])) applyPlanChange(next.value);
     }
   }
@@ -811,17 +864,19 @@ function Workbench() {
     const wall = draft.plan.walls.find(w => w.id === wallId);
     if (!wall) return;
     const wallLen = Math.hypot(wall.axis[1][0] - wall.axis[0][0], wall.axis[1][1] - wall.axis[0][1]);
-    const width = Math.min(defaultDoorWidth, wallLen);
+    const pane = toolMode === 'window';
+    const width = Math.min(pane ? windowWidth : defaultDoorWidth, wallLen);
     const offset = Math.max(0, Math.min(wallLen - width, Math.round(alongMm - width / 2)));
     const openingId = newLocalId();
-    const res = placeOpening(draft.plan, { id: openingId, wallId, offsetMm: offset, widthMm: width }, newLocalId());
+    const res = placeOpening(draft.plan, { id: openingId, wallId, offsetMm: offset, widthMm: width,
+      window: pane ? { sillMm: 800, heightMm: 1500 } : undefined }, newLocalId());
     if (!res.ok) {
       setStatus(res.issues.map(i => i.message).join(' '));
       return;
     }
     applyPlanChange(res.value);
     setSelection({ kind: 'opening', id: openingId });
-    setStatus('已放置门洞，可继续点击墙体放置；Esc 退出。');
+    setStatus(pane ? '已放置窗户，可继续点击墙体放窗，Esc 退出。' : '已放置门洞，可继续点击墙体放置；Esc 退出。');
   }
 
   function applyShapeVertex(baseDraft: Draft, index: number, point: Point, revision: string): Draft | null {
@@ -1223,13 +1278,14 @@ function Workbench() {
   function history(type: 'undo' | 'redo') {
     const restored = type === 'undo' ? workspace.past.at(-1) : workspace.future[0];
     if (!restored) return;
+    const sameLayout=restored.plan===draft.plan&&restored.appliedPlans===draft.appliedPlans
     cancelPending();
-    setZoneResults({});
+    if(!sameLayout)setZoneResults({});
     dispatch({ type });
     setMultiSelection([]);
     setSelection(null);
     setStatus('');
-    void restoreAppliedZones(restored);
+    if(!sameLayout)void restoreAppliedZones(restored);
   }
 
   const fixtureName = fixtures.find(item => item.id === fixtureId)?.name ?? '本地项目';
@@ -1257,6 +1313,30 @@ function Workbench() {
       materialEstimate:cached?.layoutId===shown.id&&cached.surfaceKey===surfaceRevision(shownSurfaces??undefined)?cached.estimate:undefined};
   });
 
+
+  function openStudioStage(mode: StudioMode) {
+    enterScene(false);
+    if (productPage !== 'studio') setProductPage('studio');
+    if (!activeProject.current) {
+      showProjectForm();
+      return;
+    }
+    if (studioMode !== mode) switchStudioMode(mode);
+  }
+
+  async function nameModeledRoom(roomId: string, previous: string) {
+    const id = activeProject.current?.id;
+    const label = await requestInteraction('房间名称', previous, '重命名房间');
+    const latest = currentDraft.current;
+    if (activeProject.current?.id !== id || label === undefined ||
+      !latest.plan.rooms.some(room => room.id === roomId) || label.trim() === previous) return;
+    commitDraft({
+      ...latest,
+      plan: { ...latest.plan, revision: newLocalId(), rooms: latest.plan.rooms.map(room =>
+        room.id === roomId ? { ...room, name: label.trim() || undefined } : room) },
+    });
+  }
+
   const infoRooms = selectedRoom ? [selectedRoom] : draft.plan.rooms;
   const roomSummary = infoRooms.reduce((total, room) => {
     const area = (ring: readonly Point[]) => Math.abs(ring.reduce((sum, a, i) => {
@@ -1274,7 +1354,7 @@ function Workbench() {
       <dialog ref={interactionRef} className="interaction-dialog" aria-labelledby="interaction-title"
         onCancel={event => { event.preventDefault(); finishInteraction(); }}>
         {interaction && <form onSubmit={event => { event.preventDefault(); finishInteraction(interaction.initial === undefined ? 'confirmed' : interactionInput.current?.value.trim()); }}>
-          <h2 id="interaction-title">{interaction.initial === undefined ? '确认操作' : '重命名项目'}</h2>
+          <h2 id="interaction-title">{interaction.title ?? (interaction.initial === undefined ? '确认操作' : '重命名项目')}</h2>
           {interaction.initial === undefined ? <p>{interaction.message}</p> :
             <label>{interaction.message}<input ref={interactionInput} autoFocus defaultValue={interaction.initial} required maxLength={120} /></label>}
           <div className="interaction-dialog-actions">
@@ -1284,35 +1364,52 @@ function Workbench() {
         </form>}
       </dialog>
       <input ref={importInputRef} type="file" accept=".json,.tessora.json" hidden onChange={importProjectJson} />
-      <nav className="product-header" aria-label="产品导航">
+      <nav className={`product-header ${productPage === 'studio' ? 'workflow-header' : ''}`} aria-label="产品导航">
         <button className="product-brand" onClick={()=>setProductPage('home')}><span className="product-mark" aria-hidden="true"><i/><i/><i/><i/></span>tessora <small>序格</small></button>
-        <div className="product-breadcrumb">{productPage==='studio' && <>
+        <div className="product-breadcrumb">{productPage==='studio' ? <>
           <button onClick={()=>{void projectRepository.list().then(setProjects);setProductPage('projects');}}>我的项目</button>
           <span>/</span>
           <span className="breadcrumb-project">{activeProject.current?.name || '新建设计'}</span>
           {activeProject.current && <span className={'save-pill' + (/失败|未保存/.test(saveNotice) ? ' is-warn' : '')} title={saveNotice}>{saveNotice.includes('自动保存中') || saveNotice.includes('等待') ? '保存中…' : /失败/.test(saveNotice) ? '保存异常' : '已保存'}</span>}
-        </>}</div>
-        {productPage==='studio' && activeProject.current && <div className="mode-switch" role="tablist" aria-label="工作模式">
-          <button type="button" role="tab" aria-selected={studioMode === 'spatial'} aria-pressed={studioMode === 'spatial'} onClick={() => switchStudioMode('spatial')}>
-            空间建模
-          </button>
-          <button type="button" role="tab" aria-selected={studioMode === 'tiling'} aria-pressed={studioMode === 'tiling'} onClick={() => switchStudioMode('tiling')}>
-            铺贴设计
-          </button>
-        </div>}
-        {productPage==='studio' && activeProject.current && <div className="header-history" aria-label="历史操作">
+        </> : null}</div>
+        {((productPage === 'studio' && activeProject.current)) && (
+          <div className="mode-switch workflow-tabs" role="tablist" aria-label="设计阶段">
+            <button type="button" role="tab" aria-selected={!inScene && studioMode === 'spatial'}
+              aria-pressed={!inScene && studioMode === 'spatial'} onClick={() => openStudioStage('spatial')}>空间建模</button>
+            <button type="button" role="tab" aria-selected={!inScene && studioMode === 'tiling'}
+              aria-pressed={!inScene && studioMode === 'tiling'} onClick={() => openStudioStage('tiling')}>铺贴设计</button>
+            <button type="button" role="tab" aria-selected={inScene} aria-pressed={inScene} onClick={()=>enterScene(true)}>空间色彩</button>
+          </div>
+        )}
+        {productPage==='studio' && activeProject.current && !inScene && <div className="header-history" aria-label="历史操作">
+          {studioMode==='spatial'&&scene&&<button onClick={toggleFurniture} aria-pressed={editingFurniture}>家具布局</button>}
+          {studioMode==='spatial'&&<button aria-pressed={measure} onClick={()=>{switchCanvasTool('select');setMeasure(!measure)}}>{measure?'点两处 · 结束测量':'测量'}</button>}
+
           <button className="header-undo" title="撤销 (Ctrl+Z)" aria-label="撤销" disabled={!workspace.past.length} onClick={() => history('undo')}><StudioIcon name="undo" /></button>
           <button className="header-redo" title="重做 (Ctrl+Y)" aria-label="重做" disabled={!workspace.future.length} onClick={() => history('redo')}><StudioIcon name="redo" /></button>
         </div>}
-        <button aria-current={productPage==='home'?'page':undefined} onClick={()=>setProductPage('home')}>首页</button>
-        <button aria-current={productPage==='projects'?'page':undefined} onClick={()=>{void projectRepository.list().then(setProjects);setProductPage('projects');}}>我的项目</button>
-        {productPage!=='studio' && activeProject.current && <button className="primary-pill" onClick={()=>setProductPage('studio')}>继续设计</button>}
+        <button className="product-home-link" aria-current={productPage==='home'?'page':undefined} onClick={()=>setProductPage('home')}>首页</button>
+        <button className="product-projects-link" aria-current={productPage==='projects'?'page':undefined} onClick={()=>{void projectRepository.list().then(setProjects);setProductPage('projects');}}>我的项目</button>
+        {productPage !== 'studio' && activeProject.current && (
+          <button className="primary-pill" onClick={() => setProductPage('studio')}>继续设计</button>
+        )}
       </nav>
       {productPage!=='studio' && <ProductPages page={productPage} projects={projects} onNavigate={setProductPage} onCreate={showProjectForm}
-        onManage={(action,project)=>void manageProject(action,project)} onImport={()=>{setProductPage('studio');setTimeout(()=>importInputRef.current?.click(),0);}} />}
+        onManage={(action,project)=>void manageProject(action,project)} onImport={()=>importInputRef.current?.click()} />}
       <div className="workbench-shell" hidden={productPage!=='studio'}>
 
-      <main className="studio">
+      {inScene&&!draft.plan.rooms.length&&<section className="empty-preview">
+        <h2>空间色彩 · 基础预览</h2><p>请先在空间建模中绘制一个闭合房间，即可查看三维白模。</p>
+        <button className="primary" onClick={()=>openStudioStage('spatial')}>去绘制房间</button>
+      </section>}
+      {inScene&&scene&&draft.plan.rooms.length>0&&<Suspense fallback={<p>加载白模…</p>}><Studio3D scene={scene} recommendations={recommendations} initialRoom={(editingFurniture&&furniture.item?draft.plan.rooms.find(r=>inside([furniture.item.x,furniture.item.y],r.boundary)):selectedRoom)?.id} draft={draft} layers={Object.entries(currentZoneResults).map(([zoneId,result])=>({zoneId,tiles:result.tiles,surfaces:draft.appliedPlans?.[zoneId]?.surfaces,assignments:result.pattern?.assignments}))} change={changeScene} close={id=>{
+ enterScene(false)
+ if(studioMode!=='spatial')switchStudioMode('spatial')
+ if(!editingFurniture)switchCanvasTool('select')
+ setSelection({kind:'room',id});setMultiSelection([])
+ setPropertiesOpen(true)
+ }}/></Suspense>}
+      <main inert={inScene} className="studio">
         {activeProject.current && <div className="left-stack">
           <section className="left-panel-card">
             <div className="panel-head">
@@ -1332,6 +1429,7 @@ function Workbench() {
                     <button role="menuitem" onClick={() => { if (activeProject.current) void manageProject('rename', activeProject.current); }}>重命名</button>
                     <button role="menuitem" onClick={() => { if (activeProject.current) void manageProject('copy', activeProject.current); }}>复制</button>
                     <button role="menuitem" onClick={() => void projectAction('save')}>保存</button>
+                    {studioMode==='spatial'&&draft.plan.rooms.length>0&&<button role="menuitem" onClick={()=>{if(!exportDrawing())setStatus('请先检查墙体与门窗，或等待几何引擎就绪。')}}>平面图 SVG · 1∶50</button>}
                     <button role="menuitem" onClick={exportProjectJson}>导出</button>
                     <button role="menuitem" onClick={() => importInputRef.current?.click()}>导入</button>
                     <button role="menuitem" className="project-delete-action" onClick={() => { if (activeProject.current) void manageProject('delete', activeProject.current); }}>删除项目</button>
@@ -1368,7 +1466,13 @@ function Workbench() {
                     else { setSelection({ kind: 'room', id: room.id }); setMultiSelection([{kind:'room', id:room.id}]); setVertex(0); }
                   }}>{room.name || '围合空间 ' + (index + 1)}</button>
                   <details className="room-overflow"><summary aria-label={(room.name || '房间') + '操作'}><span className="menu-dots" aria-hidden="true"><i/><i/><i/></span></summary>
-                    <button onClick={() => void deleteSelectedObjects([{kind: 'room', id: room.id}])}>删除房间</button>
+                    <div className="room-overflow-menu">
+                      {studioMode === 'spatial' && <button type="button" onClick={event => {
+                        event.currentTarget.closest('details')?.removeAttribute('open');
+                        void nameModeledRoom(room.id, room.name ?? '');
+                      }}>重命名房间</button>}
+                      <button type="button" className="room-delete-action" onClick={() => void deleteSelectedObjects([{kind: 'room', id: room.id}])}>删除房间</button>
+                    </div>
                   </details>
                 </div>)}
               </nav>
@@ -1421,6 +1525,7 @@ function Workbench() {
                   <span className="tool-divider" aria-hidden="true" />
                   <button aria-pressed={toolMode === 'wall'} onClick={() => switchCanvasTool('wall')} aria-label="画墙体" title="画墙体 (W)"><StudioIcon name="wall" /></button>
                   <button aria-pressed={toolMode === 'opening'} onClick={() => switchCanvasTool('opening')} aria-label="放门洞" title="放门洞 (D)"><StudioIcon name="door" /></button>
+                  <button aria-pressed={toolMode === 'window'} onClick={() => switchCanvasTool('window')} aria-label="放窗户" title="放窗户"><StudioIcon name="window" /></button>
                   <button aria-pressed={toolMode === 'column'} onClick={() => switchCanvasTool('column')} aria-label="放柱子" title="放柱子 (C)"><StudioIcon name="column" /></button>
                   <button aria-pressed={toolMode === 'exclusion'} onClick={() => switchCanvasTool('exclusion')} aria-label="排除区" title="排除区"><StudioIcon name="exclude" /></button>
                 </>
@@ -1477,6 +1582,9 @@ function Workbench() {
                   if (Number.isFinite(value) && value > 0) setDefaultWallThickness(value);
                 }} /> 毫米</label>
               )}
+              {studioMode === 'spatial' && toolMode === 'window' && (
+                <label className="chip">窗宽 <input className="mini-num" type="number" min="1" value={windowWidth} onChange={e => setWindowWidth(Number(e.target.value) || 1500)} /> mm</label>
+              )}
               {studioMode === 'spatial' && toolMode === 'opening' && (
                 <label className="chip">门洞宽 <input className="mini-num" type="number" min="100" value={defaultDoorWidth} onChange={e => setDefaultDoorWidth(Number(e.target.value) || 900)} /> mm</label>
               )}
@@ -1490,7 +1598,7 @@ function Workbench() {
               <button type="button" className="primary" disabled={busy} onClick={() => void applyCandidate(previewResult, candidatePreview?.origin ?? 'optimization')}>确认应用</button>
             </div>
           )}
-          <PlanPreview
+          <PlanPreview editor={editingFurniture?furniture:undefined} furniture={furniture.items} measure={measure&&studioMode==='spatial'&&toolMode==='select'} paper={studioMode==="spatial"?draft.details??noDetails:undefined}
             surfaces={draft.surfaces}
             plan={displayDraft.plan}
             name={fixtureName}
@@ -1549,6 +1657,7 @@ function Workbench() {
               </output>}
               <span className="canvas-hint-text">
                 {toolMode === 'wall' && '依次点击墙角闭合房间，也可直接输入数字 + 回车定长'}
+                {toolMode === 'window' && '点击墙体放置窗户，Esc 退出'}
                 {toolMode === 'opening' && '点击墙体放置门洞，Esc 退出'}
                 {toolMode === 'column' && '点击画布放置柱子，Esc 退出'}
                 {(toolMode === 'net-rect' || toolMode === 'zone-rect') && (toolMode === 'zone-rect' ? '对角拉出铺贴矩形区域，靠近墙边可吸附' : '对角拉出轮廓，再核对尺寸')}
@@ -1596,8 +1705,8 @@ function Workbench() {
         <aside className={'inspector' + (propertiesOpen ? ' is-open' : '')} aria-label="参数与设计结果" hidden={!propertiesOpen}>
           {studioMode === 'spatial' && (
             <div className="inspector-header">
-              <h1>{selectedWall ? '墙体' : selectedOpening ? '门洞' : selectedColumn ? '柱子' : selectedRoom ? '房间' : '新建房间'}</h1>
-              <button className="close-panel" aria-label="关闭属性" title="关闭属性" onClick={() => setPropertiesOpen(false)}>×</button>
+              <h1>{editingFurniture?'家具布局':selectedWall ? '墙体' : selectedOpening ? ('sillMm' in selectedOpening ? '窗户' : '门洞') : selectedColumn ? '柱子' : selectedRoom ? '房间' : '新建房间'}</h1>
+              <button className="close-panel" aria-label="关闭属性" title="关闭属性" onClick={() => {furniture.reset();setPropertiesOpen(false)}}>×</button>
             </div>
           )}
           {conflicts.length > 0 && (
@@ -1607,8 +1716,16 @@ function Workbench() {
             </div>
           )}
 
-          {studioMode === 'spatial' ? (
+          {editingFurniture?furniture.panel():studioMode === 'spatial' ? (
             <>
+              {(selectedRoom||selectedOpening||selectedColumn)&&(()=>{
+                const id=(selectedOpening??selectedColumn??selectedRoom)!.id, info=draft.details?.[id]??{}
+                const update=(value:typeof info)=>commitDraft({...draft,details:{...draft.details,[id]:{...info,...value}}})
+                const field=(key:'height'|'base'|'frame',label:string,n:number,min:number,max:number)=><label>{label} mm {info[key]===undefined?'· 估计':''}<input key={id+key+info[key]} type="number" min={min} max={max} defaultValue={info[key]??n} onBlur={e=>{if(e.target.value&&e.target.checkValidity())update({[key]:+e.target.value});else e.target.value=String(info[key]??n)}}/></label>
+                return <div className="elevation">{selectedColumn?field('height','柱高',2800,10,12000):selectedOpening?<>{field('frame','框宽',45,5,150)}
+                  {'sillMm' in selectedOpening?<button onClick={()=>update({casement:!info.casement})}>{info.casement?'双扇平开窗':'固定窗'} · 切换</button>:field('height','门高',2100,300,8000)}
+                  {(!('sillMm' in selectedOpening)||info.casement)&&<><button onClick={()=>update({flip:!info.flip})}>内外换向</button><button onClick={()=>update({reverse:!info.reverse})}>左右换向</button></>}</>:<>{field('height','层高',2800,500,12000)}{field('base','地面标高',0,-5000,5000)}</>}</div>
+              })()}
               <HybridRoomForm
                 key={(selectedRoom?.id ?? 'none') + ':' + (selectedWall?.id ?? '') + ':' + (selectedOpening?.id ?? '') + ':' + draft.plan.revision}
                 plan={draft.plan}

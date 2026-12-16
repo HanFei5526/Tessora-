@@ -28,6 +28,8 @@ export interface AppliedZonePlan {
   readonly surfaces?:SurfaceProject;
 }
 export interface Draft {
+  readonly scene?:import('./lens').SceneData;
+  readonly details?:import('./building').Details;
   readonly appliedPlans?:Readonly<Record<string,AppliedZonePlan>>;
   readonly pendingDesigns?:Readonly<Record<string,ZoneDesign>>;
   readonly surfaces?: SurfaceProject;

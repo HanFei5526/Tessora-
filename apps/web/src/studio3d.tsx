@@ -1,0 +1,426 @@
+import { useEffect, useRef, useState } from 'react';
+import type { Draft } from './workspace';
+import type { ZoneTileLayer } from './plan-preview';
+import { sightline, verticalFov, type Recommendations } from './composition';
+import { bounds, useGeometry } from './building';
+import { horizontal, overview, valid, type Lens, type SceneData } from './lens';
+import { viewport } from './viewport';
+import { Drawing } from './drawing';
+import './studio3d.css';
+
+type Props = {
+  draft: Draft;
+  scene: SceneData;
+  initialRoom?: string;
+  recommendations: Recommendations;
+  layers: ZoneTileLayer[];
+  change: (data: SceneData) => void;
+  close: (room: string) => void;
+};
+const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
+export default function Studio3D({
+  draft,
+  scene,
+  initialRoom,
+  recommendations,
+  layers,
+  change,
+  close,
+}: Props) {
+  const p = draft.plan,
+    d = draft.details ?? {},
+    geo = useGeometry(),
+    { items, views } = scene;
+  const canvas = useRef<HTMLCanvasElement>(null),
+    api = useRef<ReturnType<typeof viewport> | undefined>(undefined);
+  const box = bounds(p.rooms.flatMap((r) => r.boundary.outer));
+  const first = p.rooms.find((r) => r.id === initialRoom) ?? p.rooms[0];
+  function all(room: string) {
+    return { ...overview(p.rooms[0]), room, x: box.x + box.w / 2, y: box.y + box.h / 2 };
+  }
+  const main = (id: string) => recommendations.get(id)?.[0]?.lens;
+  const [l, set] = useState<Lens>(() => ({ ...(main(first.id) ?? all(first.id)), tiles: scene.lens.tiles }));
+  const [ratio, setRatio] = useState(1),
+    [error, report] = useState(''),
+    [name, rename] = useState(''),
+    [ready, loaded] = useState(false);
+  const [pics, show] = useState<Record<string, string>>({});
+  const drag = useRef<{ x: number; y: number; pan: boolean; l: Lens } | undefined>(undefined);
+  const r = p.rooms.find((v) => v.id === l.room) ?? first,
+    choices = recommendations.get(r.id) ?? [],
+    best = choices[0];
+  const ok = valid(l, p, items, d),
+    indoor = l.mode === '室内';
+  const pad = Math.max(box.w, box.h) * 0.13;
+  const patch = (v: Partial<Lens>) => set({ ...l, ...v });
+  const locate = (room: string) => set({ ...(main(room) ?? all(room)), tiles: l.tiles });
+  const persist = (values: Partial<SceneData>) => change({ ...scene, ...values });
+  const snapshot = () => {
+    const c = document.createElement('canvas');
+    c.width = 224;
+    c.height = Math.round((c.width * canvas.current!.height) / canvas.current!.width);
+    c.getContext('2d')!.drawImage(canvas.current!, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', 0.84);
+  };
+  useEffect(() => {
+    if (!geo) return;
+    try {
+      const view = viewport(canvas.current!, p, d, geo, layers, report);
+      api.current = view;
+      view.sync(items, []);
+      const watch = setInterval(() => {
+        if (!view.ready()) return;
+        clearInterval(watch);
+        loaded(true);
+        const photos: Record<string, string> = Object.create(null);
+        for (const room of p.rooms) {
+          const lens = main(room.id);
+          if (lens) photos[room.id] = view.thumbnail(lens);
+        }
+        show(photos);
+      }, 80);
+      return () => {
+        clearInterval(watch);
+        view.dispose();
+        api.current = undefined;
+      };
+    } catch (e) {
+      report(String(e));
+    }
+  }, [p, geo, items, draft.details, recommendations]);
+  useEffect(() => {
+    api.current?.update(ok ? l : all(r.id));
+  }, [geo, l, ok, p, items, draft.details]);
+  useEffect(() => {
+    api.current?.tileUpdate(layers);
+  }, [geo, layers]);
+  useEffect(() => {
+    const obs = new ResizeObserver(() => {
+      const c = canvas.current!;
+      setRatio(c.clientWidth / c.clientHeight);
+    });
+    obs.observe(canvas.current!);
+    return () => obs.disconnect();
+  }, []);
+  function save(id?: string) {
+    const v = {
+      id: id ?? crypto.randomUUID(),
+      name: name.trim() || views.find((v) => v.id === id)?.name || title || '视角 ' + (views.length + 1),
+      sceneId: scene.id,
+      lens: l,
+      image: snapshot(),
+    };
+    persist({ lens: l, views: id ? views.map((w) => (w.id === id ? v : w)) : [...views, v] });
+    rename('');
+  }
+  const choice = choices.findIndex(
+    ({ lens: v }) =>
+      indoor &&
+      l.x === v.x &&
+      l.y === v.y &&
+      l.yaw === v.yaw &&
+      l.fov === v.fov &&
+      l.height === v.height &&
+      l.shift === v.shift,
+  );
+  const title = indoor
+    ? (r.name || '房间 ' + (1 + p.rooms.indexOf(r))) +
+      ' · ' +
+      (choice === 0 ? '主视角' : choice > 0 ? '辅助视角 ' + choice : '自定义视角')
+    : '整户 · ' + l.mode;
+  const sight = indoor && ok ? sightline(r, l, ratio) : undefined;
+  const hfov = (horizontal(l.fov, ratio) * 180) / Math.PI;
+  const tune = (degrees: number) => patch({ fov: clamp(verticalFov(degrees, ratio), 20, 85) });
+  const position = (e: React.PointerEvent<SVGSVGElement>) => {
+    const q = new DOMPoint(e.clientX, e.clientY).matrixTransform(e.currentTarget.getScreenCTM()!.inverse());
+    if (e.shiftKey) patch({ yaw: Math.atan2(-q.y - l.y, q.x - l.x) });
+    else patch({ x: q.x, y: -q.y });
+  };
+  const input = (
+    label: string,
+    key: 'height' | 'fov' | 'x' | 'y' | 'yaw' | 'shift' | 'near',
+    min: number,
+    max: number,
+    factor = 1,
+  ) => (
+    <label>
+      {label}
+      <input
+        type="number"
+        key={key + String(l[key])}
+        min={min}
+        max={max}
+        step="any"
+        defaultValue={+((l[key] ?? (key === 'near' ? 12 : 0)) * factor).toFixed(2)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') e.currentTarget.blur();
+        }}
+        onBlur={(e) => {
+          if (e.target.value && e.target.checkValidity()) patch({ [key]: +e.target.value / factor });
+          else e.target.value = e.target.defaultValue;
+        }}
+      />
+    </label>
+  );
+  return (
+    <div className="space3" role="region" aria-label="空间色彩预览">
+      <section>
+        <div className="lensbar">
+          <button
+            onClick={() => {
+              if (ok) persist({ lens: l });
+              close(r.id);
+            }}
+          >
+            ← 返回二维建模
+          </button>
+          <div>
+            {(['轴测', '顶视', '室内', '自由'] as const).map((mode, i) => (
+              <button
+                key={mode}
+                aria-pressed={mode === l.mode}
+                onClick={() => (mode === '室内' ? locate(r.id) : set({ ...all(r.id), mode, tiles: l.tiles }))}
+              >
+                {['整户轴测', '顶视', '室内透视', '自由观察'][i]}
+              </button>
+            ))}
+          </div>
+          <button aria-pressed={l.tiles} onClick={() => patch({ tiles: !l.tiles })}>
+            砖缝
+          </button>
+        </div>
+        <div className="viewport">
+          <canvas
+            ref={canvas}
+            style={
+              l.ratio
+                ? { aspectRatio: l.ratio, width: 'min(100cqw, ' + 100 * l.ratio + 'cqh)', height: 'auto' }
+                : { width: '100%', height: '100%' }
+            }
+            onContextMenu={(e) => e.preventDefault()}
+            onPointerDown={(e) => {
+              e.currentTarget.setPointerCapture(e.pointerId);
+              drag.current = { x: e.clientX, y: e.clientY, l, pan: e.button === 2 || l.mode === '顶视' };
+            }}
+            onPointerMove={(e) => {
+              const g = drag.current;
+              if (!g) return;
+              const v = g.l,
+                dx = e.clientX - g.x,
+                dy = e.clientY - g.y;
+              if (g.pan) {
+                const k = box.w / e.currentTarget.clientWidth / v.zoom,
+                  a = v.mode === '顶视' ? Math.PI / 2 : v.yaw;
+                patch({
+                  x: v.x + k * (-dx * Math.sin(a) + dy * Math.cos(a)),
+                  y: v.y + k * (dx * Math.cos(a) + dy * Math.sin(a)),
+                });
+              } else
+                patch({
+                  yaw: v.yaw + dx * 0.006,
+                  pitch: indoor ? 0 : clamp(v.pitch + dy * 0.006, 0.08, 1.54),
+                });
+            }}
+            onLostPointerCapture={() => {
+              drag.current = undefined;
+            }}
+            onWheel={(e) =>
+              patch(
+                indoor
+                  ? { fov: clamp(l.fov + Math.sign(e.deltaY) * 2, 20, 85) }
+                  : { zoom: clamp(l.zoom * Math.exp(-e.deltaY * 0.001), 0.3, 6) },
+              )
+            }
+          />
+        </div>
+        <div className="caption">
+          <div>
+            <strong>{title}</strong>
+            <footer role="status">
+              {error ||
+                (!ok
+                  ? '当前机位失效，暂显示整户。点击推荐视角重新定位。'
+                  : !best
+                    ? '未找到安全室内机位，请检查房间和家具净空。'
+                    : !ready
+                      ? '正在载入白模…'
+                      : indoor && choice === 0
+                        ? best.front < 0.7 ||
+                          !best.sides ||
+                          best.axis < 0.99 ||
+                          best.wallHeight > 0.83 ||
+                          best.wallWidth < 0.2 ||
+                          r.boundary.outer.length > 5
+                          ? '局部空间取景 · 可切换辅助视角'
+                          : '系统推荐的一点透视'
+                        : '拖动观察 · 右键平移 · 滚轮缩放')}
+            </footer>
+          </div>
+          <button
+            aria-label="收藏当前视角"
+            title="保存当前视角"
+            disabled={!ok || !ready || !!error}
+            onClick={() => save()}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              width="19"
+              height="19"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.6"
+            >
+              <path d="M6 21V5Q6 3 8 3H16Q18 3 18 5V21L12 17Z" />
+            </svg>
+          </button>
+        </div>
+        <div className="rooms">
+          {p.rooms.map((v, i) => (
+            <button key={v.id} onClick={() => locate(v.id)} aria-pressed={v.id === r.id && indoor}>
+              {pics[v.id] && <img src={pics[v.id]} alt="" />}
+              {v.name || '房间 ' + (i + 1)}
+            </button>
+          ))}
+        </div>
+      </section>
+      <aside>
+        <small>基础预览 · 专业材质、色卡及高品质实时渲染待开发</small>
+        <h2>
+          空间色彩 <small>白模预览</small>
+        </h2>
+        <h3>室内取景</h3>
+        {choices.map((c, i) => (
+          <button key={i} onClick={() => set({ ...c.lens, tiles: l.tiles })} aria-pressed={choice === i}>
+            {i ? '辅助 ' + i : '推荐视角'}
+          </button>
+        ))}
+        {!choices.length && <p>室内净空不足</p>}
+        <details>
+          <summary>高级相机设置</summary>
+          {indoor && (
+            <>
+              <div className="depth">
+                <label>
+                  水平视场角 <output>{hfov.toFixed(1)}°</output>
+                  <input
+                    type="range"
+                    min={Math.min(55, Math.floor(hfov))}
+                    max={Math.max(92, Math.ceil(hfov))}
+                    step={0.5}
+                    value={hfov}
+                    onChange={(e) => tune(+e.target.value)}
+                  />
+                </label>
+                {sight && Number.isFinite(sight.back) && (
+                  <>
+                    <label>
+                      距后墙 <output>{Math.round(sight.back / 10)} cm</output>
+                      <input
+                        type="range"
+                        min={13}
+                        max={Math.max(14, Math.round((sight.back + sight.depth - 150) / 10))}
+                        value={Math.round(sight.back / 10)}
+                        onChange={(e) => {
+                          const delta = +e.target.value * 10 - sight.back;
+                          const next = {
+                            ...l,
+                            x: l.x + delta * Math.cos(l.yaw),
+                            y: l.y + delta * Math.sin(l.yaw),
+                          };
+                          if (valid(next, p, items, d)) set(next);
+                        }}
+                      />
+                    </label>
+                    <p>前方净深 {(sight.depth / 1000).toFixed(2)} m</p>
+                  </>
+                )}
+              </div>
+              <div className="inputs">
+                {input('眼高 mm', 'height', 100, 12000)}
+                {input('垂直视角 °', 'fov', 20, 85)}
+                {input('位置 X', 'x', -1e7, 1e7)}
+                {input('位置 Y', 'y', -1e7, 1e7)}
+                {input('方向 °', 'yaw', -3600, 3600, 180 / Math.PI)}
+                {input('垂直偏移 %', 'shift', -25, 25, 100)}
+                {input('近裁面 mm', 'near', 2, 100)}
+              </div>
+              <svg
+                viewBox={[box.x - pad, -box.y - box.h - pad, box.w + pad * 2, box.h + pad * 2].join(' ')}
+                onPointerDown={position}
+              >
+                <Drawing plan={p} size={pad / 8} details={d} items={items} mini />
+                <polygon
+                  fill="#388bc833"
+                  stroke="#2576b3"
+                  strokeWidth={pad * 0.035}
+                  points={[[l.x, -l.y], ...(sight?.rays ?? []).map(([x, y]) => [x, -y])].join(' ')}
+                />
+                {sight && (
+                  <line
+                    x1={l.x}
+                    y1={-l.y}
+                    x2={sight.rays[20][0]}
+                    y2={-sight.rays[20][1]}
+                    stroke="#276598"
+                    strokeWidth={pad * 0.035}
+                    strokeDasharray={pad * 0.11}
+                  />
+                )}
+                <circle cx={l.x} cy={-l.y} r={pad * 0.16} fill="#2676ad" />
+              </svg>
+              <p>点击平面定位，Shift 点击调整朝向</p>
+            </>
+          )}
+          {valid(scene.lens, p, items, d) && <button onClick={() => set(scene.lens)}>恢复上次观察</button>}
+          <label>
+            画幅
+            <select value={l.ratio} onChange={(e) => patch({ ratio: +e.target.value })}>
+              <option value={0}>适应画布</option>
+              <option value={1.5}>3 ∶ 2</option>
+              <option value={16 / 9}>16 ∶ 9</option>
+              <option value={1}>正方形</option>
+              <option value={0.75}>3 ∶ 4</option>
+            </select>
+          </label>
+        </details>
+        <h3>我的视角</h3>
+        <div className="save">
+          <input placeholder="视角名称" value={name} onChange={(e) => rename(e.target.value)} />
+          <button disabled={!ok || !ready || !!error} onClick={() => save()}>
+            保存视角
+          </button>
+        </div>
+        {views.map((v) => (
+          <div key={v.id} className="saved">
+            <button
+              className="shot"
+              onClick={() => {
+                set(v.lens);
+                rename(v.name);
+              }}
+            >
+              <img src={v.image} alt="" />
+              {v.name}
+            </button>
+            {!valid(v.lens, p, items, d) && (
+              <button onClick={() => locate(p.rooms.find((r) => r.id === v.lens.room)?.id ?? r.id)}>
+                已失效 · 重新定位
+              </button>
+            )}
+            <button disabled={!ok || !ready || !!error} onClick={() => save(v.id)}>
+              更新
+            </button>
+            <button
+              onClick={() =>
+                persist({ views: [...views, { ...v, id: crypto.randomUUID(), name: v.name + ' 副本' }] })
+              }
+            >
+              复制
+            </button>
+            <button onClick={() => persist({ views: views.filter((w) => w.id !== v.id) })}>删除</button>
+          </div>
+        ))}
+      </aside>
+    </div>
+  );
+}

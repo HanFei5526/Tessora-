@@ -1,0 +1,10 @@
+import 0.13878109998768196
+measure two clicks ms 117.16600001091138
+['Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36', {'engine': 'three.js r184', 'build': '39.5', 'frames': '16', 'memory': '{"geometries":176,"textures":3}', 'load': '597.9000000357628'}, 39549906]
+gpu ANGLE (NVIDIA, NVIDIA GeForce RTX 2060 (0x00001F15) Direct3D11 vs_5_0 ps_5_0, D3D11)
+WebGL renders per second 39.41228401903757
+duration 0.5074560000211932
+map placement to render ms 142.5090999691747
+released ['{"geometries":0,"textures":1}', True]
+reload through thumbnails ms 957.9743999638595
+PASS

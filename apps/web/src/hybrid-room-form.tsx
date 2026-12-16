@@ -29,6 +29,7 @@ export function HybridRoomForm({
   const wallIds = isRectWall ? room?.wallBoundary?.wallIds : undefined;
   const south = plan.walls.find(item => item.id === wallIds?.[0]);
   const east = plan.walls.find(item => item.id === wallIds?.[1]);
+  const pane = plan.windows?.find(item => item.id === opening?.id);
   const door = south && plan.openings.find(item => item.wallId === south.id);
 
   const [convertThickness, setConvertThickness] = useState(defaultWallThickness);
@@ -89,6 +90,7 @@ export function HybridRoomForm({
     const data = new FormData(event.currentTarget);
     const result = placeOpening(plan, {
       id: opening.id, wallId: String(data.get('wallId')),
+      window: pane ? { sillMm: Number(data.get('sill')), heightMm: Number(data.get('height')) } : undefined,
       offsetMm: Number(data.get('offset')), widthMm: Number(data.get('width')),
     }, makeId());
     if (!result.ok) { onError(result.issues.map(issue => issue.message).join(' ')); return; }
@@ -191,11 +193,15 @@ export function HybridRoomForm({
 
       {opening && (
         <section className="section">
-          <p className="muted">
+          {!pane && <p className="muted">
             连通：{connection?.rooms.map(id => id ? (plan.rooms.find(r => r.id === id)?.name ?? id.slice(0, 6)) : '外部').join(' ↔ ') ?? '未识别'}
-          </p>
+          </p>}
           <form onSubmit={submitOpeningEdit} key={opening.id + ':' + opening.wallId + ':' + opening.spanMm.join(',')}>
-            <label>门洞宽度（mm）<input name="width" type="number" min="1" step="any" required defaultValue={opening.spanMm[1] - opening.spanMm[0]} /></label>
+            {pane && <div className="fields">
+              <label>窗台高（mm）<input name="sill" type="number" min="0" step="any" required defaultValue={pane.sillMm} /></label>
+              <label>窗高（mm）<input name="height" type="number" min="1" step="any" required defaultValue={pane.heightMm} /></label>
+            </div>}
+            <label>{pane ? '窗户' : '门洞'}宽度（mm）<input name="width" type="number" min="1" step="any" required defaultValue={opening.spanMm[1] - opening.spanMm[0]} /></label>
             <details className="quiet-fold">
               <summary>位置与墙段</summary>
               <label>所在墙段<select name="wallId" defaultValue={opening.wallId}>
@@ -206,8 +212,8 @@ export function HybridRoomForm({
               <label>距墙起点（mm）<input name="offset" type="number" min="0" step="any" required defaultValue={opening.spanMm[0]} /></label>
             </details>
             <div className="run-actions">
-              <button type="submit" className="primary">更新门洞</button>
-              <button type="button" className="danger-ghost" onClick={() => onApply(removeOpening(plan, opening.id, makeId()))}>删除门洞</button>
+              <button type="submit" className="primary">更新{pane ? '窗户' : '门洞'}</button>
+              <button type="button" className="danger-ghost" onClick={() => onApply(removeOpening(plan, opening.id, makeId()))}>删除{pane ? '窗户' : '门洞'}</button>
             </div>
           </form>
         </section>

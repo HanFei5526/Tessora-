@@ -23,7 +23,6 @@ type Props = {
   recommendations: Recommendations;
   layers: ZoneTileLayer[];
   change: (data: SceneData) => void;
-  close: (room: string) => void;
 };
 const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
 export default function Studio3D({
@@ -150,7 +149,6 @@ export default function Studio3D({
 
   const lab = useMemo(
     () => ({
-      sample: '',
       ao: true,
       reflection: true,
       tone: 'Neutral',

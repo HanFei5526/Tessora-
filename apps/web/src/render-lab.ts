@@ -22,7 +22,6 @@ export type LabOptions = {
   stage: string;
   tone: string;
   light: string;
-  sample: string;
   ao: boolean;
   quality: number;
   exposure: number;
@@ -69,39 +68,10 @@ export function lab(
   composer.addPass(ao);
   composer.addPass(output);
   composer.addPass(fx);
-  const studio = new T.Scene(),
-    view = new T.OrthographicCamera(-1, 1, 1, -1, 1, 5000);
-  view.position.z = 2000;
-  studio.background = new T.Color(0xeeeeee);
-  const key = new T.DirectionalLight(0xffffff, 1.6);
-  key.position.set(-1, 2, 3);
-  const sphere = new T.Mesh(new T.SphereGeometry(290, 96, 64), new T.MeshStandardMaterial());
-  const panel = new T.Mesh(new T.PlaneGeometry(580, 580), sphere.material);
-  sphere.position.x = 350;
-  panel.position.x = -350;
-  studio.add(key, new T.HemisphereLight(0xffffff, 0xffffff, 0.9), sphere, panel);
-  studio.environmentIntensity = 0.38;
-  let sample = '';
   const size = new T.Vector2();
   let width = 0,
     height = 0;
   function draw(camera: T.Camera, l: Lens, layers: readonly ZoneTileLayer[], o: LabOptions) {
-    if (o.sample) {
-      if (o.sample !== sample) {
-        sample = o.sample;
-        panel.material.dispose();
-        sphere.material = panel.material = cache.create(sample);
-      }
-      studio.environment = cache.environment();
-      const ratio = renderer.domElement.width / renderer.domElement.height;
-      view.top = Math.max(405, 730 / ratio);
-      view.bottom = -view.top;
-      view.right = view.top * ratio;
-      view.left = -view.right;
-      view.updateProjectionMatrix();
-      renderer.render(studio, view);
-      return;
-    }
     if (!tiles || last !== layers) {
       const replacement = installed(layers, plan, d);
       last = layers;
@@ -346,19 +316,15 @@ export function lab(
   return {
     init: cache.init,
     prepare: async (o: LabOptions) => {
-      const ids = new Set(o.sample ? [o.sample] : o.assets);
-      if (!o.sample)
-        scene.traverse((m) => {
-          if (m.userData.slot) ids.add(defaultAsset(m.userData.slot));
-        });
+      const ids = new Set(o.assets);
+      scene.traverse((m) => {
+        if (m.userData.slot) ids.add(defaultAsset(m.userData.slot));
+      });
       await Promise.all([...ids].map(cache.ensure));
     },
     draw,
     dispose() {
       dead = true;
-      panel.material.dispose();
-      sphere.geometry.dispose();
-      panel.geometry.dispose();
       tiles?.dispose();
       objects.forEach((o) => {
         o.geometry.dispose();

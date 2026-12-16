@@ -50,8 +50,10 @@ def main():
         assert not errors,errors
         print('Material estimate',counts())
         page.locator('input[type=file][accept=".json,.tessora.json"]').set_input_files(ROOT/'evidence/color002/review.tessora.json')
-        page.wait_for_selector('.plan .cut')
+        # Import retains the current module. Wall cuts belong to spatial mode.
+        page.get_by_text('已导入项目文件「review.tessora.json」',exact=False).wait_for()
         page.get_by_role('tab',name='空间建模',exact=True).click()
+        page.wait_for_selector('.plan .cut')
         original_doors=page.locator('.plan .threshold').count()
         page.get_by_role('button',name='放门洞',exact=True).click()
         for x in [1500,3400]:

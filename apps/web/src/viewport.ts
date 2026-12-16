@@ -118,7 +118,6 @@ export function viewport(
       }
       canvas.dataset.ms = String(performance.now() - t);
       canvas.dataset.stage = options?.stage ?? 'A';
-      canvas.dataset.sample = options?.sample ?? '';
       canvas.dataset.frames = String(renderer.info.render.frame);
       canvas.dataset.memory = JSON.stringify(renderer.info.memory);
     }

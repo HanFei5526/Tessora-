@@ -248,18 +248,6 @@
   touch-action: none;
 }
 
-.space3 .swatches {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 5px;
-  margin-bottom: 14px;
-}
-.space3 .swatches button {
-  display: block;
-  margin: 0;
-  padding: 6px 2px;
-  white-space: nowrap;
-}
 .workbench-shell .space3.pure {
   position: fixed;
   inset: 0;
@@ -289,7 +277,6 @@
   max-height: 35vh;
   overflow: auto;
 }
-.space3 .materialTabs,
 .space3 .materialSearch {
   display: flex;
   gap: 4px;
@@ -352,13 +339,6 @@
   border: 1px solid #e9edef;
   margin-top: 12px;
 }
-.space3 .materialTabs {
-  position: sticky;
-  top: -18px;
-  background: white;
-  z-index: 2;
-  padding: 8px 0;
-}
 .space3 .applyBar {
   position: sticky;
   bottom: -18px;
@@ -420,18 +400,6 @@
   margin: 0;
   position: relative;
 }
-.space3 .more > div {
-  position: absolute;
-  top: 30px;
-  right: 0;
-  z-index: 4;
-  width: 222px;
-  background: white;
-  border: 1px solid #e5e9ed;
-  border-radius: 10px;
-  padding: 10px;
-}
-.space3 .saveVariant,
 .space3 .applyBar button:first-child {
   background: #236596;
   color: white;
@@ -478,14 +446,6 @@
   width: 24px;
   height: 24px;
   border: 1px solid #ddd;
-}
-.space3 .materialTabs {
-  margin: 8px 0;
-  padding: 4px 0;
-  top: -14px;
-}
-.space3 .materialTabs button {
-  flex: 1;
 }
 .space3 .materialGrid {
   max-height: 31vh;
@@ -539,9 +499,6 @@
   outline: 2px solid #2f638c;
   outline-offset: -3px;
   border: 2px solid white;
-}
-.space3 .more > div {
-  box-shadow: 0 5px 20px #25304710;
 }
 .space3 .finishPanel details {
   padding: 9px 0;

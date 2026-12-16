@@ -1,0 +1,11 @@
+> tessora@0.1.0-alpha test
+> vitest run
+
+
+ RUN  v4.1.12 C:/Users/30548/.codex/worktrees/color-002-pick/tessora
+
+
+ Test Files  39 passed (39)
+      Tests  230 passed (230)
+   Start at  11:13:19
+   Duration  4.29s (transform 7.18s, setup 0ms, import 11.89s, tests 11.92s, environment 21ms)

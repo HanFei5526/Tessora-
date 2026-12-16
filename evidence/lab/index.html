@@ -1,0 +1,24 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Tessora · COLOR-002 实验室实拍</title>
+<style>
+body{font:15px/1.65 system-ui,sans-serif;margin:3vh auto;max-width:1340px;padding:0 3vw;color:#25292f}header,nav{display:flex;flex-wrap:wrap;gap:10px;align-items:center}header{justify-content:space-between}h1{font-size:22px}button,a{font:inherit;background:white;color:inherit;border:1px solid #ddd;padding:5px 12px;border-radius:7px;cursor:pointer;text-decoration:none}button[aria-pressed=true]{color:#125a91;background:#eff7ff;border-color:#a6cce9}figure{margin:16px 0;position:relative;overflow:hidden}img{width:100%;display:block}#top{position:absolute;inset:0;clip-path:inset(0 50% 0 0)}output{position:absolute;top:10px;padding:4px 12px;background:white;border-radius:6px}#left{left:12px}#right{right:12px}input{width:100%;accent-color:#36698e}p{color:#555}#line{position:absolute;inset:0 auto 0 50%;width:2px;background:white}footer{margin:24px 0}
+</style>
+<header><h1>Tessora　空间色彩 · 实验室实拍</h1><nav><a href="workflow.webm">操作录屏</a><a href="http://localhost:5612/?lab">打开实时工作台 ↗</a></nav></header>
+<nav id="pairs"></nav>
+<figure><img id="base" src="D.png" alt="右侧对照"><img id="top" src="A.png" alt="左侧对照"><div id="line"></div><output id="left"></output><output id="right"></output></figure>
+<input id="split" type="range" value="50" aria-label="调整对照位置">
+<p>拖动滑块比较同一台相机的截图。客厅画幅 1340 × 754，曝光 1.08。下方链接打开原始实拍。</p>
+<nav id="other"></nav>
+<footer>Intel UHD · Chrome · 1195 × 672　六次操作至读回的中位耗时　A 39.8 ms　B 78.0 ms　C 90.8 ms　D 106.7 ms</footer>
+<script>
+const el=id=>document.getElementById(id)
+for(const [name,l,r,a,b] of [
+['白模与成片','A','D','白模','实时渲染'],['材质','A','B','白模','基础 PBR'],['环境光','B','C','基础 PBR','环境与窗光'],['后处理','C','D','直接输出','GTAO 与 FXAA'],['接触阴影','noAO','AO','关闭 GTAO','开启 GTAO'],['色调映射','neutral','ACES','Neutral','ACES Filmic'],['照明','暖光','冷光','暖光','冷光']]){
+const btn=document.createElement('button');btn.textContent=name;el('pairs').append(btn)
+btn.onclick=()=>{for(const x of el('pairs').children)x.setAttribute('aria-pressed',x===btn);el('top').src=l+'.png';el('base').src=r+'.png';el('left').value=a;el('right').value=b}
+}
+el('pairs').firstChild.click()
+el('split').oninput=e=>{el('top').style.clipPath='inset(0 '+(100-e.target.value)+'% 0 0)';el('line').style.left=e.target.value+'%'}
+for(const [file,title] of Object.entries({workbench:'工作台',D:'客厅',bedroom:'卧室',dining:'餐厅',overview:'整户',墙漆:'墙漆',灰泥:'灰泥',木材:'木材',瓷砖:'瓷砖',织物:'织物',皮革:'皮革',石材:'石材',金属:'金属',玻璃:'玻璃'})){
+const a=document.createElement('a');a.href=file+'.png';a.textContent=title;el('other').append(a)}
+</script></html>

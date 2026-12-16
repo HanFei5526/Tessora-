@@ -116,7 +116,7 @@ export default function Studio3D({
   }, [scene]);
   useEffect(() => {
     api.current?.finish.display(
-      trial !== undefined ? next : white ? {} : paint,
+      experiment ? {} : trial !== undefined ? next : white ? {} : paint,
       clean ? [] : targets,
       clean ? '' : hover,
       trial !== undefined,
@@ -134,6 +134,33 @@ export default function Studio3D({
     window.addEventListener('keydown', keys);
     return () => window.removeEventListener('keydown', keys);
   }, [history]);
+  const experiment = new URLSearchParams(location.search).has('lab');
+  const [lab, setLab] = useState({
+    stage: 'A',
+    sample: '',
+    ao: true,
+    tone: 'Neutral',
+    exposure: 1.08,
+    quality: 2,
+    light: '柔和日光',
+  });
+  const [loading, busy] = useState(false);
+  useEffect(() => {
+    if (!experiment || !ready || !api.current) return;
+    let active = true;
+    busy(true);
+    api.current
+      .configure(lab)
+      .catch((e) => {
+        if (active) report(String(e));
+      })
+      .finally(() => {
+        if (active) busy(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [lab, ready, experiment, pics]);
   const pad = Math.max(box.w, box.h) * 0.13;
   const patch = (v: Partial<Lens>) => set({ ...l, ...v });
   const locate = (room: string) => set({ ...(main(room) ?? all(room)), tiles: l.tiles });
@@ -145,7 +172,7 @@ export default function Studio3D({
     api.current?.finish.display(trial !== undefined ? next : white ? {} : paint, [], '', false);
     c.getContext('2d')!.drawImage(canvas.current!, 0, 0, c.width, c.height);
     api.current?.finish.display(
-      trial !== undefined ? next : white ? {} : paint,
+      experiment ? {} : trial !== undefined ? next : white ? {} : paint,
       clean ? [] : targets,
       clean ? '' : hover,
       trial !== undefined,
@@ -448,6 +475,7 @@ export default function Studio3D({
             }
             onContextMenu={(e) => e.preventDefault()}
             onPointerDown={(e) => {
+              if (lab.sample) return;
               moved.current = !e.isPrimary || e.button !== 0;
               if (!e.isPrimary) return;
               e.currentTarget.setPointerCapture(e.pointerId);
@@ -461,7 +489,7 @@ export default function Studio3D({
             onPointerMove={(e) => {
               const g = drag.current;
               if (!g) {
-                if (!clean && ready)
+                if (!clean && ready && !lab.sample)
                   over(api.current?.finish.pick(e.clientX, e.clientY, e.altKey)?.key ?? '');
                 return;
               }
@@ -493,16 +521,17 @@ export default function Studio3D({
             onLostPointerCapture={() => {
               drag.current = undefined;
             }}
-            onWheel={(e) => (
-              (moved.current = true),
+            onWheel={(e) =>
+              !lab.sample &&
+              ((moved.current = true),
               patch(
                 indoor
                   ? { fov: clamp(l.fov + Math.sign(e.deltaY) * 2, 20, 85) }
                   : {
                       zoom: clamp(l.zoom * Math.exp(-e.deltaY * 0.001), 0.3, 6),
                     },
-              )
-            )}
+              ))
+            }
           />
         </div>
         <div className="caption">
@@ -548,120 +577,216 @@ export default function Studio3D({
         </div>
       </section>
       <aside className="materials">
-        <button
-          onClick={() => {
-            preview(undefined);
-            setWhite(!white);
-          }}
-        >
-          {white ? '材质效果' : '恢复白模'}
-        </button>
-        <button onClick={() => pure(!clean)}>{clean ? '退出纯净' : '纯净预览'}</button>
-        <h3>色卡与材质 · 试验</h3>
-        <div className="swatches">
-          {samples
-            .map((v, i) => ({ v, i }))
-            .sort(
-              (a, b) =>
-                Number(recommend(target?.part ?? '').includes(b.i)) -
-                Number(recommend(target?.part ?? '').includes(a.i)),
-            )
-            .map(({ v, i }) => (
-              <button key={i} disabled={!target} aria-pressed={trial === i} onClick={() => preview(i)}>
-                <i style={{ background: v[1] }} />
-                {v[0]}
+        {experiment ? (
+          <div className="lab">
+            <h2>材质与光照实验室</h2>
+            <p>同机位对照 · 临时观察，不写入项目</p>
+            {['A 白模', 'B 基础材质', 'C 环境与窗光', 'D 输出与抗锯齿'].map((v) => (
+              <button
+                key={v}
+                disabled={loading}
+                aria-pressed={v[0] === lab.stage}
+                onClick={() => setLab({ ...lab, sample: '', stage: v[0] })}
+              >
+                {v}
               </button>
             ))}
-        </div>
-        {ready && Object.keys(paint).some((k) => !slots?.has(k)) && (
-          <p>部分绑定失效，请核对空间或家具变更。</p>
-        )}
-        {target ? (
-          <div className="finishPanel">
-            <h3>
-              {target.label} · {target.part}
-            </h3>
-            <p>
-              {p.rooms.find((v) => v.id === target.room)?.name} · {samples[paint[target.key]]?.[0] ?? '原色'}
-            </p>
-            {list
-              .filter((v) => v.id === target.id)
-              .map((v) => (
-                <button key={v.key} aria-pressed={selected.includes(v.key)} onClick={() => choose(v)}>
-                  {v.part} {p.rooms.find((a) => a.id === v.room)?.name}
-                </button>
-              ))}
-            <select
-              value={scope}
-              onChange={(e) => {
-                range(e.target.value);
-                preview(undefined);
-              }}
+            <h3>{loading ? '正在准备材质…' : '色调映射'}</h3>
+            {['Neutral', 'ACES'].map((tone) => (
+              <button
+                key={tone}
+                disabled={!!lab.sample || lab.stage === 'A'}
+                aria-pressed={lab.tone === tone}
+                onClick={() => setLab({ ...lab, tone })}
+              >
+                {tone}
+              </button>
+            ))}
+            <h3>室内照明 · C / D</h3>
+            {['柔和日光', '明亮日间', '暖光', '中性', '冷光'].map((light) => (
+              <button
+                key={light}
+                disabled={!!lab.sample || lab.stage < 'C'}
+                aria-pressed={lab.light === light}
+                onClick={() => setLab({ ...lab, light })}
+              >
+                {light}
+              </button>
+            ))}
+            <label>
+              曝光 {lab.exposure}
+              <input
+                type="range"
+                min=".5"
+                max="2"
+                step=".01"
+                disabled={!!lab.sample || lab.stage === 'A'}
+                value={lab.exposure}
+                onChange={(e) => setLab({ ...lab, exposure: +e.target.value })}
+              />
+            </label>
+            <button
+              disabled={!!lab.sample || lab.stage !== 'D'}
+              aria-pressed={lab.ao}
+              onClick={() => setLab({ ...lab, ao: !lab.ao })}
             >
-              <option value="单选">当前选择</option>
-              <option value="兼容">对象兼容区域</option>
-              <option disabled={!target.room} value="同类">
-                本房间同类表面
-              </option>
-            </select>
-            <p>仅调整外观。更换瓷砖或规格请返回铺贴设计。</p>
-            {trial !== undefined && (
-              <>
-                <p>
-                  预览 · {samples[trial][0]}{' '}
-                  {targets.some((k) => !recommend(slots?.get(k)?.part ?? '').includes(trial))
-                    ? '与部分区域不匹配'
-                    : ''}
-                </p>
-                <details>
-                  <summary>高级 PBR</summary>粗糙度 {samples[trial][2]} · 金属度 {samples[trial][3]}
-                </details>
-                <button
-                  onClick={() => {
-                    persist({
-                      finishes: {
-                        active,
-                        plans: plans.map((v, i) => (i === active ? next : v)),
-                      },
-                    });
-                    preview(undefined);
-                    setWhite(false);
-                  }}
-                >
-                  确认应用 · {targets.length} 处
-                </button>
-                <button onClick={() => preview(undefined)}>取消预览</button>
-              </>
-            )}
+              透视接触阴影
+            </button>
+            <h3>像素比上限</h3>
+            {[0.75, 1, 2].map((quality) => (
+              <button
+                key={quality}
+                aria-pressed={lab.quality === quality}
+                onClick={() => setLab({ ...lab, quality })}
+              >
+                {quality}×
+              </button>
+            ))}
+            <h3>标准样本 · 固定中性照明</h3>
+            {Object.entries({
+              Paint: '墙漆',
+              Plaster001: '灰泥',
+              Wood049: '木材',
+              Tiles074: '瓷砖',
+              Fabric030: '织物',
+              Marble006: '石材',
+              Leather001: '皮革',
+              Metal032: '金属',
+              Glass: '玻璃',
+            }).map(([sample, name]) => (
+              <button
+                key={sample}
+                aria-pressed={sample === lab.sample}
+                disabled={loading}
+                onClick={() => setLab({ ...lab, stage: 'D', sample })}
+              >
+                {name}
+              </button>
+            ))}
+            {lab.sample && <p>点击 A–D 返回空间。样本显示完整纹理，非尺寸参照。</p>}
+            <h3>当前表面</h3>
+            <p>{target ? target.label + ' · ' + target.part : '点击场景查看表面'}</p>
+            <p>{error}</p>
           </div>
         ) : (
-          <p>点选表面或家具，Shift 多选，Alt 穿透玻璃。拖动观察。</p>
+          <>
+            <button
+              onClick={() => {
+                preview(undefined);
+                setWhite(!white);
+              }}
+            >
+              {white ? '材质效果' : '恢复白模'}
+            </button>
+            <button onClick={() => pure(!clean)}>{clean ? '退出纯净' : '纯净预览'}</button>
+            <h3>色卡与材质 · 试验</h3>
+            <div className="swatches">
+              {samples
+                .map((v, i) => ({ v, i }))
+                .sort(
+                  (a, b) =>
+                    Number(recommend(target?.part ?? '').includes(b.i)) -
+                    Number(recommend(target?.part ?? '').includes(a.i)),
+                )
+                .map(({ v, i }) => (
+                  <button key={i} disabled={!target} aria-pressed={trial === i} onClick={() => preview(i)}>
+                    <i style={{ background: v[1] }} />
+                    {v[0]}
+                  </button>
+                ))}
+            </div>
+            {ready && Object.keys(paint).some((k) => !slots?.has(k)) && (
+              <p>部分绑定失效，请核对空间或家具变更。</p>
+            )}
+            {target ? (
+              <div className="finishPanel">
+                <h3>
+                  {target.label} · {target.part}
+                </h3>
+                <p>
+                  {p.rooms.find((v) => v.id === target.room)?.name} ·{' '}
+                  {samples[paint[target.key]]?.[0] ?? '原色'}
+                </p>
+                {list
+                  .filter((v) => v.id === target.id)
+                  .map((v) => (
+                    <button key={v.key} aria-pressed={selected.includes(v.key)} onClick={() => choose(v)}>
+                      {v.part} {p.rooms.find((a) => a.id === v.room)?.name}
+                    </button>
+                  ))}
+                <select
+                  value={scope}
+                  onChange={(e) => {
+                    range(e.target.value);
+                    preview(undefined);
+                  }}
+                >
+                  <option value="单选">当前选择</option>
+                  <option value="兼容">对象兼容区域</option>
+                  <option disabled={!target.room} value="同类">
+                    本房间同类表面
+                  </option>
+                </select>
+                <p>仅调整外观。更换瓷砖或规格请返回铺贴设计。</p>
+                {trial !== undefined && (
+                  <>
+                    <p>
+                      预览 · {samples[trial][0]}{' '}
+                      {targets.some((k) => !recommend(slots?.get(k)?.part ?? '').includes(trial))
+                        ? '与部分区域不匹配'
+                        : ''}
+                    </p>
+                    <details>
+                      <summary>高级 PBR</summary>粗糙度 {samples[trial][2]} · 金属度 {samples[trial][3]}
+                    </details>
+                    <button
+                      onClick={() => {
+                        persist({
+                          finishes: {
+                            active,
+                            plans: plans.map((v, i) => (i === active ? next : v)),
+                          },
+                        });
+                        preview(undefined);
+                        setWhite(false);
+                      }}
+                    >
+                      确认应用 · {targets.length} 处
+                    </button>
+                    <button onClick={() => preview(undefined)}>取消预览</button>
+                  </>
+                )}
+              </div>
+            ) : (
+              <p>点选表面或家具，Shift 多选，Alt 穿透玻璃。拖动观察。</p>
+            )}
+            <h2>
+              空间色彩 <small>{trial !== undefined ? '材质预览' : white ? '白模预览' : '材质效果'}</small>
+            </h2>
+            <h3>色彩方案</h3>
+            {plans.map((_, i) => (
+              <button
+                key={i}
+                aria-pressed={i === active}
+                onClick={() => persist({ finishes: { plans, active: i } })}
+              >
+                方案 {i + 1}
+              </button>
+            ))}
+            <button
+              onClick={() =>
+                persist({
+                  finishes: {
+                    plans: [...plans, { ...paint }],
+                    active: plans.length,
+                  },
+                })
+              }
+            >
+              另存方案
+            </button>
+          </>
         )}
-        <h2>
-          空间色彩 <small>{trial !== undefined ? '材质预览' : white ? '白模预览' : '材质效果'}</small>
-        </h2>
-        <h3>色彩方案</h3>
-        {plans.map((_, i) => (
-          <button
-            key={i}
-            aria-pressed={i === active}
-            onClick={() => persist({ finishes: { plans, active: i } })}
-          >
-            方案 {i + 1}
-          </button>
-        ))}
-        <button
-          onClick={() =>
-            persist({
-              finishes: {
-                plans: [...plans, { ...paint }],
-                active: plans.length,
-              },
-            })
-          }
-        >
-          另存方案
-        </button>
       </aside>
     </div>
   );

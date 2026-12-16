@@ -1,0 +1,345 @@
+{
+  "A \u767d\u6a21": {
+    "samples": [
+      {
+        "ms": 36.40000003576279,
+        "resources": {
+          "geometries": 342,
+          "textures": 3
+        }
+      },
+      {
+        "ms": 37.89999997615814,
+        "resources": {
+          "geometries": 342,
+          "textures": 3
+        }
+      },
+      {
+        "ms": 44.09999996423721,
+        "resources": {
+          "geometries": 342,
+          "textures": 3
+        }
+      },
+      {
+        "ms": 53.5,
+        "resources": {
+          "geometries": 342,
+          "textures": 3
+        }
+      },
+      {
+        "ms": 38.19999998807907,
+        "resources": {
+          "geometries": 342,
+          "textures": 3
+        }
+      },
+      {
+        "ms": 41.30000001192093,
+        "resources": {
+          "geometries": 342,
+          "textures": 3
+        }
+      }
+    ],
+    "w": 1195,
+    "h": 672,
+    "stage": "A"
+  },
+  "B \u57fa\u7840\u6750\u8d28": {
+    "samples": [
+      {
+        "ms": 94.69999998807907,
+        "resources": {
+          "geometries": 850,
+          "textures": 25
+        }
+      },
+      {
+        "ms": 91.10000002384186,
+        "resources": {
+          "geometries": 850,
+          "textures": 25
+        }
+      },
+      {
+        "ms": 83.69999998807907,
+        "resources": {
+          "geometries": 850,
+          "textures": 25
+        }
+      },
+      {
+        "ms": 69.40000003576279,
+        "resources": {
+          "geometries": 850,
+          "textures": 25
+        }
+      },
+      {
+        "ms": 70.39999997615814,
+        "resources": {
+          "geometries": 850,
+          "textures": 25
+        }
+      },
+      {
+        "ms": 72.30000001192093,
+        "resources": {
+          "geometries": 850,
+          "textures": 25
+        }
+      }
+    ],
+    "w": 1195,
+    "h": 672,
+    "stage": "B"
+  },
+  "C \u73af\u5883\u4e0e\u7a97\u5149": {
+    "samples": [
+      {
+        "ms": 139.69999998807907,
+        "resources": {
+          "geometries": 850,
+          "textures": 27
+        }
+      },
+      {
+        "ms": 102.10000002384186,
+        "resources": {
+          "geometries": 850,
+          "textures": 27
+        }
+      },
+      {
+        "ms": 77.80000001192093,
+        "resources": {
+          "geometries": 850,
+          "textures": 27
+        }
+      },
+      {
+        "ms": 88.70000004768372,
+        "resources": {
+          "geometries": 850,
+          "textures": 27
+        }
+      },
+      {
+        "ms": 87.19999998807907,
+        "resources": {
+          "geometries": 850,
+          "textures": 27
+        }
+      },
+      {
+        "ms": 92.90000003576279,
+        "resources": {
+          "geometries": 850,
+          "textures": 27
+        }
+      }
+    ],
+    "w": 1195,
+    "h": 672,
+    "stage": "C"
+  },
+  "D \u8f93\u51fa\u4e0e\u6297\u952f\u9f7f": {
+    "samples": [
+      {
+        "ms": 140.19999998807907,
+        "resources": {
+          "geometries": 851,
+          "textures": 35
+        }
+      },
+      {
+        "ms": 108.60000002384186,
+        "resources": {
+          "geometries": 851,
+          "textures": 35
+        }
+      },
+      {
+        "ms": 104.59999996423721,
+        "resources": {
+          "geometries": 851,
+          "textures": 35
+        }
+      },
+      {
+        "ms": 107.19999998807907,
+        "resources": {
+          "geometries": 851,
+          "textures": 35
+        }
+      },
+      {
+        "ms": 95.90000003576279,
+        "resources": {
+          "geometries": 851,
+          "textures": 35
+        }
+      },
+      {
+        "ms": 106.19999998807907,
+        "resources": {
+          "geometries": 851,
+          "textures": 35
+        }
+      }
+    ],
+    "w": 1195,
+    "h": 672,
+    "stage": "D"
+  },
+  "0.75\u00d7": {
+    "samples": [
+      {
+        "ms": 75.5,
+        "resources": {
+          "geometries": 851,
+          "textures": 35
+        }
+      },
+      {
+        "ms": 68,
+        "resources": {
+          "geometries": 851,
+          "textures": 35
+        }
+      },
+      {
+        "ms": 59.700000047683716,
+        "resources": {
+          "geometries": 851,
+          "textures": 35
+        }
+      },
+      {
+        "ms": 55.5,
+        "resources": {
+          "geometries": 851,
+          "textures": 35
+        }
+      },
+      {
+        "ms": 58.69999998807907,
+        "resources": {
+          "geometries": 851,
+          "textures": 35
+        }
+      },
+      {
+        "ms": 60.80000001192093,
+        "resources": {
+          "geometries": 851,
+          "textures": 35
+        }
+      }
+    ],
+    "w": 717,
+    "h": 403,
+    "stage": "D"
+  },
+  "1\u00d7": {
+    "samples": [
+      {
+        "ms": 96.5,
+        "resources": {
+          "geometries": 851,
+          "textures": 35
+        }
+      },
+      {
+        "ms": 91.5,
+        "resources": {
+          "geometries": 851,
+          "textures": 35
+        }
+      },
+      {
+        "ms": 89.30000001192093,
+        "resources": {
+          "geometries": 851,
+          "textures": 35
+        }
+      },
+      {
+        "ms": 95,
+        "resources": {
+          "geometries": 851,
+          "textures": 35
+        }
+      },
+      {
+        "ms": 94.5,
+        "resources": {
+          "geometries": 851,
+          "textures": 35
+        }
+      },
+      {
+        "ms": 85.69999998807907,
+        "resources": {
+          "geometries": 851,
+          "textures": 35
+        }
+      }
+    ],
+    "w": 956,
+    "h": 538,
+    "stage": "D"
+  },
+  "2\u00d7": {
+    "samples": [
+      {
+        "ms": 103.89999997615814,
+        "resources": {
+          "geometries": 851,
+          "textures": 35
+        }
+      },
+      {
+        "ms": 110.90000003576279,
+        "resources": {
+          "geometries": 851,
+          "textures": 35
+        }
+      },
+      {
+        "ms": 103.29999995231628,
+        "resources": {
+          "geometries": 851,
+          "textures": 35
+        }
+      },
+      {
+        "ms": 105.30000001192093,
+        "resources": {
+          "geometries": 851,
+          "textures": 35
+        }
+      },
+      {
+        "ms": 101.70000004768372,
+        "resources": {
+          "geometries": 851,
+          "textures": 35
+        }
+      },
+      {
+        "ms": 101.69999998807907,
+        "resources": {
+          "geometries": 851,
+          "textures": 35
+        }
+      }
+    ],
+    "w": 1195,
+    "h": 672,
+    "stage": "D"
+  }
+}

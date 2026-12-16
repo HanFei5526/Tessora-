@@ -1402,7 +1402,7 @@ function Workbench() {
         <h2>空间色彩 · 基础预览</h2><p>请先在空间建模中绘制一个闭合房间，即可查看三维白模。</p>
         <button className="primary" onClick={()=>openStudioStage('spatial')}>去绘制房间</button>
       </section>}
-      {inScene&&scene&&draft.plan.rooms.length>0&&<Suspense fallback={<p>加载白模…</p>}><Studio3D history={history} scene={scene} recommendations={recommendations} initialRoom={(editingFurniture&&furniture.item?draft.plan.rooms.find(r=>inside([furniture.item.x,furniture.item.y],r.boundary)):selectedRoom)?.id} draft={draft} layers={Object.entries(currentZoneResults).map(([zoneId,result])=>({zoneId,tiles:result.tiles,surfaces:draft.appliedPlans?.[zoneId]?.surfaces,assignments:result.pattern?.assignments}))} change={changeScene} close={id=>{
+      {inScene&&scene&&draft.plan.rooms.length>0&&<Suspense fallback={<p>加载白模…</p>}><Studio3D history={history} scene={scene} recommendations={recommendations} initialRoom={(editingFurniture&&furniture.item?draft.plan.rooms.find(r=>inside([furniture.item.x,furniture.item.y],r.boundary)):selectedRoom)?.id} draft={draft} layers={Object.entries(currentZoneResults).map(([zoneId,result])=>({zoneId,tile:result.tile,materialEstimate:materialTextures[zoneId]?.layoutId===result.id&&materialTextures[zoneId]?.surfaceKey===surfaceRevision(draft.appliedPlans?.[zoneId]?.surfaces)?materialTextures[zoneId].estimate:undefined,tiles:result.tiles,surfaces:draft.appliedPlans?.[zoneId]?.surfaces,assignments:result.pattern?.assignments}))} change={changeScene} close={id=>{
  enterScene(false)
  if(studioMode!=='spatial')switchStudioMode('spatial')
  if(!editingFurniture)switchCanvasTool('select')

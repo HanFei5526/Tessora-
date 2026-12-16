@@ -63,12 +63,56 @@ export function viewport(
   scene.add(windowFill);
   const light = new T.PointLight(0xffffff, 0, 0, 1.5);
   scene.add(group, lines, sun, sun.target, ambient, light);
+  // r184 caches transmission targets by camera.id. Keep two identities for this viewport.
+  const orthoCamera = new T.OrthographicCamera(),
+    perspectiveCamera = new T.PerspectiveCamera();
   let camera: T.Camera,
     lens: Lens,
     dead = false;
+  let pipeline: ReturnType<typeof import('./render-lab').lab> | undefined;
+  let options: import('./render-lab').LabOptions | undefined;
+  let version = 0;
+  async function configure(o: import('./render-lab').LabOptions) {
+    const token = ++version;
+    if (!pipeline && o.stage !== 'A') {
+      const { lab } = await import('./render-lab');
+      if (dead || token !== version) return;
+      const next = lab(renderer, scene, p, d, sun, ambient, windowFill, light, render, error);
+      try {
+        await next.init();
+      } catch (e) {
+        next.dispose();
+        if (token === version && !dead) error(String(e));
+        return;
+      }
+      if (dead || token !== version) {
+        next.dispose();
+        return;
+      }
+      pipeline = next;
+    }
+    options = o;
+    renderer.setPixelRatio(Math.min(devicePixelRatio, o.stage === 'A' ? 2 : o.quality));
+    if (lens) update(lens);
+  }
   const render = () => {
     if (camera && !dead) {
-      renderer.render(scene, camera);
+      const t = performance.now();
+      if (pipeline && options && options.stage !== 'A') {
+        try {
+          pipeline.draw(camera, lens, current, options);
+        } catch (e) {
+          error(String(e));
+          options = undefined;
+          renderer.render(scene, camera);
+        }
+      } else renderer.render(scene, camera);
+      if (options) {
+        canvas.dataset.lens = JSON.stringify(lens);
+      }
+      canvas.dataset.ms = String(performance.now() - t);
+      canvas.dataset.stage = options?.stage ?? 'A';
+      canvas.dataset.sample = options?.sample ?? '';
       canvas.dataset.frames = String(renderer.info.render.frame);
       canvas.dataset.memory = JSON.stringify(renderer.info.memory);
     }
@@ -92,9 +136,23 @@ export function viewport(
     const r = p.rooms.find((r) => r.id === l.room) ?? p.rooms[0],
       { base, height } = level(r, d);
     const dir = new T.Vector3(Math.cos(l.yaw), Math.sin(l.yaw), 0);
-    camera = ortho
-      ? new T.OrthographicCamera((-span * ratio) / 2, (span * ratio) / 2, span / 2, -span / 2, 1, size * 12)
-      : new T.PerspectiveCamera(l.fov, ratio, l.near ?? 12, size * 12);
+    if (ortho) {
+      Object.assign(orthoCamera, {
+        left: (-span * ratio) / 2,
+        right: (span * ratio) / 2,
+        top: span / 2,
+        bottom: -span / 2,
+        near: 1,
+        far: size * 12,
+      });
+      orthoCamera.updateProjectionMatrix();
+      camera = orthoCamera;
+    } else {
+      Object.assign(perspectiveCamera, { fov: l.fov, aspect: ratio, near: l.near ?? 12, far: size * 12 });
+      perspectiveCamera.clearViewOffset();
+      perspectiveCamera.updateProjectionMatrix();
+      camera = perspectiveCamera;
+    }
     camera.up.set(0, 0, 1);
     if (indoor) {
       if (camera instanceof T.PerspectiveCamera && l.shift) camera.setViewOffset(w, h, 0, -h * l.shift, w, h);
@@ -247,7 +305,16 @@ export function viewport(
     return c.toDataURL('image/jpeg', 0.85);
   }
   function tileUpdate(next: readonly ZoneTileLayer[]) {
-    if (next.length === current.length && next.every((v, i) => v.tiles === current[i].tiles)) return;
+    if (
+      next.length === current.length &&
+      next.every(
+        (v, i) =>
+          v.tiles === current[i].tiles &&
+          v.materialEstimate === current[i].materialEstimate &&
+          v.surfaces === current[i].surfaces,
+      )
+    )
+      return;
     scene.remove(lines);
     release(lines);
     current = next;
@@ -257,6 +324,7 @@ export function viewport(
     render();
   }
   return {
+    configure,
     finish,
     update,
     sync,
@@ -265,6 +333,7 @@ export function viewport(
     tileUpdate,
     dispose() {
       dead = true;
+      pipeline?.dispose();
       observer.disconnect();
       finish.releaseBases();
       release(scene);

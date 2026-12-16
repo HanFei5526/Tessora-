@@ -1,0 +1,94 @@
+{
+  "Wood049": {
+    "releaseDate": "2020-09-27 00:00:00",
+    "shortLink": "https://ambientcg.com/a/Wood049",
+    "creationMethod": "PBRProcedural",
+    "dimensionX": 80,
+    "dimensionY": 80,
+    "files": {
+      "Wood049_1K-JPG_Color.jpg": "451ee4dd719628289b4969f75dc583b5f77f8471d5d885ba5015fd90e7e5ce61",
+      "Wood049_1K-JPG_NormalGL.jpg": "e9aaec13f9c6199e7ec440433005a8c52a88332f26a3887fc057179089fb747a",
+      "Wood049_1K-JPG_Roughness.jpg": "7683f29e71c24b987e4a7dcc74d5a9ed5ab4cac2e145d507799ba9c9c2c4ef54"
+    }
+  },
+  "Plaster001": {
+    "releaseDate": "2019-07-02 00:00:00",
+    "shortLink": "https://ambientcg.com/a/Plaster001",
+    "creationMethod": "PBRProcedural",
+    "dimensionX": 0,
+    "dimensionY": 0,
+    "files": {
+      "Plaster001_1K-JPG_Color.jpg": "d3fe43282859ab7293ad41f2fa3c29f02df077e5bc326cf90a65cc588a4ac5a4",
+      "Plaster001_1K-JPG_NormalGL.jpg": "ea293c335a0b9243f0a825573b81304b8f99e60b2c067e493d0792adf96dfc72",
+      "Plaster001_1K-JPG_Roughness.jpg": "6028dbe3cb2ea250eacf3fb87d2c4e5ae8c2a7ff10ecad7883c27d721f2f8e88"
+    }
+  },
+  "Metal032": {
+    "releaseDate": "2020-08-09 00:00:00",
+    "shortLink": "https://ambientcg.com/a/Metal032",
+    "creationMethod": "PBRProcedural",
+    "dimensionX": 0,
+    "dimensionY": 0,
+    "files": {
+      "Metal032_1K-JPG_Color.jpg": "49493d6ade78ccbbbd270c6a15e4b4c9b1a097e66ddf28a1073de3e85712d9af",
+      "Metal032_1K-JPG_Metalness.jpg": "843102638fa0a5bf897888868877efab8ccdc4cb84a48e57bdb52bfb30f5e714",
+      "Metal032_1K-JPG_NormalGL.jpg": "8537c1015de5cc33d20231e5b6aa27309edcb983e1c37e608d08bb00f733747d",
+      "Metal032_1K-JPG_Roughness.jpg": "55d3eee2b69008ad3701b18977495531d0e3515105102e56f40a4d1098d10bce"
+    }
+  },
+  "Fabric030": {
+    "releaseDate": "2019-05-30 00:00:00",
+    "shortLink": "https://ambientcg.com/a/Fabric030",
+    "creationMethod": "PBRApproximated",
+    "dimensionX": 0,
+    "dimensionY": 0,
+    "files": {
+      "Fabric030_1K-JPG_AmbientOcclusion.jpg": "c0f6be3cc6141868a44204dac5dc4a4f890ea585c0938bf9c06b7bf7ef99f802",
+      "Fabric030_1K-JPG_Color.jpg": "6388762708722de48cdbdfb4878b9ae6d8012de5948d564006067b629f0b84ef",
+      "Fabric030_1K-JPG_NormalGL.jpg": "c9a8f4ff15527af0b226b8a8840405f944c45a32c2e4462864d3b0136827e6e2",
+      "Fabric030_1K-JPG_Roughness.jpg": "221bf708cb614b01ae83b856376fa79fff22dc249d8a397ab0f89dd3b7fe6da6"
+    }
+  },
+  "Marble006": {
+    "releaseDate": "2020-01-26 00:00:00",
+    "shortLink": "https://ambientcg.com/a/Marble006",
+    "creationMethod": "PBRProcedural",
+    "dimensionX": 0,
+    "dimensionY": 0,
+    "files": {
+      "Marble006_1K-JPG_Color.jpg": "39102057f5a518e0175bc0474e644546dd2a076d4999e1ec0c93523050ec22f4",
+      "Marble006_1K-JPG_NormalGL.jpg": "1a0f766d4a4bd1480790d9a1776a5736ecebef288bbcc945587f5120baf4eac2",
+      "Marble006_1K-JPG_Roughness.jpg": "2b29e5ed7e8f711efedaf42a0443615f947648eebb95fc2a37f0fde092debc27"
+    }
+  },
+  "Tiles074": {
+    "releaseDate": "2020-11-08 00:00:00",
+    "shortLink": "https://ambientcg.com/a/Tiles074",
+    "creationMethod": "PBRProcedural",
+    "dimensionX": 210,
+    "dimensionY": 210,
+    "files": {
+      "Tiles074_1K-JPG_Color.jpg": "cd7011b8c21e0ef4b8ee979ea2ff1a89c5b07b19f570a6dfc5ad26b3bca24857",
+      "Tiles074_1K-JPG_NormalGL.jpg": "4d0de18fa8802fefc8d7335c5af264d6b932bf34f2be96d38e99f9573b018399",
+      "Tiles074_1K-JPG_Roughness.jpg": "8995bd151ebd2a5cc767eb2ca848b9c446b9d47510a0685e5fe7e2226e52e22a"
+    }
+  },
+  "Leather001": {
+    "releaseDate": "2018-06-25 00:00:00",
+    "shortLink": "https://ambientcg.com/a/Leather001",
+    "creationMethod": "PBRProcedural",
+    "dimensionX": 0,
+    "dimensionY": 0,
+    "files": {
+      "Leather001_1K-JPG_Color.jpg": "65e1a0fcc16cd9939881abe8e92cfd27114ef2f62ebfe09f66203a293c12be66",
+      "Leather001_1K-JPG_NormalGL.jpg": "9db4139a524ea674cf5b8e73538c1d26ce7576be29600c1cbf44445076237afa",
+      "Leather001_1K-JPG_Roughness.jpg": "474c661108a552a7cf26efe038525f5545bfe0d7e9f42b4c2aacfa7b1293a811"
+    }
+  },
+  "studio_small_09": {
+    "shortLink": "https://polyhaven.com/a/studio_small_09",
+    "files": {
+      "studio_small_09_1k.hdr": "e7cfda5f4e98e623db12b8bfd0184e048488e4855d9c83e2751fb44a32e80c45"
+    }
+  }
+}

@@ -190,6 +190,7 @@ print('TRE meshes', len(job['meshes']), 'instances', len({m['instance']['id'] fo
 scene.world = bpy.data.worlds.new('Sky')
 scene.world.use_nodes = True
 daylight = 'sunAltitude' in cfg
+neutral_fills = set()
 for rec in job['lights']:
     if daylight and rec['type'] == 'DirectionalLight':
         continue
@@ -212,6 +213,15 @@ for rec in job['lights']:
         light.spot_size = 2 * rec['angle']
     light.use_shadow = rec['shadow']
     obj = place(light, rec)
+    if rec.get('softFill') and kind == 'POINT':
+        neutral_fills.add(light)
+        light.shadow_soft_size = 1.65
+        light.specular_factor = 0
+        obj.visible_glossy = False
+    if rec.get('diffuseDisk') and kind == 'AREA':
+        light.shape = 'DISK'
+        light.specular_factor = 0
+        obj.visible_glossy = False
     if 'stripAngle' in rec:
         # Local -Z faces the ceiling and local X runs along the room edge.
         obj.rotation_euler = (math.pi, 0, rec['stripAngle'])
@@ -251,7 +261,7 @@ for light in bpy.data.lights:
     if daylight and light == sun:
         continue
     light.energy *= cfg.get('lighting',1)
-    if cfg.get('kelvin'):
+    if cfg.get('kelvin') and light not in neutral_fills:
         light.use_nodes = True
         node = light.node_tree.nodes.new('ShaderNodeBlackbody')
         node.inputs[0].default_value = cfg['kelvin']

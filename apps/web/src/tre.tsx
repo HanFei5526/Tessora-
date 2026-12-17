@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import './tre.css';
-import { groups, indoorLights, moods } from './indoor-lights';
+import { groups, indoorLights, moods, sceneMood } from './indoor-lights';
 import type { FloorPlan } from '@tessora/contracts';
 import type { Details } from './building';
 import type { Item } from './lens';
@@ -21,6 +21,7 @@ type Job = {
 };
 type Status = { version: string; checking: boolean; report?: { available: Record<string, string[]> } };
 type Props = {
+  roomId: string;
   plan: FloorPlan;
   details: Details;
   items: Item[];
@@ -103,7 +104,7 @@ async function encode(input: object) {
     for (const { bitmap } of Object.values(maps)) bitmap.close();
   }
 }
-export function Tre({ plan, details, items, sunDirection, project, capture, ready, preview, back, save }: Props) {
+export function Tre({ roomId, plan, details, items, sunDirection, project, capture, ready, preview, back, save }: Props) {
   const [mode, setMode] = useState(sunDirection === undefined ? 'mixed' : 'day');
   const daylight = mode === 'day' || mode === 'mixed';
   const [presetIndex, chooseMood] = useState(1);
@@ -179,8 +180,7 @@ export function Tre({ plan, details, items, sunDirection, project, capture, read
       await new Promise<void>((resolve) => setTimeout(resolve, 0));
       const scene = await capture();
       if (useIndoor) {
-        const sky = scene.lights.filter(light => (light as {type:string}).type === 'HemisphereLight');
-        scene.lights = [...sky, ...fixtures];
+        scene.lights = sceneMood(scene.lights, fixtures, roomId);
         // Compensate for the daylight exposure preset in mixed mode.
         settings.lighting = brightness / 100 * (mode === 'mixed' ? 2 ** -1.5 : 1);
         settings.kelvin = temperature;
@@ -252,10 +252,10 @@ export function Tre({ plan, details, items, sunDirection, project, capture, read
             <small>{sunDirection === undefined ? '手动设置太阳方位' : '按最大外窗推荐方位'} · 0° 向右，90° 向上</small>
             {num('sunAzimuth', '太阳方位 °', sunDirection ?? 12, 0, 360)}
             {num('sunAltitude', '太阳高度 °', 27, 0, 90)}
-            {num('sunStrength', '直射强度', 6, 0, 100, 0.1)}
+            {num('sunStrength', '直射强度', mode === 'mixed' ? 1.2 : 6, 0, 100, 0.1)}
           </>}
           {mode !== 'lamps' && <>
-            {num('environment', '天空亮度', daylight ? 8 : 1, 0, 100, 0.1)}
+            {num('environment', '天空亮度', mode === 'mixed' ? 4 : daylight ? 8 : 1, 0, 100, 0.1)}
             {num('rotation', '天空旋转 °', 0, -360, 360)}
           </>}
           {(mode === 'mixed' || mode === 'lamps') && <>

@@ -66,3 +66,12 @@
 }
 .layout-grid button { display:flex; flex-direction:column; align-items:center; gap:5px; line-height:1.5; text-align:center; }
 .layout-grid button img { flex:none; object-fit:contain; }
+
+.layout-axis path,.layout-axis circle {stroke:var(--accent);stroke-width:1.5;vector-effect:non-scaling-stroke}
+.layout-axis path {fill:none;pointer-events:none}
+.layout-axis circle {fill:white;cursor:grab}
+.layout-axis text {fill:var(--accent-ink);text-anchor:middle;dominant-baseline:central;pointer-events:none}
+.furnish .furniture-facing {fill:none;stroke:var(--accent);stroke-width:1.5;vector-effect:non-scaling-stroke}
+.layout-canvas-editor {background:white;border:1px solid var(--border-strong);border-radius:6px;padding:8px;box-shadow:var(--shadow-sm)}
+.layout-canvas-editor .layout-fields {margin:0;grid-template-columns:repeat(3,minmax(0,1fr))}
+.layout-canvas-editor input {min-width:0;padding:3px;font-size:12px}

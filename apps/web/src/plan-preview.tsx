@@ -82,7 +82,7 @@ export type DoorDragTarget = Pick<NonNullable<ReturnType<typeof findWallHit>>, '
 
 export const defaultColumnSizeMm = 400;
 
-import {footprint} from './lens'
+import {dimensions, footprint} from './lens'
 import {Drawing} from './drawing'
 interface PreviewProps {
   editor?:import('./layout-editor').LayoutEditor;
@@ -216,6 +216,7 @@ export function PlanPreview({
   }
 
   function handleWheel(event: WheelEvent<SVGSVGElement>) {
+    if ((event.target as Element).closest('[data-layout-inputs]')) return;
     event.preventDefault();
     const svg = svgRef.current;
     const matrix = svg?.getScreenCTM();
@@ -448,7 +449,7 @@ export function PlanPreview({
       viewBox={viewBox}
       onWheel={handleWheel}
       onClickCapture={event => {
-        if(editor){event.stopPropagation();return}
+        if(editor){if(!(event.target as Element).closest('[data-layout-inputs]'))event.stopPropagation();return}
         if(measure){
           event.stopPropagation()
           const q=clientToWorld(event.clientX,event.clientY)
@@ -458,6 +459,7 @@ export function PlanPreview({
         if (marqueeMode) { event.stopPropagation(); if (!ignoreClick.current) onSelect(null); } }}
       onClick={handleClick}
       onPointerDownCapture={event => {
+        if ((event.target as Element).closest('[data-layout-inputs]')) return;
         if(editor&&event.button===0){event.stopPropagation();const q=clientToWorld(event.clientX,event.clientY);if(q)editor.down(event,q);return}
         if(measure){event.stopPropagation();return}
         if (marqueeMode && event.button === 0) {
@@ -465,11 +467,11 @@ export function PlanPreview({
           handlePointerDown(event);
         }
       }}
-      onPointerDown={handlePointerDown}
+      onPointerDown={event => {if (!(event.target as Element).closest('[data-layout-inputs]')) handlePointerDown(event)}}
       onPointerMove={e=>{if(!editor||!(e.buttons&1)){handlePointerMove(e);return}const q=clientToWorld(e.clientX,e.clientY);if(q)editor.move(e,q)}}
       onPointerUp={event => {editor?.end();finishPointer(event,'end')}}
       onPointerCancel={event => {editor?.end(true);finishPointer(event,'cancel')}}
-      onLostPointerCapture={event => finishPointer(event, 'cancel')}
+      onLostPointerCapture={event => {editor?.end(true);finishPointer(event, 'cancel')}}
     >
       {underlay?.visible && (
         <image
@@ -755,6 +757,42 @@ export function PlanPreview({
           )}
         </g>
       )}
+      {editor?.item && editor.ids.length === 1 && !editor.pending && (() => {
+        const item = editor.item;
+        const { w, d } = dimensions(item);
+        const viewport = svgRef.current?.getBoundingClientRect();
+        const unit = viewport?.width && viewport.height
+          ? Math.max(activeBox[2] / viewport.width, activeBox[3] / viewport.height)
+          : 10;
+        const arm = 42 * unit;
+        const rotation = Math.max(w,d) / 2 + 24 * unit;
+        const panelWidth = 212 * unit;
+        const panelHeight = 124 * unit;
+        const clamp = (value: number, lo: number, hi: number) => Math.max(lo, Math.min(value, hi));
+        const x = clamp(item.x + arm + 10 * unit, activeBox[0], activeBox[0] + activeBox[2] - panelWidth);
+        const y = clamp(-item.y + arm, activeBox[1], activeBox[1] + activeBox[3] - panelHeight);
+        return <>
+          <g className="layout-axis" transform={`translate(${item.x} ${-item.y})`}>
+            <path d={`M0 0H${arm}M0 0V${-arm}M0 0L${rotation*.707} ${-rotation*.707}`}/>
+            {([
+              ['x', arm, 0, 'X', '沿平面 X 轴移动'],
+              ['y', 0, -arm, 'Y', '沿平面 Y 轴移动'],
+              ['rotate', rotation*.707, -rotation*.707, '↻', '绕家具中心旋转'],
+            ] as const).map(([axis, cx, cy, label, title]) => (
+              <g key={axis} data-layout-axis={axis}>
+                <title>{title}</title>
+                <circle cx={cx} cy={cy} r={11*unit}/>
+                <text x={cx} y={cy} fontSize={11*unit}>{label}</text>
+              </g>
+            ))}
+          </g>
+          <foreignObject x={x} y={y} width={panelWidth} height={panelHeight}>
+            <div style={{width:212,transformOrigin:'top left',transform:`scale(${unit})`}}>
+              {editor.canvasFields()}
+            </div>
+          </foreignObject>
+        </>;
+      })()}
       {editor&&furniture?.filter(i=>editor.ids.includes(i.id)).map(i=><path className="layout-outline" key={i.id} d={polygonPath(footprint(i))}/>)}
       {selectionBox && <rect {...selectionBox} fill="rgba(70,110,240,.12)" stroke="#466ef0" strokeWidth={1} vectorEffect="non-scaling-stroke" pointerEvents="none" />}
     </svg>

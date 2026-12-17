@@ -10,10 +10,11 @@ export function Projection({
   onStart?: (e: PointerEvent) => void;
 }) {
   const { w, d } = dimensions({ ...i, scale: 1, factors:undefined }),
-    a = i.asset;
+    a = i.asset.split('_')[0];
   const rect = (x: number, y: number, b: number, h: number, r = 16) => (
     <rect x={x} y={y} width={b} height={h} rx={r} />
   );
+  const chair = a === 'chair';
   const sofa = a === 'sofa' || a === 'club';
   return (
     <g
@@ -24,10 +25,10 @@ export function Projection({
       fill="white"
       pointerEvents={onStart ? 'auto' : 'none'}
     >
-      {a === 'lamp' ? (
+      {['lamp', 'stool'].includes(a) ? (
         <>
-          <circle cx={w / 2} cy={d / 2} r={w / 2} />
-          <circle cx={w / 2} cy={d / 2} r={w / 3} />
+          <circle cx={w / 2} cy={d / 2} r={Math.min(w, d) / 2} />
+          <circle cx={w / 2} cy={d / 2} r={Math.min(w, d) / 3} />
         </>
       ) : (
         rect(0, 0, w, d, sofa ? 70 : 18)
@@ -59,12 +60,17 @@ export function Projection({
           {rect(0, d * 0.31, w, d * 0.11, 34)}
         </>
       )}
-      {a === 'chair' && (
+      {chair && (
         <path
           d={`M0 ${d * 0.23} Q${w / 2} ${-d * 0.15} ${w} ${d * 0.23}V${d * 0.34} Q${w / 2} ${-d * 0.04} 0 ${d * 0.34}Z`}
         />
       )}
-      {['case', 'night', 'desk'].includes(a) && rect(0, d * 0.92, w, d * 0.08)}
+      {['case', 'night', 'nightstand', 'desk', 'cabinet', 'tvunit', 'wardrobe', 'console', 'shelf'].includes(a)
+        && rect(w * .08, d * .84, w * .84, d * .12)}
+      {['coffee', 'dining', 'table', 'tray', 'rug'].includes(a)
+        && rect(w * .08, d * .08, w * .84, d * .84)}
+      <path className="furniture-facing"
+        d={`M${w * .43} ${d * .72} L${w * .5} ${d * .85} L${w * .57} ${d * .72}`}/>
     </g>
   );
 }

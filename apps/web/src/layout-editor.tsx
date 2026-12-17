@@ -33,7 +33,7 @@ export function useLayoutEditor(
     [ids, select] = useState<string[]>([]),
     [preview, show] = useState<Item[]>(),
     [error, report] = useState('');
-  const drag = useRef<{ start: Point; ids: string[]; next?: Item[] } | undefined>(undefined);
+  const drag = useRef<{ start: Point; axis?: string; ids: string[]; next?: Item[] } | undefined>(undefined);
   const items = preview ?? scene?.items ?? [],
     selected = items.filter((i) => ids.includes(i.id)),
     item = selected[0];
@@ -137,6 +137,12 @@ export function useLayoutEditor(
       place('');
       return;
     }
+    const handle = (e.target as Element).closest('[data-layout-axis]')?.getAttribute('data-layout-axis');
+    if (handle && item && ids.length === 1) {
+      e.currentTarget.setPointerCapture(e.pointerId);
+      drag.current = { start: q, ids: [item.id], axis: handle };
+      return;
+    }
     const id = [...items].reverse().find((i) => inside(q, footprint(i)))?.id;
     if (!id) {
       select([]);
@@ -162,6 +168,13 @@ export function useLayoutEditor(
     if (!g.next && Math.hypot(dx, dy) < 2) return;
     g.next = scene.items.map((i) => {
       if (!g.ids.includes(i.id)) return i;
+      if (g.axis === 'rotate') {
+        const heading = (point: Point) => Math.atan2(point[1] - i.y, point[0] - i.x);
+        const angle = i.angle + (heading(q) - heading(g.start)) * 180 / Math.PI;
+        return { ...i, angle: ((angle % 360) + 360) % 360 };
+      }
+      if (g.axis === 'x') return { ...i, x: i.x + dx };
+      if (g.axis === 'y') return { ...i, y: i.y + dy };
       const t = { ...i, x: i.x + dx, y: i.y + dy };
       return e.altKey || g.ids.length > 1 ? t : snapFurniture(t, plan);
     });
@@ -201,6 +214,25 @@ export function useLayoutEditor(
       </label>
     );
   }
+  const canvasFields = () => ids.length === 1 && item && (
+    <div className="layout-canvas-editor" data-layout-inputs>
+      <div className="layout-fields">
+        {field('中心 X', item.x, (x) => update((i) => ({ ...i, x })))}
+        {field('中心 Y', item.y, (y) => update((i) => ({ ...i, y })))}
+        {field('旋转 °', item.angle, (angle) => update((i) => ({ ...i, angle })))}
+        {(['w', 'd', 'h'] as const).map((key, index) => {
+          const size = dimensions(item)[key];
+          return <div key={key}>
+            {field(['宽度', '进深', '高度'][index], size, (value) => update((i) => {
+              const factors: [number, number, number] = [...(i.factors ?? [1, 1, 1])];
+              factors[index] *= value / size;
+              return { ...i, factors };
+            }), 1)}
+          </div>;
+        })}
+      </div>
+    </div>
+  );
   const panel = () => {
     if (!scene) return null;
     const variants = scene.variants ?? [],
@@ -219,6 +251,34 @@ export function useLayoutEditor(
       );
     return (
       <div className="layout-editor">
+        <p>{error || (pending ? '点击平面放置 · Esc 取消' : '选中后在图上输入位置、尺寸（mm）与角度 · Shift 多选')}</p>
+        {item && (
+          <>
+            <strong>
+              {catalog.find((a) => a.id === item.asset)?.name} · 已选 {selected.length} 件
+            </strong>
+            {selected.length > 1 && <div className="layout-fields">
+              {field('旋转 °', item.angle, (angle) => update((i) => ({ ...i, angle })))}
+            </div>}
+            <p>
+              单位 mm · {room ? '距墙 ' + distance(box, room.boundary.outer) : '中心越界'}
+              {Number.isFinite(near) ? ' · 距家具 ' + near : ''}
+            </p>
+            <div className="layout-grid">
+              <button onClick={() => update((i) => ({ ...i, angle: (i.angle + 90) % 360 }))}>旋转 90°</button>
+              <button
+                onClick={() => {
+                  const copies = selected.map((i) => ({ ...i, id: uuid(), x: i.x + 300, y: i.y + 300 }));
+                  change({ items: [...items, ...copies] });
+                  select(copies.map((i) => i.id));
+                }}
+              >
+                复制
+              </button>
+              <button onClick={remove}>删除</button>
+            </div>
+          </>
+        )}
         <div className="layout-grid">
           {catalog.map((a) => (
             <button
@@ -243,58 +303,6 @@ export function useLayoutEditor(
             </button>
           ))}
         </div>
-        <p>{error || (pending ? '点击平面放置 · Esc 取消' : '拖动移位 · Shift 多选 · Alt 暂停吸附')}</p>
-        {item && (
-          <>
-            <strong>
-              {catalog.find((a) => a.id === item.asset)?.name} · 已选 {selected.length} 件
-            </strong>
-            <div className="layout-fields">
-              {selected.length === 1 && (
-                <>
-                  {field('中心 X', item.x, (x) => update((i) => ({ ...i, x })))}
-                  {field('中心 Y', item.y, (y) => update((i) => ({ ...i, y })))}
-                  {(['w', 'd', 'h'] as const).map((k, j) => {
-                    const n = dimensions(item)[k];
-                    return (
-                      <div key={k}>
-                        {field(
-                          ['宽度', '进深', '高度'][j],
-                          n,
-                          (v) =>
-                            update((i) => {
-                              const factors: [number, number, number] = [...(i.factors ?? [1, 1, 1])];
-                              factors[j] *= v / n;
-                              return { ...i, factors };
-                            }),
-                          1,
-                        )}
-                      </div>
-                    );
-                  })}
-                </>
-              )}
-              {field('旋转 °', item.angle, (angle) => update((i) => ({ ...i, angle })))}
-            </div>
-            <p>
-              单位 mm · {room ? '距墙 ' + distance(box, room.boundary.outer) : '中心越界'}
-              {Number.isFinite(near) ? ' · 距家具 ' + near : ''}
-            </p>
-            <div className="layout-grid">
-              <button onClick={() => update((i) => ({ ...i, angle: (i.angle + 90) % 360 }))}>旋转 90°</button>
-              <button
-                onClick={() => {
-                  const copies = selected.map((i) => ({ ...i, id: uuid(), x: i.x + 300, y: i.y + 300 }));
-                  change({ items: [...items, ...copies] });
-                  select(copies.map((i) => i.id));
-                }}
-              >
-                复制
-              </button>
-              <button onClick={remove}>删除</button>
-            </div>
-          </>
-        )}
         <h3>布局方案</h3>
         <select
           aria-label="切换布局"
@@ -342,6 +350,6 @@ export function useLayoutEditor(
       </div>
     );
   };
-  return { open, setOpen, panel, down, move, end, remove, reset, items, ids, pending, place, item };
+  return { open, setOpen, panel, canvasFields, down, move, end, remove, reset, items, ids, pending, place, item };
 }
 export type LayoutEditor = ReturnType<typeof useLayoutEditor>;

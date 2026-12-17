@@ -121,7 +121,9 @@ export function Tre({ roomId, plan, details, items, sunDirection, project, captu
     [engine, switchEngine] = useState('CYCLES');
   const [camera, setCamera] = useState(''),
     [detecting, check] = useState(false);
-  const [preset, quality] = useState(0),
+  const [tone, setTone] = useState('Khronos PBR Neutral');
+  const neutral = tone === 'Khronos PBR Neutral';
+  const [preset, quality] = useState(1),
     [revision, refresh] = useState(0);
   const chosen = jobs.find((j) => j.id === id);
   const devices = status?.report?.available;
@@ -172,7 +174,7 @@ export function Tre({ roomId, plan, details, items, sunDirection, project, captu
       data.forEach((value, key) => {
         settings[key] = ['format', 'device', 'tone'].includes(key) ? value : Number(value);
       });
-      for (const key of ['denoise', 'transparent', 'debug']) settings[key] = data.has(key);
+      for (const key of ['denoise', 'transparent', 'debug', 'fineDetail']) settings[key] = data.has(key);
       if (mode === 'day') settings.lighting = 0;
       if (mode === 'lamps') {
         Object.assign(settings, { environment: 0, sunStrength: 0, sunAltitude: 0, sunAzimuth: 0 });
@@ -292,7 +294,10 @@ export function Tre({ roomId, plan, details, items, sunDirection, project, captu
             {num('lighting', '光强倍率', 1, 0, 100, 0.1)}
             {num('kelvin', '色温 K · 0 原色', 0, 0, 20000, 100)}
           </>}
-          {num('exposure', '曝光 EV', daylight ? 1.5 : 0, -10, 10, 0.1)}
+          <div key={tone}>
+            {num('exposure', '曝光 EV', (daylight ? 1.5 : 0) - (neutral ? 0.7 : 0), -10, 10, 0.1)}
+            {neutral && num('whiteBalance', '白平衡 K', mode === 'mixed' ? 5400 : 6500, 1800, 10000, 50)}
+          </div>
         </div>
         <small>调整后点「开始渲染」查看效果。重新渲染快照沿用历史参数。</small>
         <h3>任务与历史 · {jobs.length}</h3>
@@ -387,11 +392,15 @@ export function Tre({ roomId, plan, details, items, sunDirection, project, captu
           {engine === 'CYCLES' ? (
             <>
               {num('samples', '最大采样', samples, 1, 1024)}
-              {num('threshold', '噪点阈值', 0.02, 0, 1, 0.001)}
+              {num('threshold', '噪点阈值', preset ? 0.01 : 0.02, 0, 1, 0.001)}
               {num('bounces', '反弹次数', 8, 0, 64)}
               <label>
                 降噪
                 <input name="denoise" type="checkbox" defaultChecked />
+              </label>
+              <label title="缩小像素滤波范围，降噪时使用材质颜色和法线辅助保留纹理">
+                保留材质细节
+                <input name="fineDetail" type="checkbox" defaultChecked />
               </label>
             </>
           ) : (
@@ -414,7 +423,8 @@ export function Tre({ roomId, plan, details, items, sunDirection, project, captu
         )}
         <label>
           色彩管理
-          <select name="tone">
+          <select name="tone" value={tone} onChange={event => setTone(event.target.value)}>
+            <option value="Khronos PBR Neutral">PBR 中性</option>
             <option>AgX</option>
             <option>Standard</option>
             <option>Filmic</option>

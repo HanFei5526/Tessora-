@@ -57,7 +57,8 @@ function validate({ settings: s, version, unit, axis, meshes, camera }) {
     ) ||
     s.samples > 1024 ||
     (s.bounces !== undefined && !Number.isInteger(s.bounces)) ||
-    !['AgX', 'Standard', 'Filmic'].includes(s.tone ?? 'AgX') ||
+    (s.fineDetail !== undefined && typeof s.fineDetail !== 'boolean') ||
+    !['Khronos PBR Neutral', 'AgX', 'Standard', 'Filmic'].includes(s.tone ?? 'AgX') ||
     !['CPU', 'AUTO', 'CUDA', 'OPTIX', 'HIP', 'METAL', 'ONEAPI'].includes(s.device ?? 'AUTO') ||
     !Object.hasOwn(extensions, s.format ?? 'PNG') ||
     typeof (s.format ?? 'PNG') !== 'string' ||
@@ -69,6 +70,7 @@ function validate({ settings: s, version, unit, axis, meshes, camera }) {
     ['bounces', 0, 64],
     ['taa', 1, 256],
     ['exposure', -10, 10],
+    ['whiteBalance', 1800, 10000],
     ['sunAzimuth', 0, 360],
     ['sunAltitude', 0, 90],
     ['sunStrength', 0, 100],

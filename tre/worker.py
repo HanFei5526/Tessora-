@@ -297,6 +297,14 @@ else:
     scene.cycles.use_denoising = cfg.get('denoise',True)
 scene.view_settings.exposure = cfg.get('exposure',0)
 scene.view_settings.view_transform = cfg.get('tone','AgX')
+if cfg.get('whiteBalance'):
+    scene.view_settings.use_white_balance = True
+    scene.view_settings.white_balance_temperature = cfg['whiteBalance']
+if cfg.get('fineDetail') and backend != 'EEVEE':
+    scene.cycles.pixel_filter_type = 'BLACKMAN_HARRIS'
+    scene.cycles.filter_width = 1.15
+    scene.cycles.denoising_input_passes = 'RGB_ALBEDO_NORMAL'
+    scene.cycles.denoising_prefilter = 'ACCURATE'
 cam.dof.use_dof = cfg.get('focus',0)>0
 cam.dof.focus_distance = cfg.get('focus',0)
 cam.dof.aperture_fstop = cfg.get('fstop',4)

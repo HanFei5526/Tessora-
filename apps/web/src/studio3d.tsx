@@ -19,6 +19,7 @@ import { Drawing } from './drawing';
 import './studio3d.css';
 
 type Props = {
+  tre?: {project:{id:string,name:string},back:()=>void,save:()=>void};
   history: (type: 'undo' | 'redo') => void;
   draft: Draft;
   scene: SceneData;
@@ -29,6 +30,7 @@ type Props = {
 };
 const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
 export default function Studio3D({
+  tre,
   history,
   draft,
   scene,
@@ -438,8 +440,11 @@ export default function Studio3D({
   );
   return (
     <div className={clean ? 'space3 pure' : 'space3'} role="region" aria-label="空间色彩预览">
+      {tre&&<Tre {...tre} ready={ready&&!loading&&!materialError&&pending===undefined}
+        preview={()=>canvas.current!.toDataURL('image/jpeg',.92)}
+        capture={async()=>({...await api.current!.capture(),sceneId:scene.id,planId:p.id,revision:p.revision,items,paint})}/>}
       <aside className="library">
-        <Tre capture={()=>api.current!.capture()}/><h3>空间索引</h3>{' '}
+        <h3>空间索引</h3>{' '}
         <div className="rooms">
           {p.rooms.map((v, i) => (
             <button key={v.id} onClick={() => locate(v.id)} aria-pressed={v.id === r.id && indoor}>

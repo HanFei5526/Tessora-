@@ -142,6 +142,7 @@ function Workbench() {
   const [aiOpen, setAiOpen] = useState(false);
   const [measure,setMeasure]=useState(false)
   const [inScene,enterScene]=useState(false)
+  const [showTre,openTre]=useState(false)
   const [studioMode, setStudioMode] = useState<StudioMode>('spatial');
   const [propertiesOpen, setPropertiesOpen] = useState(true);
   const narrowThreshold = 50;
@@ -217,7 +218,7 @@ function Workbench() {
     setProjects(await projectRepository.list());
   }
   function showProjectForm() {
-    enterScene(false);
+    openTre(false);enterScene(false);
     setProductPage('studio');
     setProjectName('');
     setProjectFormError('');
@@ -300,7 +301,7 @@ function Workbench() {
     return {version:4,mechanismVersion:1,fixtureId,draft,underlay,calibrateDistanceMm,assistantHistory};
   }
   function applyProject(value: ProjectFile) {
-    furniture.reset();enterScene(false)
+    furniture.reset();openTre(false);enterScene(false)
     cancelPending();
     setMultiSelection([]);
     setZoneResults({});
@@ -1315,7 +1316,7 @@ function Workbench() {
 
 
   function openStudioStage(mode: StudioMode) {
-    enterScene(false);
+    openTre(false);enterScene(false);
     if (productPage !== 'studio') setProductPage('studio');
     if (!activeProject.current) {
       showProjectForm();
@@ -1378,7 +1379,8 @@ function Workbench() {
               aria-pressed={!inScene && studioMode === 'spatial'} onClick={() => openStudioStage('spatial')}>空间建模</button>
             <button type="button" role="tab" aria-selected={!inScene && studioMode === 'tiling'}
               aria-pressed={!inScene && studioMode === 'tiling'} onClick={() => openStudioStage('tiling')}>铺贴设计</button>
-            <button type="button" role="tab" aria-selected={inScene} aria-pressed={inScene} onClick={()=>enterScene(true)}>空间色彩</button>
+            <button type="button" role="tab" aria-selected={inScene&&!showTre} aria-pressed={inScene&&!showTre} onClick={()=>{openTre(false);enterScene(true)}}>空间色彩</button>
+            <button type="button" role="tab" aria-selected={inScene&&showTre} aria-pressed={inScene&&showTre} onClick={()=>{openTre(true);enterScene(true)}}>渲染出图</button>
           </div>
         )}
         {productPage==='studio' && activeProject.current && <div className="header-history" aria-label="历史操作">
@@ -1402,7 +1404,7 @@ function Workbench() {
         <h2>空间色彩 · 基础预览</h2><p>请先在空间建模中绘制一个闭合房间，即可查看三维白模。</p>
         <button className="primary" onClick={()=>openStudioStage('spatial')}>去绘制房间</button>
       </section>}
-      {inScene&&scene&&draft.plan.rooms.length>0&&<Suspense fallback={<p>加载白模…</p>}><Studio3D history={history} scene={scene} recommendations={recommendations} initialRoom={(editingFurniture&&furniture.item?draft.plan.rooms.find(r=>inside([furniture.item.x,furniture.item.y],r.boundary)):selectedRoom)?.id} draft={draft} layers={Object.entries(currentZoneResults).map(([zoneId,result])=>({zoneId,tile:result.tile,materialEstimate:materialTextures[zoneId]?.layoutId===result.id&&materialTextures[zoneId]?.surfaceKey===surfaceRevision(draft.appliedPlans?.[zoneId]?.surfaces)?materialTextures[zoneId].estimate:undefined,tiles:result.tiles,surfaces:draft.appliedPlans?.[zoneId]?.surfaces,assignments:result.pattern?.assignments}))} change={changeScene}/></Suspense>}
+      {inScene&&scene&&draft.plan.rooms.length>0&&<Suspense fallback={<p>加载白模…</p>}><Studio3D tre={showTre&&activeProject.current?{project:{id:activeProject.current.id,name:activeProject.current.name},back:()=>openTre(false),save:()=>void projectAction('save')}:undefined} history={history} scene={scene} recommendations={recommendations} initialRoom={(editingFurniture&&furniture.item?draft.plan.rooms.find(r=>inside([furniture.item.x,furniture.item.y],r.boundary)):selectedRoom)?.id} draft={draft} layers={Object.entries(currentZoneResults).map(([zoneId,result])=>({zoneId,tile:result.tile,materialEstimate:materialTextures[zoneId]?.layoutId===result.id&&materialTextures[zoneId]?.surfaceKey===surfaceRevision(draft.appliedPlans?.[zoneId]?.surfaces)?materialTextures[zoneId].estimate:undefined,tiles:result.tiles,surfaces:draft.appliedPlans?.[zoneId]?.surfaces,assignments:result.pattern?.assignments}))} change={changeScene}/></Suspense>}
       <main inert={inScene} className="studio">
         {activeProject.current && <div className="left-stack">
           <section className="left-panel-card">

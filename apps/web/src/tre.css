@@ -1,0 +1,150 @@
+.tre {
+  position: fixed;
+  inset: 60px 0 0;
+  z-index: 10010;
+  display: grid;
+  grid-template-columns: clamp(204px, 17vw, 260px) minmax(0, 1fr) clamp(234px, 20vw, 300px);
+  grid-template-rows: minmax(0, 1fr) 46px;
+  background: #fff;
+  color: #212426;
+  font:
+    13px/1.5 system-ui,
+    sans-serif;
+  letter-spacing: 0.015em;
+}
+.treLeft,
+.treRight {
+  padding: 18px;
+  overflow: auto;
+}
+.tre h3 {
+  font-size: 13px;
+  border-top: 1px solid #dedfdf;
+  padding: 15px 0 3px;
+  margin: 18px 0 7px;
+}
+.treRight h3:first-child {
+  margin: 0;
+  border: 0;
+  padding-top: 0;
+}
+.tre label,
+.treCenter > div,
+.treBottom {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 37px;
+}
+.space3 .tre label {
+  display: flex;
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+  margin: 0;
+}
+.space3 .tre select,
+.space3 .tre input[type='number'] {
+  width: 49%;
+  max-width: 115px;
+  margin: 0;
+}
+.space3 .tre input[type='checkbox'] {
+  width: 16px;
+  margin: 0;
+}
+.treRight .treStart {
+  position: sticky;
+  bottom: 0;
+}
+.tre input,
+.tre select,
+.tre button {
+  border: 1px solid #dcdfdf;
+  background: white;
+  color: inherit;
+  border-radius: 4px;
+  padding: 6px 8px;
+  font: inherit;
+}
+.tre input[type='number'],
+.tre select {
+  width: 49%;
+  height: 30px;
+  padding: 3px 6px;
+}
+.tre button {
+  cursor: pointer;
+}
+.tre button:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+.tre button:hover,
+.tre button[aria-pressed='true'] {
+  background: #e5efef;
+}
+.treLeft button,
+.treRight button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  margin-top: 8px;
+}
+.treLeft img,
+.tre small {
+  width: 100%;
+  display: block;
+}
+.tre small {
+  color: #646c6d;
+}
+.tre .treStart,
+.tre .treStart:hover {
+  background: #163f3b;
+  color: white;
+  text-align: center;
+  padding: 12px;
+}
+.treCenter {
+  background: #eef0ef;
+  display: flex;
+  flex-direction: column;
+  padding: 14px 20px;
+  overflow: auto;
+}
+.treCenter b {
+  margin-right: auto;
+}
+.treCenter figure {
+  margin: 16px 0;
+  display: grid;
+  place-items: center;
+  min-height: 160px;
+  flex: 1;
+  position: relative;
+}
+.treCenter img {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.treCenter pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 180px;
+  overflow: auto;
+}
+.treCenter p {
+  color: #a14c20;
+}
+.treBottom {
+  grid-column: 1/-1;
+  border-top: 1px solid #dee1e1;
+  padding: 0 18px;
+  font-variant-numeric: tabular-nums;
+}
+.treBottom output {
+  margin-right: auto;
+}

@@ -1,24 +1,395 @@
-import {useState} from 'react'
-async function request(path:string,body?:string){
-  const r=await fetch('/tre/'+path,{method:body?'POST':'GET',body,headers:{'X-TRE':'1'}})
-  if(!r.ok)throw Error(await r.text())
-  return r
+import { useEffect, useState } from 'react';
+import './tre.css';
+
+type Project = { id: string; name: string };
+type Job = {
+  id: string;
+  project?: Project;
+  state: string;
+  device?: string;
+  start: number;
+  end?: number;
+  notice?: string;
+  error?: string;
+  log: string;
+  sample?: string;
+  settings: { width: number; height: number; format: string; engine: string };
+};
+type Status = { version: string; checking: boolean; report?: { available: Record<string, string[]> } };
+type Props = {
+  project: Project;
+  capture: () => Promise<object>;
+  ready: boolean;
+  preview: () => string;
+  back: () => void;
+  save: () => void;
+};
+const presets = [
+  ['草稿', 1280, 720, 32, 8],
+  ['标准', 1920, 1080, 128, 16],
+  ['高清', 2560, 1440, 256, 32],
+  ['超高清', 3840, 2160, 512, 64],
+  ['极致', 7680, 4320, 1024, 128],
+] as const;
+const states: Record<string, string> = {
+  CREATED: '已创建',
+  VALIDATING: '校验场景',
+  PREPARING: '校验运行环境',
+  QUEUED: '排队中',
+  RENDERING: '渲染中',
+  POST_PROCESSING: '保存图像',
+  COMPLETED: '已完成',
+  FAILED: '失败',
+  CANCELLED: '已取消',
+};
+async function request(path: string, method = 'GET', body?: string | Blob) {
+  const r = await fetch('/tre/' + path, { method, body, headers: { 'X-TRE': '1' } });
+  if (!r.ok) throw Error((await r.text()).slice(0, 300));
+  return r;
 }
-export function Tre({capture}:{capture:()=>object}){
- const [status,set]=useState(''),[image,show]=useState('')
- async function render(){
-  try{
-   set('准备中')
-   let j=await (await request('jobs',JSON.stringify({...await capture(),settings:{width:480,height:270,samples:4}}))).json()
-   while(!['COMPLETED','FAILED'].includes(j.state)){
-    set(j.state)
-    await new Promise(r=>setTimeout(r,500))
-    j=await (await request(j.id)).json()
-   }
-   if(j.state==='FAILED')throw Error(j.log)
-   show(URL.createObjectURL(await (await request(j.id+'/image')).blob()))
-   set(j.state)
-  }catch(e){set(String(e))}
- }
- return <section className="tre"><button onClick={render}>开始渲染</button><output>{status}</output>{image&&<img src={image}/>}</section>
+const message = (error: unknown) =>
+  error instanceof SyntaxError ? '请使用 Tessora 本地渲染服务启动工作台' : String(error);
+function Picture({ path, alt }: { path: string; alt: string }) {
+  const [url, set] = useState('');
+  useEffect(() => {
+    let active = true,
+      src = '';
+    request(path)
+      .then((r) => r.blob())
+      .then((blob) => {
+        if (active) {
+          src = URL.createObjectURL(blob);
+          set(src);
+        }
+      })
+      .catch(() => set(''));
+    return () => {
+      active = false;
+      URL.revokeObjectURL(src);
+    };
+  }, [path]);
+  return url ? <img src={url} alt={alt} /> : <span>读取图像…</span>;
+}
+async function encode(input: object) {
+  const { images, ...rest } = input as { images: Record<string, { image: HTMLImageElement; source: string }> };
+  const maps: Record<string, { bitmap: ImageBitmap; source: string }> = {};
+  const worker = new Worker(new URL('./tre-encode.ts', import.meta.url), { type: 'module' });
+  try {
+    for (const [key, { image, source }] of Object.entries(images)) {
+      try {
+        maps[key] = { bitmap: await createImageBitmap(image), source };
+      } catch (e) {
+        throw Error(source + ' ' + String(e));
+      }
+    }
+    return await new Promise<Blob>((resolve, reject) => {
+      worker.onmessage = ({ data }) => (data.error ? reject(Error(data.error)) : resolve(data.body));
+      worker.onerror = (e) => reject(Error(e.message));
+      worker.postMessage(
+        { ...rest, images: maps },
+        Object.values(maps).map((m) => m.bitmap),
+      );
+    });
+  } finally {
+    worker.terminate();
+    for (const { bitmap } of Object.values(maps)) bitmap.close();
+  }
+}
+export function Tre({ project, capture, ready, preview, back, save }: Props) {
+  const [jobs, list] = useState<Job[]>([]),
+    [id, select] = useState(''),
+    [status, update] = useState<Status>();
+  const [busy, setBusy] = useState(''),
+    [error, fail] = useState(''),
+    [engine, switchEngine] = useState('CYCLES');
+  const [camera, setCamera] = useState(''),
+    [detecting, check] = useState(false);
+  const [preset, quality] = useState(0),
+    [revision, refresh] = useState(0);
+  const chosen = jobs.find((j) => j.id === id);
+  const devices = status?.report?.available;
+  useEffect(() => {
+    if (ready) setCamera(preview());
+  }, [ready]);
+  useEffect(() => {
+    let active = true,
+      timer = 0;
+    async function poll() {
+      try {
+        const all: Job[] = await (await request('jobs')).json();
+        const service: Status = await (await request('status')).json();
+        if (active) {
+          list(all.filter((j) => j.project?.id === project.id));
+          update(service);
+        }
+      } catch (e) {
+        if (active) fail(message(e));
+      }
+      if (active) timer = window.setTimeout(poll, 1200);
+    }
+    void poll();
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [project.id, revision]);
+  async function run(path: string, method: string, body?: string | Blob) {
+    try {
+      fail('');
+      setBusy('正在提交');
+      const result = await (await request(path, method, body)).json();
+      if (result.id) select(method === 'DELETE' && result.end ? '' : result.id);
+      refresh((n) => n + 1);
+    } catch (e) {
+      fail(message(e));
+    } finally {
+      setBusy('');
+    }
+  }
+  async function submit(form: HTMLFormElement) {
+    try {
+      setBusy('提取场景');
+      fail('');
+      const data = new FormData(form),
+        settings: Record<string, unknown> = { engine };
+      data.forEach((value, key) => {
+        settings[key] = ['format', 'device', 'tone'].includes(key) ? value : Number(value);
+      });
+      for (const key of ['denoise', 'transparent', 'debug']) settings[key] = data.has(key);
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      const scene = await capture();
+      setBusy('编码场景');
+      await run('jobs', 'POST', await encode({ ...scene, project, settings }));
+    } catch (e) {
+      fail(message(e));
+      setBusy('');
+    }
+  }
+  async function download() {
+    if (!chosen) return;
+    try {
+      const url = URL.createObjectURL(await (await request(chosen.id + '/export')).blob());
+      const a = document.createElement('a');
+      a.href = url;
+      a.download =
+        project.name +
+        '-' +
+        chosen.id.slice(0, 8) +
+        '.' +
+        ({ OPEN_EXR: 'exr', JPEG: 'jpg', PNG: 'png' }[chosen.settings.format] ?? 'png');
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 15000);
+    } catch (e) {
+      fail(message(e));
+    }
+  }
+  const num = (name: string, label: string, value: number, min: number, max: number, step = 1) => (
+    <label>
+      {label}
+      <input type="number" name={name} required defaultValue={value} min={min} max={max} step={step} />
+    </label>
+  );
+  const [, width, height, samples, taa] = presets[preset];
+  return (
+    <form
+      className="tre"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void submit(e.currentTarget);
+      }}
+    >
+      <div className="treLeft">
+        <strong>{project.name}</strong>
+        <button type="button" onClick={save}>
+          保存项目
+        </button>
+        <h3>相机</h3>
+        <button type="button" onClick={back}>
+          ← 返回调整视角
+        </button>
+        {num('focus', '对焦距离 m', 0, 0, 1000, 0.1)}
+        {num('fstop', '光圈 ƒ', 4, 0.5, 64, 0.1)}
+        {num('sensor', '传感器高 mm', 24, 5, 100)}
+        <h3>灯光与环境</h3>
+        {num('lighting', '光强倍率', 1, 0, 100, 0.1)}
+        {num('kelvin', '色温 K · 0 原色', 0, 0, 20000, 100)}
+        {num('environment', '环境亮度', 1, 0, 100, 0.1)}
+        {num('rotation', '环境旋转 °', 0, -360, 360)}
+        <h3>任务与历史 · {jobs.length}</h3>
+        {jobs.map((j) => (
+          <button
+            type="button"
+            key={j.id}
+            aria-pressed={j.id === id}
+            onClick={() => {
+              select(j.id);
+              fail('');
+            }}
+          >
+            {j.state === 'COMPLETED' && <Picture path={j.id + '/thumb'} alt="缩略图" />}
+            {states[j.state]} · {j.settings.width} × {j.settings.height}
+            <small>{new Date(j.start).toLocaleString()}</small>
+          </button>
+        ))}
+      </div>
+      <div className="treCenter">
+        <div>
+          <b>{chosen?.state === 'COMPLETED' ? '渲染结果' : '当前相机预览'}</b>
+          {chosen && (
+            <button type="button" onClick={() => select('')}>
+              当前相机
+            </button>
+          )}
+          {chosen?.end && (
+            <button type="button" onClick={() => run(chosen.id + '/retry', 'POST')}>
+              重新渲染快照
+            </button>
+          )}
+          {chosen?.state === 'COMPLETED' && (
+            <button type="button" onClick={download}>
+              保存图像 · {chosen.settings.format}
+            </button>
+          )}
+          {chosen?.end && (
+            <button
+              type="button"
+              onClick={() => {
+                if (confirm('永久删除这条任务及图像？')) void run(chosen.id, 'DELETE');
+              }}
+            >
+              删除
+            </button>
+          )}
+        </div>
+        <figure>
+          {chosen?.state === 'COMPLETED' ? (
+            <Picture key={chosen.id} path={chosen.id + '/image'} alt="渲染结果" />
+          ) : camera ? (
+            <img src={camera} alt="当前相机" />
+          ) : (
+            '等待场景加载'
+          )}
+        </figure>
+        {chosen?.notice && <p>{chosen.notice}</p>}
+        {chosen?.log && (
+          <details open={chosen.state === 'FAILED'}>
+            <summary>运行日志</summary>
+            <pre>{chosen.log}</pre>
+          </details>
+        )}
+        {(error || chosen?.error) && <p role="alert">{error || chosen?.error}</p>}
+      </div>
+      <div className="treRight">
+        <h3>渲染设置</h3>
+        <label>
+          引擎
+          <select value={engine} onChange={(e) => switchEngine(e.target.value)}>
+            <option value="CYCLES">Cycles</option>
+            <option disabled={!devices?.EEVEE} value="EEVEE">
+              Eevee
+            </option>
+          </select>
+        </label>
+        <label>
+          质量
+          <select value={preset} onChange={(e) => quality(+e.target.value)}>
+            {presets.map(([name], i) => (
+              <option key={name} value={i}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div key={preset}>
+          {num('width', '宽度 px', width, 16, 8192)}
+          {num('height', '高度 px', height, 16, 8192)}
+          {engine === 'CYCLES' ? (
+            <>
+              {num('samples', '最大采样', samples, 1, 1024)}
+              {num('threshold', '噪点阈值', 0.02, 0, 1, 0.001)}
+              {num('bounces', '反弹次数', 8, 0, 64)}
+              <label>
+                降噪
+                <input name="denoise" type="checkbox" defaultChecked />
+              </label>
+            </>
+          ) : (
+            num('taa', '抗锯齿采样', taa, 1, 256)
+          )}
+        </div>
+        {engine === 'CYCLES' && (
+          <label>
+            设备
+            <select name="device">
+              <option value="AUTO">自动</option>
+              <option>CPU</option>
+              {Object.keys(devices ?? {})
+                .filter((k) => !['CPU', 'EEVEE'].includes(k))
+                .map((k) => (
+                  <option key={k}>{k}</option>
+                ))}
+            </select>
+          </label>
+        )}
+        {num('exposure', '曝光 EV', 0, -10, 10, 0.1)}
+        <label>
+          色彩管理
+          <select name="tone">
+            <option>AgX</option>
+            <option>Standard</option>
+            <option>Filmic</option>
+          </select>
+        </label>
+        <label>
+          格式
+          <select name="format">
+            <option>PNG</option>
+            <option>JPEG</option>
+            <option>OPEN_EXR</option>
+          </select>
+        </label>
+        <label>
+          透明背景
+          <input name="transparent" type="checkbox" />
+        </label>
+        <label>
+          调试 .blend
+          <input name="debug" type="checkbox" />
+        </label>
+        <h3>Runtime · {status?.version ?? '连接中'}</h3>
+        <small>
+          {devices ? Object.keys(devices).join(' · ') : '首次使用自动安装并检测'}
+          {devices && !devices.EEVEE ? ' · Eevee 不可用，请用 Cycles' : ''}
+        </small>
+        <button
+          type="button"
+          disabled={detecting || status?.checking}
+          onClick={async () => {
+            check(true);
+            await run('status', 'POST');
+            check(false);
+          }}
+        >
+          {detecting || status?.checking ? '正在检测…' : '校验并检测设备'}
+        </button>
+        <button className="treStart" disabled={!ready || !!busy || !status || detecting || status.checking}>
+          开始渲染
+        </button>
+      </div>
+      <div className="treBottom">
+        <output>{busy || (chosen ? states[chosen.state] : '就绪')}</output>
+        {chosen && (
+          <>
+            {chosen.settings.engine} · {chosen.device ?? '等待设备'}　{chosen.sample}　
+            {Math.floor(((chosen.end ?? Date.now()) - chosen.start) / 1000)} 秒
+            {!chosen.end && (
+              <button type="button" onClick={() => run(chosen.id + '/cancel', 'POST')}>
+                取消渲染
+              </button>
+            )}
+          </>
+        )}
+      </div>
+    </form>
+  );
 }

@@ -418,7 +418,7 @@ export function viewport(
       let data:ReturnType<typeof snapshot>|undefined
       if(pipeline&&options&&options.stage!=='A') pipeline.draw(camera,lens,current,options,()=>{data=snapshot(scene,camera)})
       const env=pipeline?.sky()
-      const sky=env?Array.from(env.image.data as Float32Array):undefined
+      const sky=env?.image.data
       return {...(data??snapshot(scene,camera)),sky,tiles:current.map(v=>({zoneId:v.zoneId,spec:v.tile})),lens}
     },
     configure,

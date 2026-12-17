@@ -73,6 +73,8 @@ def material(m, rec, mesh):
             raw = b64decode(job['images'][key],validate=True)
             if not raw.startswith(b'\x89PNG\r\n\x1a\n'):
                 raise ValueError('invalid PNG')
+            if any(not 0 < int.from_bytes(raw[i:i+4],'big') <= 8192 for i in (16,20)):
+                raise ValueError('invalid texture size')
             path.write_bytes(raw)
             image = bpy.data.images.load(str(path))
             image.colorspace_settings.name = space
@@ -169,6 +171,19 @@ for rec in job['meshes']:
         expected = Vector([sum(a[4*k+i]*v[k] for k in range(3)) + a[12+i]*.001 for i in range(3)])
         if (obj.matrix_world @ Vector(v) - expected).length > .0001:
             raise ValueError('world transform mismatch ' + rec['id'])
+    if rec.get('clip'):
+        import bmesh
+        bm = bmesh.new()
+        bm.from_mesh(mesh)
+        for x,y,z,d in rec['clip']:
+            normal = Vector((x,y,z))
+            world_matrix = obj.matrix_world
+            local_origin = world_matrix.inverted() @ (-normal*d*.001)
+            local_normal = world_matrix.to_3x3().transposed() @ normal
+            bmesh.ops.bisect_plane(bm, geom=list(bm.verts)+list(bm.edges)+list(bm.faces),
+                                   plane_co=local_origin, plane_no=local_normal, clear_inner=True)
+        bm.to_mesh(mesh)
+        bm.free()
 print('TRE meshes', len(job['meshes']), 'instances', len({m['instance']['id'] for m in job['meshes'] if m.get('instance')}))
 
 scene.world = bpy.data.worlds.new('Sky')
@@ -226,6 +241,7 @@ scene.camera = place(cam, view)
 proj = view['projection']
 cam.sensor_fit = 'VERTICAL'
 cam.clip_start = .001
+cam.clip_end = 10000
 if view['type'] == 'OrthographicCamera':
     cam.type = 'ORTHO'
     cam.ortho_scale = 2 / proj[5] * .001
@@ -258,7 +274,9 @@ if cam.type == 'PERSP':
 # Match vertical field of view even when output aspect is intentionally changed.
 projection = scene.camera.calc_matrix_camera(bpy.context.evaluated_depsgraph_get(),x=r.resolution_x,y=r.resolution_y)
 scale = .001 if cam.type == 'ORTHO' else 1
-if abs(projection[1][1]*scale - proj[5]) > 1e-4 or abs(projection[1][2]-proj[9])>1e-4:
+expected_x = proj[5]*r.resolution_y/r.resolution_x
+if (abs(projection[1][1]*scale - proj[5]) > 1e-4 or
+        abs(projection[0][0]*scale - expected_x)>1e-4 or abs(projection[1][2]-proj[9])>1e-4):
     raise ValueError('Camera projection mismatch')
 fmt = cfg.get('format','PNG')
 r.image_settings.file_format = fmt

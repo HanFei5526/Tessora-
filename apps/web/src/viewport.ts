@@ -1,3 +1,4 @@
+import {snapshot} from './tre-export'
 import { editor, tag, expandInstances } from './finishes';
 import { catalog } from './catalog';
 import * as T from 'three';
@@ -397,6 +398,10 @@ export function viewport(
     render();
   }
   return {
+    capture() {
+      if([...nodes.values()].some(n=>!n.children.length)||!camera)throw Error('场景资源尚未就绪')
+      return snapshot(scene,camera)
+    },
     configure,
     finish,
     update,

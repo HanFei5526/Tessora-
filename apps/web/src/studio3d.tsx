@@ -5,6 +5,7 @@ function materialName(v?: Binding) {
   return typeof v === 'object' ? lookup(v.asset)?.name : typeof v === 'number' ? samples[v]?.[0] : undefined;
 }
 import { samples, type Slot, type Paint } from './finishes';
+import {Tre} from './tre'
 import { useEffect, useRef, useState, useMemo } from 'react';
 import type { Draft } from './workspace';
 import type { ZoneTileLayer } from './plan-preview';
@@ -437,7 +438,7 @@ export default function Studio3D({
   return (
     <div className={clean ? 'space3 pure' : 'space3'} role="region" aria-label="空间色彩预览">
       <aside className="library">
-        <h3>空间索引</h3>{' '}
+        <Tre capture={()=>api.current!.capture()}/><h3>空间索引</h3>{' '}
         <div className="rooms">
           {p.rooms.map((v, i) => (
             <button key={v.id} onClick={() => locate(v.id)} aria-pressed={v.id === r.id && indoor}>

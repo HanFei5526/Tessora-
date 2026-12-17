@@ -2,6 +2,10 @@ import * as T from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { DenoiseMaterial, WebGLPathTracer } from 'three-gpu-pathtracer';
 
+declare module 'three-gpu-pathtracer' {
+  interface WebGLPathTracer { readonly isCompiling: boolean }
+}
+
 export type PathTraceStatus = {
   supported: boolean;
   active: boolean;

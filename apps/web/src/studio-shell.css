@@ -1,0 +1,127 @@
+:root {
+  --bg:#f5f5f3; --canvas:var(--bg); --canvas-dot:#d9d9d6;
+  --border:#e1e2e4; --border-glass:var(--border); --border-strong:#c6cad0;
+  --surface-glass:var(--surface); --surface-glass-strong:var(--surface);
+  --surface-control:var(--surface); --surface-card:var(--surface);
+  --text-primary:#202124; --text-secondary:#62666c; --text-tertiary:#676b71;
+  --accent:#4869b4; --accent-hover:#375799; --accent-soft:#e8edf7; --accent-ink:#38599f;
+  --radius-sm:4px; --radius-md:6px; --radius-lg:8px;
+  --glass-highlight:0 0 transparent; --shadow-float:0 2px 6px #20212408;
+  --font-sans:Inter,"Source Han Sans SC","Noto Sans SC","Microsoft YaHei",sans-serif;
+  --header:64px;
+}
+#root :focus-visible {outline:2px solid var(--accent);outline-offset:-2px}
+.product-header {height:var(--header);background:white;backdrop-filter:none;box-shadow:none}
+.product-brand strong {font-size:23px;letter-spacing:-1px;font-weight:700}
+.product-brand strong span {color:var(--accent)}
+.product-brand small,.dashboard small {font-size:11px;letter-spacing:1.5px;color:var(--text-secondary)}
+.product-header .primary-pill,.dashboard .primary,.studio .primary,.tre .treStart {background:var(--text-primary);color:white;border-radius:5px}
+.dashboard.product-pages {display:grid;grid-template-columns:200px minmax(0,1fr);height:calc(100dvh - var(--header));max-width:none;padding:0;background:var(--bg)}
+.dashboard nav {padding:36px 16px;border-right:1px solid var(--border);background:white;position:sticky;top:0;height:calc(100dvh - var(--header))}
+.dashboard nav small {display:block;margin:0 12px 24px}
+.dashboard nav button {display:flex;align-items:center;gap:12px;width:100%;padding:11px 12px;margin:6px 0;font-size:14px}
+.dashboard nav [aria-current],.workflow-tabs button[aria-selected=true],.studio .canvas-tools button[aria-pressed=true] {background:var(--accent-soft);color:var(--accent-ink);box-shadow:none}
+.dashboard>article {width:min(100%,1200px);margin:auto;padding:40px;min-width:0}
+.dashboard h1 {font-size:34px;font-weight:650;margin:8px 0}
+.dashboard h2 {font-size:17px;font-weight:600}
+.dashboard .page-section-heading {margin-bottom:12px}
+.stage-target {margin:0;overflow-wrap:anywhere}
+.stage-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:32px 0}
+.dashboard .stage-card {position:relative;background:white;border:1px solid var(--border);padding:24px;text-align:left;min-height:164px;border-radius:8px;display:block;white-space:normal}
+.dashboard .stage-card:hover {border-color:#aab9d8;background:#f9fbff}
+.stage-card svg {position:absolute;right:5%;width:26%;top:50%;transform:translateY(-50%)}
+.stage-card small {color:var(--accent-ink);font-weight:600}
+.stage-card b {display:block;font-size:22px;margin:14px 0 10px;font-weight:600}
+.stage-card b span {font-weight:400;font-size:18px}
+.stage-card>span {display:block;color:var(--text-secondary);font-size:13px;max-width:72%;line-height:1.6}
+.dashboard .project-empty {background:white;border:1px solid var(--border);color:var(--text-secondary);padding:24px}
+.asset-grid {display:grid;grid-template-columns:repeat(auto-fill,minmax(172px,1fr));gap:16px;margin-top:24px}
+.asset-grid figure {margin:0;padding:12px;border:1px solid var(--border);border-radius:8px;background:white}
+.asset-grid img {display:block;width:100%;aspect-ratio:1.3;object-fit:contain;margin-bottom:12px}
+.workflow-header .product-brand small {display:none}
+.workflow-tabs {position:static;transform:none;background:none;border:none;gap:6px;margin-inline:auto}
+.workflow-tabs button {border-radius:5px;min-height:36px}
+.workflow-header .product-breadcrumb {flex:0 1 auto;max-width:24vw}
+.workbench-shell {height:calc(100dvh - var(--header))}
+.workbench-shell .tre {top:var(--header)}
+.workbench-shell :is(.space3,.tre) {font-family:var(--font-sans);color:var(--text-primary)}
+.studio :is(.canvas-tools,.left-panel-card,.inspector-frame,.canvas-footer) {backdrop-filter:none;background:white;border-color:var(--border)}
+.studio :is(.canvas-tools,.canvas-footer,.chip,.canvas-zoom-bar) {border-radius:5px}
+@media(max-width:1100px){
+  .dashboard.product-pages {grid-template-columns:164px minmax(0,1fr)}
+  .dashboard>article {padding:24px}
+  .stage-card svg {width:22%}
+  .dashboard .stage-card {padding:16px}
+  .workflow-header .product-breadcrumb {display:none}
+}
+@media(max-width:800px){
+  .dashboard.product-pages {display:block}
+  .dashboard nav {display:flex;padding:6px;overflow:auto;height:auto;z-index:1;border-bottom:1px solid var(--border)}
+  .dashboard nav small,.product-brand small {display:none}
+  .dashboard nav button {white-space:nowrap;margin:0;justify-content:center}
+  .stage-grid {grid-template-columns:1fr}
+  .dashboard .page-section-heading {flex-wrap:wrap}
+  .dashboard h1 {font-size:28px}
+  .workflow-header {overflow-x:auto}
+  .workflow-header>* {flex-shrink:0;white-space:nowrap}
+  .workflow-header .product-home-link {display:block}
+  .workflow-tabs {gap:0}
+}
+
+.studio .canvas-area {background:radial-gradient(var(--canvas-dot) 1px,transparent 1px) 0 0/20px 20px var(--canvas)}
+.studio .plan.paper {background:transparent!important}
+.panel-switch,.no-project .tool-rail {display:none}
+.tool-rail {position:absolute;z-index:19;display:flex;background:white;border-right:1px solid var(--border);align-items:center;gap:6px;inset:0 auto 0 0;flex-direction:column;padding:14px 8px;overflow:auto}
+.tool-rail button {display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:58px;min-height:48px;font-size:11px;padding:4px}
+.tool-rail button::after {content:attr(aria-label)}
+.tool-rail button[aria-pressed=true] {background:var(--accent-soft);color:var(--accent-ink)}
+.tool-rail .tool-divider {height:1px;width:44px}
+.studio .canvas-tool-row:empty {display:none}
+@media(min-width:961px){
+  .studio .left-stack {left:88px;width:210px}
+  .studio .canvas-tools {left:310px;transform:none;max-width:calc(100% - 650px)}
+  .studio .canvas-subbar {left:0;right:auto;max-width:calc(100vw - 650px)}
+  .studio .inspector-stack {right:0;top:0;max-height:100%;height:100%}
+  .studio .inspector-frame {height:100%;border-radius:0;border-width:0 0 0 1px;box-shadow:none}
+  .studio .canvas-footer {left:75px;right:304px;bottom:0;padding:6px 12px;border-radius:0;border-top:1px solid var(--border)}
+  .studio .left-stack {max-height:calc(100% - 72px)}
+}
+@media(max-width:960px){
+  .tool-rail {inset:0 0 auto;flex-direction:row;padding:4px 8px;gap:2px;border-bottom:1px solid var(--border)}
+  .tool-rail button {min-width:36px;min-height:32px}
+  .tool-rail button::after {display:none}
+  .tool-rail .tool-divider {width:1px;height:20px}
+  .studio .canvas-tools {top:48px;z-index:17}
+  .studio .canvas-tools .canvas-subbar {right:auto;left:50%;transform:translateX(-50%);animation:none}
+  .panel-switch {display:block;position:fixed;right:12px;top:calc(var(--header) + 6px);background:white;border:1px solid var(--border);z-index:10020}
+  .workbench-shell .tre,.workbench-shell .space3:not(.pure) {grid-template-columns:minmax(0,1fr);padding-top:42px}
+  .workbench-shell :is(.treLeft,.treRight,.space3:not(.pure)>.library,.space3:not(.pure)>.materials) {display:none}
+  .workbench-shell[data-panel=true] :is(.treLeft,.treRight,.space3:not(.pure)>.library,.space3:not(.pure)>.materials) {display:block;position:absolute;top:42px;bottom:46px;width:50%;z-index:100;background:white;overflow:auto;padding:10px}
+  .workbench-shell :is(.treLeft,.library) {left:0}
+  .workbench-shell :is(.treRight,.materials) {right:0}
+  .workbench-shell .treBottom {overflow:auto;white-space:nowrap}
+}
+.workbench-shell .space3 :is(.modeSwitch,.lensbar button,.tre button,.tre input,.tre select) {border-radius:5px}
+.workbench-shell .space3 .modeSwitch button[aria-pressed=true] {background:var(--accent-soft);color:var(--accent-ink)}
+.workbench-shell .treCenter {background:var(--canvas);border-inline:1px solid var(--border)}
+.workbench-shell .tre .treStart {position:static;margin-top:12px;background:var(--text-primary);color:white}
+.workbench-shell .tre .treStart:hover:not(:disabled) {background:var(--accent)}
+.tool-rail [aria-label="画铺贴矩形"]::after {content:"矩形范围"}
+.tool-rail [aria-label="画铺贴多边形"]::after {content:"多边形"}
+@media(min-width:1101px){
+  .workflow-header .workflow-tabs {position:absolute;left:50%;transform:translateX(-50%)}
+  .workflow-header .header-history {margin-left:auto}
+  .workflow-header .product-breadcrumb {max-width:calc(50% - 330px)}
+}
+@media(max-width:960px){
+  .tool-rail button::after {display:none}
+  .workbench-shell .space3:has(.tre) :is(.library,.materials) {visibility:hidden}
+}
+@media(max-width:720px){
+  .workflow-header .product-home-link {display:none}
+  .workflow-header .header-history {display:flex}
+  .workflow-header {scrollbar-width:thin}
+  .dashboard>article {padding:20px 16px}
+  .stage-grid {margin:20px 0}
+  .stage-card svg {top:60%}
+}

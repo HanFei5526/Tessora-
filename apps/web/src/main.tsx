@@ -50,6 +50,8 @@ import { StudioIcon } from './studio-icon';
 import { MaterialEstimatePanel } from './material-estimate-panel';
 import { ProjectMaterialSummary } from './project-material-summary';
 import './styles.css';
+import './studio-shell.css';
+import { stages, type Stage } from './studio-navigation';
 
 type StudioMode = 'spatial' | 'tiling';
 type DrawKind = 'wall' | 'net-rect' | 'net-poly' | 'exclusion' | 'column' | 'zone-rect' | 'zone-poly' | 'calibrate';
@@ -141,6 +143,7 @@ function Workbench() {
   const [productPage, setProductPage] = useProductNavigation();
   const [aiOpen, setAiOpen] = useState(false);
   const [measure,setMeasure]=useState(false)
+  const [panelVisible,showPanel]=useState(false);
   const [inScene,enterScene]=useState(false)
   const [showTre,openTre]=useState(false)
   const [studioMode, setStudioMode] = useState<StudioMode>('spatial');
@@ -217,7 +220,40 @@ function Workbench() {
     if (activeProject.current?.id === current?.id) activeProject.current = saved;
     setProjects(await projectRepository.list());
   }
+  const [storageReady, setStorageReady] = useState(false);
+  const requestedStage = useRef<Stage>('spatial');
+  function launchStage(stage: Stage) {
+    setProjectFormOpen(false);
+    if (stage === 'spatial' || stage === 'tiling') openStudioStage(stage);
+    else {
+      setProductPage('studio');
+      openTre(stage === 'render');
+      enterScene(true);
+    }
+  }
+  const [pendingStage,queueStage] = useState<Stage>();
+  useEffect(()=>{
+    if (!pendingStage || !storageReady) return;
+    queueStage(undefined);
+    startStage(pendingStage);
+  },[pendingStage,storageReady]);
+  function startStage(stage: Stage) {
+    if (!activeProject.current) {
+      const recent = projects.filter(p=>!p.deletedAt).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt))[0];
+      if (!recent) {
+        showProjectForm();
+        requestedStage.current = stage;
+        return;
+      }
+      void manageProject('open', recent).then(()=>{
+        if (activeProject.current?.id === recent.id) queueStage(stage);
+      });
+      return;
+    }
+    launchStage(stage);
+  }
   function showProjectForm() {
+    requestedStage.current = 'spatial';
     openTre(false);enterScene(false);
     setProductPage('studio');
     setProjectName('');
@@ -249,8 +285,11 @@ function Workbench() {
       applyProject(empty);
       savedContent.current = JSON.stringify(empty);
       setProjects(await projectRepository.list());
-      setStudioMode('spatial');
-      switchCanvasTool('wall');
+      const stage = requestedStage.current;
+      setStudioMode(stage === 'tiling' ? 'tiling' : 'spatial');
+      switchCanvasTool(stage === 'spatial' ? 'wall' : 'select');
+      openTre(stage === 'render');
+      enterScene(stage === 'color' || stage === 'render');
       setProjectFormOpen(false);
       setSaveNotice('已保存');
       setStatus('项目已创建，请在此项目内绘制户型和房间。');
@@ -289,7 +328,6 @@ function Workbench() {
       setProjects(await projectRepository.list());
     } catch (error) { setStatus(error instanceof Error ? error.message : '项目操作失败'); }
   }
-  const [storageReady, setStorageReady] = useState(false);
   const [saveNotice, setSaveNotice] = useState('正在读取本地项目…');
   const savedContent = useRef('');
   const storageQueue = useRef(Promise.resolve());
@@ -1366,7 +1404,7 @@ function Workbench() {
       </dialog>
       <input ref={importInputRef} type="file" accept=".json,.tessora.json" hidden onChange={importProjectJson} />
       <nav className={`product-header ${productPage === 'studio' ? 'workflow-header' : ''}`} aria-label="产品导航">
-        <button className="product-brand" onClick={()=>setProductPage('home')}><span className="product-mark" aria-hidden="true"><i/><i/><i/><i/></span>tessora <small>序格</small></button>
+        <button className="product-brand" title="返回工作台" onClick={()=>setProductPage('home')}><strong>Tessora<span>.</span></strong><small>序格 / STUDIO 2.0</small></button>
         <div className="product-breadcrumb">{productPage==='studio' ? <>
           <button onClick={()=>{void projectRepository.list().then(setProjects);setProductPage('projects');}}>我的项目</button>
           <span>/</span>
@@ -1375,12 +1413,11 @@ function Workbench() {
         </> : null}</div>
         {((productPage === 'studio' && activeProject.current)) && (
           <div className="mode-switch workflow-tabs" role="tablist" aria-label="设计阶段">
-            <button type="button" role="tab" aria-selected={!inScene && studioMode === 'spatial'}
-              aria-pressed={!inScene && studioMode === 'spatial'} onClick={() => openStudioStage('spatial')}>空间建模</button>
-            <button type="button" role="tab" aria-selected={!inScene && studioMode === 'tiling'}
-              aria-pressed={!inScene && studioMode === 'tiling'} onClick={() => openStudioStage('tiling')}>铺贴设计</button>
-            <button type="button" role="tab" aria-selected={inScene&&!showTre} aria-pressed={inScene&&!showTre} onClick={()=>{openTre(false);enterScene(true)}}>空间色彩</button>
-            <button type="button" role="tab" aria-selected={inScene&&showTre} aria-pressed={inScene&&showTre} onClick={()=>{openTre(true);enterScene(true)}}>渲染出图</button>
+            {stages.map(({id,name}) => {
+              const selected = id === (inScene ? showTre ? 'render' : 'color' : studioMode);
+              return <button key={id} type="button" role="tab" aria-selected={selected}
+                aria-pressed={selected} onClick={()=>launchStage(id)}>{name}</button>;
+            })}
           </div>
         )}
         {productPage==='studio' && activeProject.current && <div className="header-history" aria-label="历史操作">
@@ -1390,20 +1427,21 @@ function Workbench() {
           <button className="header-undo" title="撤销 (Ctrl+Z)" aria-label="撤销" disabled={!workspace.past.length} onClick={() => history('undo')}><StudioIcon name="undo" /></button>
           <button className="header-redo" title="重做 (Ctrl+Y)" aria-label="重做" disabled={!workspace.future.length} onClick={() => history('redo')}><StudioIcon name="redo" /></button>
         </div>}
-        <button className="product-home-link" aria-current={productPage==='home'?'page':undefined} onClick={()=>setProductPage('home')}>首页</button>
-        <button className="product-projects-link" aria-current={productPage==='projects'?'page':undefined} onClick={()=>{void projectRepository.list().then(setProjects);setProductPage('projects');}}>我的项目</button>
+        {productPage==='studio' && <button className="product-home-link" title="返回工作台" onClick={()=>setProductPage('home')}>工作台</button>}
         {productPage !== 'studio' && activeProject.current && (
           <button className="primary-pill" onClick={() => setProductPage('studio')}>继续设计</button>
         )}
       </nav>
-      {productPage!=='studio' && <ProductPages page={productPage} projects={projects} onNavigate={setProductPage} onCreate={showProjectForm}
+      {productPage!=='studio' && <ProductPages key={productPage} activeName={activeProject.current?.name} onStage={queueStage} page={productPage} projects={projects} onNavigate={setProductPage} onCreate={showProjectForm}
         onManage={(action,project)=>void manageProject(action,project)} onImport={()=>importInputRef.current?.click()} />}
-      <div className="workbench-shell" hidden={productPage!=='studio'}>
+      <div className="workbench-shell" data-panel={panelVisible} hidden={productPage!=='studio'}>
 
       {inScene&&!draft.plan.rooms.length&&<section className="empty-preview">
-        <h2>空间色彩 · 基础预览</h2><p>请先在空间建模中绘制一个闭合房间，即可查看三维白模。</p>
+        <h2>{showTre?'渲染出图':'色彩搭配'} · 暂无房间</h2><p>请先在空间建模中绘制一个闭合房间，即可查看三维白模。</p>
         <button className="primary" onClick={()=>openStudioStage('spatial')}>去绘制房间</button>
       </section>}
+      {inScene&&draft.plan.rooms.length>0&&<button type="button" className="panel-switch" aria-expanded={panelVisible}
+        onClick={()=>showPanel(!panelVisible)}>{panelVisible?'收起面板':'工具与属性'}</button>}
       {inScene&&scene&&draft.plan.rooms.length>0&&<Suspense fallback={<p>加载白模…</p>}><Studio3D tre={showTre&&activeProject.current?{project:{id:activeProject.current.id,name:activeProject.current.name},back:()=>openTre(false),save:()=>void projectAction('save')}:undefined} history={history} scene={scene} recommendations={recommendations} initialRoom={(editingFurniture&&furniture.item?draft.plan.rooms.find(r=>inside([furniture.item.x,furniture.item.y],r.boundary)):selectedRoom)?.id} draft={draft} layers={Object.entries(currentZoneResults).map(([zoneId,result])=>({zoneId,tile:result.tile,materialEstimate:materialTextures[zoneId]?.layoutId===result.id&&materialTextures[zoneId]?.surfaceKey===surfaceRevision(draft.appliedPlans?.[zoneId]?.surfaces)?materialTextures[zoneId].estimate:undefined,tiles:result.tiles,surfaces:draft.appliedPlans?.[zoneId]?.surfaces,assignments:result.pattern?.assignments}))} change={changeScene}/></Suspense>}
       <main inert={inScene} className="studio">
         {activeProject.current && <div className="left-stack">
@@ -1508,11 +1546,10 @@ function Workbench() {
           {activeProject.current && !projectFormOpen && studioMode === 'spatial' && draft.plan.rooms.length === 0 && draft.plan.walls.length === 0 && (!drawing || drawing.points.length === 0) && (
             <div className="canvas-empty-hint">
               <strong>点击画布依次绘制墙体闭合房间</strong>
-              <span>也可在右侧「按尺寸新建」直接输入长宽</span>
+              <span>也可在「新增房间」中直接输入长宽</span>
             </div>
           )}
-          <div className="canvas-tools" role="group" aria-label="绘制工具">
-            <div className="canvas-tool-row">
+          <div className="tool-rail" role="group" aria-label="画布工具">
               {studioMode === 'spatial' ? (
                 <>
                   <button aria-pressed={toolMode === 'select'} onClick={() => switchCanvasTool('select')} aria-label="选取" title="选取 (V)"><StudioIcon name="select" /></button>
@@ -1538,6 +1575,9 @@ function Workbench() {
               <span className="tool-divider" aria-hidden="true" />
               <button disabled={!selection && !multiSelection.length} onClick={() => void deleteSelectedObjects()} aria-label="删除所选" title="删除所选 (Del)"><StudioIcon name="trash" /></button>
               <button onClick={() => setFitTrigger(v => v + 1)} aria-label="适配视图" title="适配视图 (F)"><StudioIcon name="fit" /></button>
+          </div>
+          <div className="canvas-tools" role="group" aria-label="绘制工具">
+            <div className="canvas-tool-row">
               {drawing && drawing.kind === 'wall' && drawing.points.length >= 2 && (
                 <button className="primary tool-text-btn" onClick={() => finishDrawing(drawing)}>结束当前墙链</button>
               )}

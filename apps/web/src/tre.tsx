@@ -50,7 +50,7 @@ async function request(path: string, method = 'GET', body?: string | Blob) {
 const message = (error: unknown) =>
   error instanceof SyntaxError ? '请使用 Tessora 本地渲染服务启动工作台' : String(error);
 function Picture({ path, alt }: { path: string; alt: string }) {
-  const [url, set] = useState('');
+  const [url, set] = useState<string | null>('');
   useEffect(() => {
     let active = true,
       src = '';
@@ -62,13 +62,13 @@ function Picture({ path, alt }: { path: string; alt: string }) {
           set(src);
         }
       })
-      .catch(() => set(''));
+      .catch(() => { if (active) set(null); });
     return () => {
       active = false;
       URL.revokeObjectURL(src);
     };
   }, [path]);
-  return url ? <img src={url} alt={alt} /> : <span>读取图像…</span>;
+  return url ? <img src={url} alt={alt} /> : <span>{url===null?'图像不可用':'读取图像…'}</span>;
 }
 async function encode(input: object) {
   const { images, ...rest } = input as { images: Record<string, { image: HTMLImageElement; source: string }> };
@@ -123,7 +123,7 @@ export function Tre({ project, capture, ready, preview, back, save }: Props) {
           update(service);
         }
       } catch (e) {
-        if (active) fail(message(e));
+        if (active) { update(undefined); fail(message(e)); }
       }
       if (active) timer = window.setTimeout(poll, 1200);
     }
@@ -392,4 +392,22 @@ export function Tre({ project, capture, ready, preview, back, save }: Props) {
       </div>
     </form>
   );
+}
+
+export function RenderGallery() {
+  const [jobs,setJobs] = useState<Job[]>([]);
+  const [notice,setNotice] = useState('正在读取作品…');
+  useEffect(()=>{
+    let active = true;
+    request('jobs').then(r=>r.json()).then((all:Job[])=>{
+      if (!active) return;
+      setJobs(all.filter(job=>job.state==='COMPLETED'));
+      setNotice('暂无已完成的渲染作品。');
+    }).catch(()=>{if(active) setNotice('无法读取作品，请检查本地 TRE 渲染服务。')});
+    return ()=>{active=false};
+  },[]);
+  return jobs.length ? <div className="asset-grid">{jobs.map(job=>
+    <figure key={job.id}><Picture path={job.id+'/thumb'} alt="渲染缩略图"/>
+      <figcaption>{job.project?.name} · {job.settings.width} × {job.settings.height}</figcaption>
+    </figure>)}</div> : <p role="status">{notice}</p>;
 }

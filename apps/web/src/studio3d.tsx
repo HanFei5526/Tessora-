@@ -457,7 +457,7 @@ export default function Studio3D({
   );
   return (
     <div className={clean ? 'space3 pure' : 'space3'} role="region" aria-label="空间色彩预览">
-      {tre&&<Tre {...tre} sunDirection={indoor ? daylightDirection() : undefined} ready={ready&&!loading&&!materialError&&pending===undefined}
+      {tre&&<Tre {...tre} plan={p} details={d} items={items} sunDirection={indoor ? daylightDirection() : undefined} ready={ready&&!loading&&!materialError&&pending===undefined}
         preview={()=>canvas.current!.toDataURL('image/jpeg',.92)}
         capture={async()=>({...await api.current!.capture(),sceneId:scene.id,planId:p.id,revision:p.revision,items,paint})}/>}
       <aside className="library">

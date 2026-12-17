@@ -212,7 +212,10 @@ for rec in job['lights']:
         light.spot_size = 2 * rec['angle']
     light.use_shadow = rec['shadow']
     obj = place(light, rec)
-    if 'target' in rec:
+    if 'stripAngle' in rec:
+        # Local -Z faces the ceiling and local X runs along the room edge.
+        obj.rotation_euler = (math.pi, 0, rec['stripAngle'])
+    elif 'target' in rec:
         obj.rotation_euler = (Vector(rec['target']) * .001 - obj.location).to_track_quat('-Z','Y').to_euler()
 
 if daylight:

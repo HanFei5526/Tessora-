@@ -1,5 +1,9 @@
 import { useEffect, useState } from 'react';
 import './tre.css';
+import { groups, indoorLights, moods } from './indoor-lights';
+import type { FloorPlan } from '@tessora/contracts';
+import type { Details } from './building';
+import type { Item } from './lens';
 
 type Project = { id: string; name: string };
 type Job = {
@@ -13,13 +17,16 @@ type Job = {
   error?: string;
   log: string;
   sample?: string;
-  settings: { width: number; height: number; format: string; engine: string };
+  settings: { indoorPreset?: number; width: number; height: number; format: string; engine: string };
 };
 type Status = { version: string; checking: boolean; report?: { available: Record<string, string[]> } };
 type Props = {
+  plan: FloorPlan;
+  details: Details;
+  items: Item[];
   sunDirection?: number;
   project: Project;
-  capture: () => Promise<object>;
+  capture: () => Promise<{ lights: unknown[] }>;
   ready: boolean;
   preview: () => string;
   back: () => void;
@@ -96,9 +103,15 @@ async function encode(input: object) {
     for (const { bitmap } of Object.values(maps)) bitmap.close();
   }
 }
-export function Tre({ sunDirection, project, capture, ready, preview, back, save }: Props) {
+export function Tre({ plan, details, items, sunDirection, project, capture, ready, preview, back, save }: Props) {
   const [mode, setMode] = useState(sunDirection === undefined ? 'mixed' : 'day');
   const daylight = mode === 'day' || mode === 'mixed';
+  const [presetIndex, chooseMood] = useState(1);
+  const [enabled, setEnabled] = useState(groups.map(() => true));
+  const [brightness, setBrightness] = useState(100);
+  const [temperature, setTemperature] = useState(3000);
+  const useIndoor = (mode === 'mixed' || mode === 'lamps') && presetIndex >= 0;
+  const fixtures = useIndoor ? indoorLights(plan, details, items, presetIndex, enabled) : [];
   const [jobs, list] = useState<Job[]>([]),
     [id, select] = useState(''),
     [status, update] = useState<Status>();
@@ -165,6 +178,14 @@ export function Tre({ sunDirection, project, capture, ready, preview, back, save
       }
       await new Promise<void>((resolve) => setTimeout(resolve, 0));
       const scene = await capture();
+      if (useIndoor) {
+        const sky = scene.lights.filter(light => (light as {type:string}).type === 'HemisphereLight');
+        scene.lights = [...sky, ...fixtures];
+        // Compensate for the daylight exposure preset in mixed mode.
+        settings.lighting = brightness / 100 * (mode === 'mixed' ? 2 ** -1.5 : 1);
+        settings.kelvin = temperature;
+        settings.indoorPreset = presetIndex;
+      }
       setBusy('编码场景');
       await run('jobs', 'POST', await encode({ ...scene, project, settings }));
     } catch (e) {
@@ -221,8 +242,8 @@ export function Tre({ sunDirection, project, capture, ready, preview, back, save
         <label>照明模式
           <select value={mode} onChange={event => setMode(event.target.value)}>
             <option value="day">日光</option>
-            <option value="mixed">日光与补光</option>
-            <option value="lamps">仅场景灯</option>
+            <option value="mixed">日光与室内灯</option>
+            <option value="lamps">仅室内灯</option>
             <option value="original">原始光照</option>
           </select>
         </label>
@@ -237,7 +258,37 @@ export function Tre({ sunDirection, project, capture, ready, preview, back, save
             {num('environment', '天空亮度', daylight ? 8 : 1, 0, 100, 0.1)}
             {num('rotation', '天空旋转 °', 0, -360, 360)}
           </>}
-          {mode !== 'day' && <>
+          {(mode === 'mixed' || mode === 'lamps') && <>
+            <h3>室内灯光</h3>
+            <label>氛围预设
+              <select value={presetIndex} onChange={event => {
+                const next = Number(event.target.value);
+                chooseMood(next);
+                if (next >= 0) {
+                  setTemperature(moods[next].kelvin);
+                  setEnabled(groups.map(() => true));
+                }
+              }}>
+                {moods.map((mood, i) => <option key={mood.name} value={i}>{mood.name}</option>)}
+                <option value={-1}>沿用场景灯</option>
+              </select>
+            </label>
+            {useIndoor && <>
+              <label>亮度 %<input type="number" min="0" max="300" required value={brightness}
+                onChange={event => setBrightness(Number(event.target.value))}/></label>
+              <label>色温 K<input type="number" min="1800" max="8000" required value={temperature}
+                onChange={event => setTemperature(Number(event.target.value))}/></label>
+              {groups.map((name,i) => <label key={name}>{name}
+                <input type="checkbox" checked={enabled[i] && moods[presetIndex].watts[i] > 0}
+                  disabled={!moods[presetIndex].watts[i]}
+                  onChange={() => setEnabled(enabled.map((on,j) => i === j ? !on : on))}/>
+              </label>)}
+              <small>全屋自动布灯 · {fixtures.length} 个光源</small>
+              {mode === 'lamps' && (!brightness || !fixtures.length) &&
+                <p role="status">请启用至少一组可用灯光，并将亮度设为正值。</p>}
+            </>}
+          </>}
+          {mode !== 'day' && !useIndoor && <>
             {num('lighting', '光强倍率', 1, 0, 100, 0.1)}
             {num('kelvin', '色温 K · 0 原色', 0, 0, 20000, 100)}
           </>}
@@ -256,6 +307,7 @@ export function Tre({ sunDirection, project, capture, ready, preview, back, save
             }}
           >
             {j.state === 'COMPLETED' && <Picture path={j.id + '/thumb'} alt="缩略图" />}
+            {j.settings.indoorPreset !== undefined && <small>{moods[j.settings.indoorPreset]?.name}</small>}
             {states[j.state]} · {j.settings.width} × {j.settings.height}
             <small>{new Date(j.start).toLocaleString()}</small>
           </button>
@@ -400,7 +452,7 @@ export function Tre({ sunDirection, project, capture, ready, preview, back, save
         >
           {detecting || status?.checking ? '正在检测…' : '校验并检测设备'}
         </button>
-        <button className="treStart" disabled={!ready || !!busy || !status || detecting || status.checking}>
+        <button className="treStart" disabled={(mode === 'lamps' && useIndoor && (!fixtures.length || !brightness)) || !ready || !!busy || !status || detecting || status.checking}>
           开始渲染
         </button>
       </div>

@@ -1,0 +1,23 @@
+{
+  "version": "4.5.3",
+  "at": "2026-12-17T03:43:44.071Z",
+  "available": {
+    "CPU": [
+      "CPU"
+    ],
+    "OPTIX": [
+      "NVIDIA GeForce RTX 2060"
+    ],
+    "CUDA": [
+      "NVIDIA GeForce RTX 2060"
+    ],
+    "EEVEE": [
+      "EEVEE"
+    ]
+  },
+  "failed": {
+    "HIP": "Blender 4.5.3 LTS (hash 67807e1800cc built 2025-09-09 01:33:33)\n\nBlender quit\n",
+    "METAL": "Blender 4.5.3 LTS (hash 67807e1800cc built 2025-09-09 01:33:33)\n\nBlender quit\n",
+    "ONEAPI": "Blender 4.5.3 LTS (hash 67807e1800cc built 2025-09-09 01:33:33)\n\nBlender quit\n"
+  }
+}

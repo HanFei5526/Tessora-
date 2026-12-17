@@ -352,7 +352,7 @@ export function lab(
     }
   }
 
-  function draw(camera: T.Camera, l: Lens, layers: readonly ZoneTileLayer[], o: LabOptions) {
+  function draw(camera: T.Camera, l: Lens, layers: readonly ZoneTileLayer[], o: LabOptions, capture?:()=>void) {
     if (!tiles || last !== layers) {
       const replacement = installed(layers, plan, d);
       last = layers;
@@ -385,10 +385,10 @@ export function lab(
         : '';
 
     // Keep converged / converging path-traced frame intact on mere mouse-hover redraws.
-    if (ptKey && tracer.isActiveFor(ptKey)) {
+    if (!capture && ptKey && tracer.isActiveFor(ptKey)) {
       return;
     }
-    stopPathTracing();
+    if(!capture) stopPathTracing();
 
     const originalSun = sun.intensity;
     const originalVisibility = sun.visible;
@@ -495,7 +495,7 @@ export function lab(
         if (!(tile instanceof T.Mesh)) continue;
         const floor = floors.get(tile.userData.room);
 
-        tile.visible = !o.progressive || !!floor;
+        tile.visible = capture ? l.tiles : !o.progressive || !!floor;
         if (!tile.visible) continue;
         setSwatchMode(tile.material, usesSwatch(floor?.userData.appearance));
         tile.material.color.setHex(tile.material.map ? 0xffffff : 0xe1ddd5);
@@ -543,6 +543,7 @@ export function lab(
         sun.shadow.intensity = 0.65;
       }
 
+      if(capture){capture();return}
       renderer.toneMapping =
         o.tone === 'ACES'
           ? T.ACESFilmicToneMapping
@@ -700,6 +701,8 @@ export function lab(
       await Promise.all(o.assets.map(cache.ensure));
     },
     draw,
+    captureReady: () => tiles?.ready,
+    sky: cache.equirectEnvironment,
     stopPathTracing,
     debugSnapshot: () => lastDebugSnapshot,
     dispose() {

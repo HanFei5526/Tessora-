@@ -252,8 +252,9 @@ export default function Studio3D({
       .then((prepared) => {
         if (prepared && active && !batch && pending !== undefined) commit();
       })
-      .catch(() => {
+      .catch((cause) => {
         if (!active) return;
+        console.error('WebGL material',cause);
         fail('材质加载失败，已保留原有设计。请重试。');
         queueFinish(undefined);
       })

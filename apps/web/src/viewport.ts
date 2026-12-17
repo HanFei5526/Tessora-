@@ -348,7 +348,7 @@ export function viewport(
           undefined,
           () => {
             if (!dead && holder.parent) {
-              holder.add(new T.Group());
+              holder.userData.loadFailure = i.asset; holder.add(new T.Group());
               error('家具加载失败 ' + i.asset);
             }
           },
@@ -359,7 +359,7 @@ export function viewport(
       node.rotation.z = (i.angle * Math.PI) / 180;
       const [x, y, z] = i.factors ?? [1, 1, 1];
       node.scale.set(x, y, z).multiplyScalar(1000 * i.scale);
-      node.userData.selected = selected.includes(i.id);
+      node.userData.instance = {id:i.id,asset:i.asset}; node.userData.selected = selected.includes(i.id);
       node.traverse((m) => {
         if (m instanceof T.Mesh) m.material.emissive?.setHex(selected.includes(i.id) ? 0x102433 : 0);
       });
@@ -398,9 +398,28 @@ export function viewport(
     render();
   }
   return {
-    capture() {
+    async capture() {
       if([...nodes.values()].some(n=>!n.children.length)||!camera)throw Error('场景资源尚未就绪')
-      return snapshot(scene,camera)
+      const before=version
+      const layer=current
+      const white=!pipeline||!options||options.stage==='A'
+      if(white&&lens.tiles&&layer.length){
+        const {installed}=await import('./lab-tiles')
+        const extra=installed(layer,p,d)
+        try{
+          await extra.ready
+          if(dead||before!==version||layer!==current)throw Error('场景已变化，请重试')
+          scene.add(extra.root)
+          return {...snapshot(scene,camera),tiles:layer.map(v=>({zoneId:v.zoneId,spec:v.tile})),lens}
+        }finally{scene.remove(extra.root);extra.dispose()}
+      }
+      await pipeline?.captureReady()
+      if(dead||before!==version||layer!==current)throw Error('场景已变化，请重试')
+      let data:ReturnType<typeof snapshot>|undefined
+      if(pipeline&&options&&options.stage!=='A') pipeline.draw(camera,lens,current,options,()=>{data=snapshot(scene,camera)})
+      const env=pipeline?.sky()
+      const sky=env?Array.from(env.image.data as Float32Array):undefined
+      return {...(data??snapshot(scene,camera)),sky,tiles:current.map(v=>({zoneId:v.zoneId,spec:v.tile})),lens}
     },
     configure,
     finish,

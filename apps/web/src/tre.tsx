@@ -9,7 +9,7 @@ export function Tre({capture}:{capture:()=>object}){
  async function render(){
   try{
    set('准备中')
-   let j=await (await request('jobs',JSON.stringify({...capture(),settings:{width:480,height:270,samples:4}}))).json()
+   let j=await (await request('jobs',JSON.stringify({...await capture(),settings:{width:480,height:270,samples:4}}))).json()
    while(!['COMPLETED','FAILED'].includes(j.state)){
     set(j.state)
     await new Promise(r=>setTimeout(r,500))

@@ -18,12 +18,18 @@ async function digest(file){
 }
 async function inventory(root){
   const files={}
-  for(const path of (await readdir(root,{recursive:true})).sort()){
+  const paths=(await readdir(root,{recursive:true})).sort()
+  for(let i=0;i<paths.length;i+=24){
+    await Promise.all(paths.slice(i,i+24).map(async path=>{
     const file=join(root,path), stat=await lstat(file)
     if(stat.isSymbolicLink()) throw Error(path)
-    if(stat.isFile()) files[path]=await digest(file)
+    if(stat.isFile()){
+      if(path.endsWith('.pyc')&&path.includes('__pycache__')) await rm(file)
+      else files[path]=await digest(file)
+    }
+    }))
   }
-  return JSON.stringify(files)
+  return JSON.stringify(files,Object.keys(files).sort())
 }
 async function locate(){
   if(process.platform!=='win32'||process.arch!=='x64'||!process.env.LOCALAPPDATA) throw Error('TRE 目前仅支持 Windows x64')

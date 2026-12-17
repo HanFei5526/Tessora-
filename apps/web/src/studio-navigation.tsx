@@ -1,10 +1,10 @@
 import type { ProductPage } from './product-navigation';
 
 export const stages = [
-  {id:'spatial',name:'户型设计',en:'SPACE PLANNING',desc:'自主绘制户型、墙体、门窗与家具布局'},
-  {id:'tiling',name:'瓷砖铺贴',en:'TILE DESIGN',desc:'瓷砖选材、铺贴规则与用量统计'},
-  {id:'color',name:'色彩搭配',en:'COLOR DESIGN',desc:'空间配色、材质组合与方案对比'},
-  {id:'render',name:'渲染出图',en:'RENDER STUDIO',desc:'相机、灯光与专业高清效果图'},
+  {id:'spatial',name:'户型设计',desc:'自主绘制户型、墙体、门窗与家具布局'},
+  {id:'tiling',name:'瓷砖铺贴',desc:'瓷砖选材、铺贴规则与用量统计'},
+  {id:'color',name:'色彩搭配',desc:'空间配色、材质组合与方案对比'},
+  {id:'render',name:'渲染出图',desc:'相机、灯光与专业高清效果图'},
 ] as const;
 export type Stage = typeof stages[number]['id'];
 
@@ -17,7 +17,7 @@ const pages = [
 ] as const;
 
 export function Sidebar({page,navigate}:{page:ProductPage;navigate:(next:ProductPage)=>void}) {
-  return <nav aria-label="工作台导航"><small>WORKSPACE</small>
+  return <nav aria-label="工作台导航">
     {pages.map(([id,label,path])=><button key={id} aria-current={page===id?'page':undefined} onClick={()=>navigate(id)}>
       <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round"><path d={path}/></svg>{label}
     </button>)}

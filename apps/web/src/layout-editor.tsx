@@ -251,7 +251,7 @@ export function useLayoutEditor(
       );
     return (
       <div className="layout-editor">
-        <p>{error || (pending ? '点击平面放置 · Esc 取消' : '选中后在图上输入位置、尺寸（mm）与角度 · Shift 多选')}</p>
+        {(error || pending) && <p role="status">{error || '点击画布放置 · Esc 取消'}</p>}
         {item && (
           <>
             <strong>
@@ -279,7 +279,9 @@ export function useLayoutEditor(
             </div>
           </>
         )}
-        <div className="layout-grid">
+        <details className="furniture-catalog" open={!item}>
+          <summary>家具库</summary>
+          <div className="layout-grid">
           {catalog.map((a) => (
             <button
               key={a.id}
@@ -303,7 +305,8 @@ export function useLayoutEditor(
             </button>
           ))}
         </div>
-        <h3>布局方案</h3>
+        </details>
+        <details><summary>布局方案</summary>
         <select
           aria-label="切换布局"
           value={scene.variantId}
@@ -339,6 +342,7 @@ export function useLayoutEditor(
         >
           另存布局
         </button>
+        </details>
         {notes.length > 0 && (
           <details open>
             <summary>布局提醒 · {notes.length}</summary>

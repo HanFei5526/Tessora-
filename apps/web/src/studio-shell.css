@@ -21,19 +21,34 @@
 .dashboard nav small {display:block;margin:0 12px 24px}
 .dashboard nav button {display:flex;align-items:center;gap:12px;width:100%;padding:11px 12px;margin:6px 0;font-size:14px}
 .dashboard nav [aria-current],.workflow-tabs button[aria-selected=true],.studio .canvas-tools button[aria-pressed=true] {background:var(--accent-soft);color:var(--accent-ink);box-shadow:none}
-.dashboard>article {width:min(100%,1200px);margin:auto;padding:40px;min-width:0}
-.dashboard h1 {font-size:34px;font-weight:650;margin:8px 0}
-.dashboard h2 {font-size:17px;font-weight:600}
-.dashboard .page-section-heading {margin-bottom:12px}
+.dashboard>article {width:min(100%,1140px);margin:0 auto;padding:clamp(28px,5vw,72px);min-width:0}
+.dashboard h1 {font-size:26px;font-weight:600;margin:0}
+.dashboard h2 {font-size:16px;font-weight:600}
+.dashboard .page-section-heading {margin-bottom:16px}
 .stage-target {margin:0;overflow-wrap:anywhere}
-.stage-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:32px 0}
-.dashboard .stage-card {position:relative;background:white;border:1px solid var(--border);padding:24px;text-align:left;min-height:164px;border-radius:8px;display:block;white-space:normal}
+.stage-grid {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin:28px 0 40px}
+.dashboard .stage-card {
+  display:flex;
+  flex-direction:column;
+  align-items:flex-start;
+  gap:18px;
+  background:white;
+  border:1px solid var(--border);
+  padding:24px;
+  border-radius:8px;
+}
 .dashboard .stage-card:hover {border-color:#aab9d8;background:#f9fbff}
-.stage-card svg {position:absolute;right:5%;width:26%;top:50%;transform:translateY(-50%)}
-.stage-card small {color:var(--accent-ink);font-weight:600}
-.stage-card b {display:block;font-size:22px;margin:14px 0 10px;font-weight:600}
-.stage-card b span {font-weight:400;font-size:18px}
-.stage-card>span {display:block;color:var(--text-secondary);font-size:13px;max-width:72%;line-height:1.6}
+.dashboard .stage-card svg {width:88px;height:70px;align-self:center}
+.stage-card b {font-size:16px;font-weight:550}
+.dashboard .project-card {position:relative;box-shadow:none}
+.dashboard .project-card p {margin:0;padding:0 46px 14px 14px;font-size:12px}
+.card-options summary {position:absolute;bottom:8px;right:10px;list-style:none;cursor:pointer;padding:6px;letter-spacing:2px}
+.card-options summary:hover {background:var(--accent-soft)}
+.card-options[open] summary {bottom:50px}
+.dashboard .recent-projects {border:0;padding:0}
+@media(max-width:960px) {
+  .dashboard .stage-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
 .dashboard .project-empty {background:white;border:1px solid var(--border);color:var(--text-secondary);padding:24px}
 .asset-grid {display:grid;grid-template-columns:repeat(auto-fill,minmax(172px,1fr));gap:16px;margin-top:24px}
 .asset-grid figure {margin:0;padding:12px;border:1px solid var(--border);border-radius:8px;background:white}
@@ -50,7 +65,6 @@
 @media(max-width:1100px){
   .dashboard.product-pages {grid-template-columns:164px minmax(0,1fr)}
   .dashboard>article {padding:24px}
-  .stage-card svg {width:22%}
   .dashboard .stage-card {padding:16px}
   .workflow-header .product-breadcrumb {display:none}
 }
@@ -59,7 +73,6 @@
   .dashboard nav {display:flex;padding:6px;overflow:auto;height:auto;z-index:1;border-bottom:1px solid var(--border)}
   .dashboard nav small,.product-brand small {display:none}
   .dashboard nav button {white-space:nowrap;margin:0;justify-content:center}
-  .stage-grid {grid-template-columns:1fr}
   .dashboard .page-section-heading {flex-wrap:wrap}
   .dashboard h1 {font-size:28px}
   .workflow-header {overflow-x:auto}
@@ -72,24 +85,23 @@
 .studio .plan.paper {background:transparent!important}
 .panel-switch,.no-project .tool-rail {display:none}
 .tool-rail {position:absolute;z-index:19;display:flex;background:white;border-right:1px solid var(--border);align-items:center;gap:6px;inset:0 auto 0 0;flex-direction:column;padding:14px 8px;overflow:auto}
-.tool-rail button {display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:58px;min-height:48px;font-size:11px;padding:4px}
-.tool-rail button::after {content:attr(aria-label)}
+.tool-rail button {display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:36px;min-height:36px;font-size:11px;padding:4px}
+
 .tool-rail button[aria-pressed=true] {background:var(--accent-soft);color:var(--accent-ink)}
-.tool-rail .tool-divider {height:1px;width:44px}
+.tool-rail .tool-divider {height:1px;width:24px}
 .studio .canvas-tool-row:empty {display:none}
 @media(min-width:961px){
-  .studio .left-stack {left:88px;width:210px}
-  .studio .canvas-tools {left:310px;transform:none;max-width:calc(100% - 650px)}
+  .studio .left-stack {left:68px;width:190px}
+  .studio .canvas-tools {left:270px;transform:none;max-width:calc(100% - 610px)}
   .studio .canvas-subbar {left:0;right:auto;max-width:calc(100vw - 650px)}
   .studio .inspector-stack {right:0;top:0;max-height:100%;height:100%}
   .studio .inspector-frame {height:100%;border-radius:0;border-width:0 0 0 1px;box-shadow:none}
-  .studio .canvas-footer {left:75px;right:304px;bottom:0;padding:6px 12px;border-radius:0;border-top:1px solid var(--border)}
+  .studio .canvas-footer {left:53px;right:304px;bottom:0;padding:6px 12px;border-radius:0;border-top:1px solid var(--border)}
   .studio .left-stack {max-height:calc(100% - 72px)}
 }
 @media(max-width:960px){
   .tool-rail {inset:0 0 auto;flex-direction:row;padding:4px 8px;gap:2px;border-bottom:1px solid var(--border)}
   .tool-rail button {min-width:36px;min-height:32px}
-  .tool-rail button::after {display:none}
   .tool-rail .tool-divider {width:1px;height:20px}
   .studio .canvas-tools {top:48px;z-index:17}
   .studio .canvas-tools .canvas-subbar {right:auto;left:50%;transform:translateX(-50%);animation:none}
@@ -106,15 +118,12 @@
 .workbench-shell .treCenter {background:var(--canvas);border-inline:1px solid var(--border)}
 .workbench-shell .tre .treStart {position:static;margin-top:12px;background:var(--text-primary);color:white}
 .workbench-shell .tre .treStart:hover:not(:disabled) {background:var(--accent)}
-.tool-rail [aria-label="画铺贴矩形"]::after {content:"矩形范围"}
-.tool-rail [aria-label="画铺贴多边形"]::after {content:"多边形"}
 @media(min-width:1101px){
   .workflow-header .workflow-tabs {position:absolute;left:50%;transform:translateX(-50%)}
   .workflow-header .header-history {margin-left:auto}
   .workflow-header .product-breadcrumb {max-width:calc(50% - 330px)}
 }
 @media(max-width:960px){
-  .tool-rail button::after {display:none}
   .workbench-shell .space3:has(.tre) :is(.library,.materials) {visibility:hidden}
 }
 @media(max-width:720px){
@@ -123,5 +132,47 @@
   .workflow-header {scrollbar-width:thin}
   .dashboard>article {padding:20px 16px}
   .stage-grid {margin:20px 0}
-  .stage-card svg {top:60%}
+}
+.studio .panel-step-card {
+  padding:16px 4px;
+  margin:0;
+  border:0;
+  border-bottom:1px solid var(--border);
+  border-radius:0;
+  box-shadow:none;
+}
+.studio .panel-step-card summary,.layout-editor summary,.tre summary {cursor:pointer}
+.studio .step-optimize>summary,.layout-editor summary {font-weight:550;font-size:13px}
+.studio .step-optimize[open]>summary,.layout-editor details[open]>summary {margin-bottom:12px}
+.studio .layout-grid button {border-radius:4px;font-size:12px}
+.studio .left-panel-card,.studio .canvas-tools {box-shadow:none}
+.studio .canvas-zoom-bar {box-shadow:none;border:none}
+.workbench-shell .tre :is(.treLeft,.treRight) {padding:20px}
+.workbench-shell .tre h3 {margin:18px 0 10px;padding-top:18px;font-size:14px}
+.workbench-shell .tre h3:first-child {border:0;margin-top:0;padding-top:0}
+.workbench-shell .tre label {min-height:44px;gap:6px}
+.workbench-shell .tre label select {max-width:none;width:64%;font-size:12px}
+.workbench-shell .tre details {margin:10px 0}
+.workbench-shell .tre summary {padding:6px 0;color:var(--text-secondary)}
+.workbench-shell .tre details[open]>summary {color:var(--text-primary);font-weight:550}
+.workbench-shell .tre .tre-history {border-top:1px solid var(--border);margin-top:24px;padding-top:12px}
+.workbench-shell .tre .treStart {position:sticky;bottom:0;z-index:1}
+.workbench-shell .treCenter>div {flex-wrap:wrap}
+@media(max-width:960px) {
+  .workbench-shell .tre :is(.treLeft,.treRight) {padding:10px}
+  .workbench-shell .tre label {flex-wrap:wrap;padding-block:4px}
+  .workbench-shell .tre label select {width:100%}
+}
+
+.pick-guide {margin-left:12px;font-size:12px;color:var(--text-secondary)}
+@media(min-width:961px) {
+  .workbench-shell .space3:not(.pure):has(.materials:empty):not(:has(.tre)) {
+    grid-template-columns:clamp(158px,12vw,208px) minmax(0,1fr);
+  }
+  .workbench-shell .materials:empty {display:none}
+}
+@media(max-width:960px) {
+  .workbench-shell[data-panel=true] .space3:not(:has(.tre)):has(.materials:empty) .library {width:100%}
+  .workbench-shell[data-panel=true] .space3 .materials:empty {display:none}
+  .pick-guide {display:none}
 }

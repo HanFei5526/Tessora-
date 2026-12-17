@@ -115,7 +115,7 @@ export function Library({
           </select>
         </div>
       )}
-      <small>本地候选材质 · AI 纹理与物理参数草案</small>
+      <details><summary>材质说明</summary>本地候选材质 · AI 纹理与物理参数草案</details>
       <div className="materialGrid" key={filter}>
         {shown.map((a) => (
           <div key={a.id}>

@@ -461,7 +461,7 @@ export default function Studio3D({
         preview={()=>canvas.current!.toDataURL('image/jpeg',.92)}
         capture={async()=>({...await api.current!.capture(),sceneId:scene.id,planId:p.id,revision:p.revision,items,paint})}/>}
       <aside className="library">
-        <h3>空间索引</h3>{' '}
+        <h3>房间</h3>{' '}
         <div className="rooms">
           {p.rooms.map((v, i) => (
             <button key={v.id} onClick={() => locate(v.id)} aria-pressed={v.id === r.id && indoor}>
@@ -487,7 +487,7 @@ export default function Studio3D({
           ))}
           {!choices.length && <p>室内净空不足</p>}
           <details>
-            <summary>高级相机设置</summary>
+            <summary>相机设置</summary>
             {indoor && (
               <>
                 <div className="depth">
@@ -646,22 +646,15 @@ export default function Studio3D({
                 set({ ...all(r.id), tiles: l.tiles });
               }}
             >
-              整户观察
+              全屋
             </button>
             <button aria-pressed={indoor} onClick={() => locate(r.id)}>
-              室内观察
+              室内
             </button>
           </div>
           <div className="renderTools">
-            {mode === '材质效果' && indoor && ptStatus.supported && (ptStatus.active || ptStatus.converged) && (
-              <span className="ptBadge" role="status" aria-live="polite">
-                {ptStatus.converged
-                  ? '光追完成'
-                  : ptStatus.compiling
-                    ? '准备光追渲染…'
-                    : `光追渲染 ${ptStatus.samples}/${ptStatus.target}`}
-              </span>
-            )}
+            {mode === '材质效果' && indoor && ptStatus.active && !ptStatus.converged &&
+              <span className="ptBadge" role="status">正在细化…</span>}
             {mode === '材质效果' && (
               <button type="button" disabled={!ready || !!error} onClick={exportRenderImage}>
                 导出效果图
@@ -751,6 +744,7 @@ export default function Studio3D({
         <div className="caption">
           <div>
             <strong>{title}</strong>
+            {!target && !tre && mode !== '白模' && <span className="pick-guide">选择墙面、地面或家具</span>}
             <footer role="status">
               {error || (!ok ? '机位失效，请重新选择房间' : !ready ? '正在载入空间…' : '')}
             </footer>
@@ -760,7 +754,7 @@ export default function Studio3D({
               disabled={pending !== undefined || loading}
               onClick={() => persist({ finishes: { plans: [...plans, { ...paint }], active: plans.length } })}
             >
-              另存为新方案
+              另存方案
             </button>
             {plans.length > 1 &&
               plans.map((_, i) => (
@@ -799,7 +793,7 @@ export default function Studio3D({
       <aside className="materials" ref={panel}>
         {materialError && <p role="alert">{materialError}</p>}
         {ready && Object.keys(paint).some((k) => !slots?.has(k)) && (
-          <p>部分绑定失效，请核对空间或家具变更。</p>
+          <p>部分材质已失效，请重新选择。</p>
         )}
         {target ? (
           <div className="finishPanel" key={target.key}>
@@ -880,9 +874,7 @@ export default function Studio3D({
               </div>
             )}
           </div>
-        ) : (
-          <p className="emptyGuide">点击空间中的墙面或家具，开始搭配颜色与材质。</p>
-        )}
+        ) : null}
       </aside>
     </div>
   );

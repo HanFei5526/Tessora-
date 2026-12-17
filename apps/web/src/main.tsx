@@ -1404,7 +1404,7 @@ function Workbench() {
       </dialog>
       <input ref={importInputRef} type="file" accept=".json,.tessora.json" hidden onChange={importProjectJson} />
       <nav className={`product-header ${productPage === 'studio' ? 'workflow-header' : ''}`} aria-label="产品导航">
-        <button className="product-brand" title="返回工作台" onClick={()=>setProductPage('home')}><strong>Tessora<span>.</span></strong><small>序格 / STUDIO 2.0</small></button>
+        <button className="product-brand" title="返回工作台" onClick={()=>setProductPage('home')}><strong>Tessora<span>.</span></strong><small>序格</small></button>
         <div className="product-breadcrumb">{productPage==='studio' ? <>
           <button onClick={()=>{void projectRepository.list().then(setProjects);setProductPage('projects');}}>我的项目</button>
           <span>/</span>
@@ -1437,7 +1437,7 @@ function Workbench() {
       <div className="workbench-shell" data-panel={panelVisible} hidden={productPage!=='studio'}>
 
       {inScene&&!draft.plan.rooms.length&&<section className="empty-preview">
-        <h2>{showTre?'渲染出图':'色彩搭配'} · 暂无房间</h2><p>请先在空间建模中绘制一个闭合房间，即可查看三维白模。</p>
+        <h2>{showTre?'渲染出图':'色彩搭配'} · 暂无房间</h2><p>请先绘制一个闭合房间。</p>
         <button className="primary" onClick={()=>openStudioStage('spatial')}>去绘制房间</button>
       </section>}
       {inScene&&draft.plan.rooms.length>0&&<button type="button" className="panel-switch" aria-expanded={panelVisible}
@@ -1447,7 +1447,7 @@ function Workbench() {
         {activeProject.current && <div className="left-stack">
           <section className="left-panel-card">
             <div className="panel-head">
-              <h2>当前空间</h2>
+              <h2>空间</h2>
               <div className="panel-head-actions">
                 <button title="新建项目" aria-label="新建项目" onClick={showProjectForm}><StudioIcon name="plus" /></button>
                 <div className="project-row-menu" ref={projectMenuRef}>
@@ -1482,8 +1482,8 @@ function Workbench() {
             </section>}
 
             {/失败|未保存/.test(saveNotice) && <p className="warn-text" role="status">{saveNotice}</p>}
-            <details className="project-tree" open>
-              <summary>{activeProject.current?.name}</summary>
+            {draft.plan.rooms.length > 0 && <details className="project-tree" open>
+              <summary>{draft.plan.rooms.length} 个房间</summary>
 
               {studioMode === 'tiling' && draft.plan.rooms.length > 0 && (
                 <div className="left-zone-actions">
@@ -1492,7 +1492,7 @@ function Workbench() {
                 </div>
               )}
               <nav className="space-list" aria-label="当前项目的房间">
-                {draft.plan.rooms.length === 0 && <p className="muted">尚未绘制闭合房间，可在画布绘墙或右侧按尺寸创建。</p>}
+
                 {draft.plan.rooms.map((room, index) => <div className="project-room-row" key={room.id}><button
                   aria-pressed={multiSelection.some(item => item.kind === 'room' && item.id === room.id)}
                   onClick={() => {
@@ -1510,13 +1510,13 @@ function Workbench() {
                   </details>
                 </div>)}
               </nav>
-            </details>
-            <div className="left-panel-footer">
+            </details>}
+            {draft.plan.rooms.length > 0 && <div className="left-panel-footer">
               <p className="space-facts-inline">
                 <span>面积 <strong>{areaFormatter.format(roomSummary.area / 1e6)} m²</strong></span>
                 <span>周长 <strong>{areaFormatter.format(roomSummary.perimeter / 1000)} m</strong></span>
               </p>
-            </div>
+            </div>}
           </section>
         </div>}
         <section className="canvas-area" aria-label="空间画布"
@@ -1534,7 +1534,7 @@ function Workbench() {
             {projectFormOpen && <form className="project-create-form" onSubmit={event => { event.preventDefault(); void createProject(); }}>
               <h2>新建设计项目</h2>
               <label>项目名称<input autoFocus value={projectName} maxLength={120} placeholder="例如：我的住宅" onChange={event => setProjectName(event.target.value)} disabled={creatingProject} /></label>
-              <p className="muted">创建后即可在画布中绘制户型或按尺寸建房。</p>
+
               <div className="project-create-actions">
                 <button type="submit" className="primary" disabled={!storageReady || creatingProject}>{creatingProject ? '正在创建…' : '创建项目'}</button>
                 {!activeProject.current && <button type="button" disabled={creatingProject} onClick={() => importInputRef.current?.click()}>导入文件</button>}
@@ -1545,8 +1545,8 @@ function Workbench() {
           </div>}
           {activeProject.current && !projectFormOpen && studioMode === 'spatial' && draft.plan.rooms.length === 0 && draft.plan.walls.length === 0 && (!drawing || drawing.points.length === 0) && (
             <div className="canvas-empty-hint">
-              <strong>点击画布依次绘制墙体闭合房间</strong>
-              <span>也可在「新增房间」中直接输入长宽</span>
+              <strong>点击画布画墙</strong>
+              <span>或输入房间尺寸</span>
             </div>
           )}
           <div className="tool-rail" role="group" aria-label="画布工具">
@@ -1700,9 +1700,10 @@ function Workbench() {
                 {(toolMode === 'net-poly' || toolMode === 'zone-poly' || toolMode === 'exclusion') && (toolMode === 'zone-poly' ? '逐点勾画铺贴范围，完成后点击「确认房间边界」' : '逐点绘制轮廓，完成后点击「完成绘制」')}
                 {toolMode === 'calibrate' && '点击底图两点以校准真实比例尺'}
                 {toolMode === 'pan' && '拖动画布平移，滚轮缩放'}
-                {toolMode === 'select' && (studioMode === 'tiling' && activeResult
+                {editingFurniture && '拖动家具 · Shift 多选 · Alt 暂停吸附'}
+                {!editingFurniture && toolMode === 'select' && (studioMode === 'tiling' && activeResult
                   ? '拖动砖面可平移起铺点，点击空白处恢复设置'
-                  : '点击画布对象编辑属性，门洞可直接拖动')}
+                  : '选中对象以编辑')}
               </span>
             </div>
             {activeProject.current && <div className="canvas-zoom-bar" aria-label="画布缩放">
@@ -1781,7 +1782,7 @@ function Workbench() {
 
               {targetShape && selectedVertex && !selectedColumn && !(selection?.kind === 'room' && selectedRoom?.wallBoundary) && (
                 <form className="section" onSubmit={updateVertexForm} key={selection?.id + ':' + vertex + ':' + selectedVertex.join(',')}>
-                  <h2>对象顶点（可直接在画布拖拽）</h2>
+                  <h2>顶点坐标</h2>
                   <label>当前顶点<select value={vertex} onChange={event => setVertex(Number(event.target.value))}>
                     {targetShape.outer.map((_, i) => <option key={i} value={i}>顶点 {i + 1}</option>)}
                   </select></label>
@@ -1837,7 +1838,6 @@ function Workbench() {
             <>
               <section className="panel-step-card step-scope">
                 <div className="step-head">
-                  <span className="step-num">01</span>
                   <h2>铺贴范围</h2>
                   <span className="step-meta">
                     {activeZone ? `${activeZone.roomIds.length} 间` : '未选'}
@@ -1862,7 +1862,6 @@ function Workbench() {
 
               <section className="panel-step-card step-tile">
                 <div className="step-head">
-                  <span className="step-num">02</span>
                   <h2>瓷砖条件</h2>
                   <span className="step-meta">{Number.isFinite(shownTileWidth) ? shownTileWidth : formDesign.tile.widthMm}×{Number.isFinite(shownTileHeight) ? shownTileHeight : formDesign.tile.heightMm} mm</span>
                 </div>
@@ -1909,9 +1908,8 @@ function Workbench() {
                   onChange={surfaces=>{if(currentDraft.current.plan.id===draft.plan.id){setCandidates([]);setPreviewResult(undefined);commitDraft({...currentDraft.current,surfaces});}}}/>
               </section>
 
-              <section className="panel-step-card step-result results material-summary-card">
+              {(activeResult || (draft.plan.rooms.length > 1 && Object.keys(zoneResults).length > 0)) && <section className="panel-step-card step-result results material-summary-card">
                 <div className="step-head">
-                  <span className="step-num">03</span>
                   <h2>材料用量</h2>
                   <span className="step-meta">
                     {viewingCandidate ? <button className="text-action" onClick={() => setPreviewResult(undefined)}>返回已应用</button>
@@ -1924,16 +1922,12 @@ function Workbench() {
                   <MaterialEstimatePanel result={activeResult} conditions={materialConditionsFor(!viewingCandidate&&activeSnapshot?activeSnapshot.design:activeDesign)} surfaces={!viewingCandidate&&activeSnapshot?activeSnapshot.surfaces:draft.surfaces} onEstimate={estimate=>setMaterialTextures(previous=>{const next={...previous};if(estimate)next[activeResult.zoneId]={layoutId:activeResult.id,surfaceKey:surfaceRevision(!viewingCandidate&&activeSnapshot?activeSnapshot.surfaces:draft.surfaces),estimate};else delete next[activeResult.zoneId];return next;})} />
                 ) : <p className="muted step-empty-note">设置好范围与瓷砖后，点击下方「开始铺设」。</p>}
                 {draft.plan.rooms.length > 1 && Object.keys(zoneResults).length > 0 && <ProjectMaterialSummary draft={draft} results={zoneResults} />}
-              </section>
+              </section>}
 
-              <section className="panel-step-card step-optimize" aria-labelledby="optimization-heading">
-                <div className="step-head">
-                  <span className="step-num">04</span>
-                  <h2 id="optimization-heading">智能优化</h2>
-                  <span className="step-meta">多目标推荐</span>
-                </div>
+              <details className="panel-step-card step-optimize">
+                <summary>智能优化</summary>
                 {activeZone ? <OptimizationPanel key={JSON.stringify([draft.plan.revision,activeZone,activeDesign,draft.surfaces])} draft={draft} zone={activeZone} design={activeDesign} busy={busy} onPreview={setPreviewResult} onApply={applyCandidate} onConditionsChange={setMaterialConditions} baseline={baselineResult && {result:baselineResult,stockCount:baselineStock}} previewedId={previewResult?.id}/> : <p className="muted step-empty-note">先选择铺贴房间。</p>}
-              </section>
+              </details>
             </>
           )}
         </aside>

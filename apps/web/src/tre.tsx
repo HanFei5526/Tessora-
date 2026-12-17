@@ -105,6 +105,7 @@ async function encode(input: object) {
   }
 }
 export function Tre({ roomId, plan, details, items, sunDirection, project, capture, ready, preview, back, save }: Props) {
+  const diagnostics = new URLSearchParams(location.search).get('debugRender') === '1';
   const [mode, setMode] = useState(sunDirection === undefined ? 'mixed' : 'day');
   const daylight = mode === 'day' || mode === 'mixed';
   const [presetIndex, chooseMood] = useState(1);
@@ -123,6 +124,8 @@ export function Tre({ roomId, plan, details, items, sunDirection, project, captu
     [detecting, check] = useState(false);
   const [tone, setTone] = useState('Khronos PBR Neutral');
   const neutral = tone === 'Khronos PBR Neutral';
+  const [customSize, setCustomSize] = useState(false);
+  const [sizeRevision, resetSize] = useState(0);
   const [preset, quality] = useState(1),
     [revision, refresh] = useState(0);
   const chosen = jobs.find((j) => j.id === id);
@@ -223,24 +226,29 @@ export function Tre({ roomId, plan, details, items, sunDirection, project, captu
   return (
     <form
       className="tre"
+      onInvalidCapture={event => {
+        const field = event.target as HTMLElement;
+        for (let parent = field.parentElement; parent; parent = parent.parentElement) {
+          if (parent instanceof HTMLDetailsElement) parent.open = true;
+        }
+      }}
       onSubmit={(e) => {
         e.preventDefault();
         void submit(e.currentTarget);
       }}
     >
       <div className="treLeft">
-        <strong>{project.name}</strong>
-        <button type="button" onClick={save}>
-          保存项目
-        </button>
-        <h3>相机</h3>
+        <h3>视角</h3>
+
         <button type="button" onClick={back}>
-          ← 返回调整视角
+          调整视角
         </button>
+        <details><summary>镜头参数</summary>
         {num('focus', '对焦距离 m', 0, 0, 1000, 0.1)}
         {num('fstop', '光圈 ƒ', 4, 0.5, 64, 0.1)}
         {num('sensor', '传感器高 mm', 24, 5, 100)}
-        <h3>灯光与环境</h3>
+        </details>
+        <h3>光照</h3>
         <label>照明模式
           <select value={mode} onChange={event => setMode(event.target.value)}>
             <option value="day">日光</option>
@@ -250,18 +258,7 @@ export function Tre({ roomId, plan, details, items, sunDirection, project, captu
           </select>
         </label>
         <div key={mode}>
-          {daylight && <>
-            <small>{sunDirection === undefined ? '手动设置太阳方位' : '按最大外窗推荐方位'} · 0° 向右，90° 向上</small>
-            {num('sunAzimuth', '太阳方位 °', sunDirection ?? 12, 0, 360)}
-            {num('sunAltitude', '太阳高度 °', 27, 0, 90)}
-            {num('sunStrength', '直射强度', mode === 'mixed' ? 1.2 : 6, 0, 100, 0.1)}
-          </>}
-          {mode !== 'lamps' && <>
-            {num('environment', '天空亮度', mode === 'mixed' ? 4 : daylight ? 8 : 1, 0, 100, 0.1)}
-            {num('rotation', '天空旋转 °', 0, -360, 360)}
-          </>}
           {(mode === 'mixed' || mode === 'lamps') && <>
-            <h3>室内灯光</h3>
             <label>氛围预设
               <select value={presetIndex} onChange={event => {
                 const next = Number(event.target.value);
@@ -278,6 +275,22 @@ export function Tre({ roomId, plan, details, items, sunDirection, project, captu
             {useIndoor && <>
               <label>亮度 %<input type="number" min="0" max="300" required value={brightness}
                 onChange={event => setBrightness(Number(event.target.value))}/></label>
+              {mode === 'lamps' && (!brightness || !fixtures.length) &&
+                <p role="status">请启用至少一组可用灯光，并将亮度设为正值。</p>}
+            </>}
+          </>}
+          <details>
+            <summary>光照微调</summary>
+          {daylight && <>
+            <small>{sunDirection === undefined ? '手动设置太阳方位' : '按最大外窗推荐方位'} · 0° 向右，90° 向上</small>
+            {num('sunAzimuth', '太阳方位 °', sunDirection ?? 12, 0, 360)}
+            {num('sunAltitude', '太阳高度 °', 27, 0, 90)}
+            {num('sunStrength', '直射强度', mode === 'mixed' ? 1.2 : 6, 0, 100, 0.1)}
+            {num('rotation', '天空旋转 °', 0, -360, 360)}
+          </>}
+          {mode === 'original' && num('rotation', '天空旋转 °', 0, -360, 360)}
+          {mode !== 'lamps' && num('environment', '天空亮度', mode === 'mixed' ? 4 : daylight ? 8 : 1, 0, 100, 0.1)}
+            {useIndoor && <>
               <label>色温 K<input type="number" min="1800" max="8000" required value={temperature}
                 onChange={event => setTemperature(Number(event.target.value))}/></label>
               {groups.map((name,i) => <label key={name}>{name}
@@ -286,48 +299,32 @@ export function Tre({ roomId, plan, details, items, sunDirection, project, captu
                   onChange={() => setEnabled(enabled.map((on,j) => i === j ? !on : on))}/>
               </label>)}
               <small>全屋自动布灯 · {fixtures.length} 个光源</small>
-              {mode === 'lamps' && (!brightness || !fixtures.length) &&
-                <p role="status">请启用至少一组可用灯光，并将亮度设为正值。</p>}
             </>}
-          </>}
           {mode !== 'day' && !useIndoor && <>
             {num('lighting', '光强倍率', 1, 0, 100, 0.1)}
             {num('kelvin', '色温 K · 0 原色', 0, 0, 20000, 100)}
           </>}
           <div key={tone}>
             {num('exposure', '曝光 EV', (daylight ? 1.5 : 0) - (neutral ? 0.7 : 0), -10, 10, 0.1)}
-            {neutral && num('whiteBalance', '白平衡 K', mode === 'mixed' ? 5400 : 6500, 1800, 10000, 50)}
+
           </div>
+          </details>
         </div>
-        <small>调整后点「开始渲染」查看效果。重新渲染快照沿用历史参数。</small>
-        <h3>任务与历史 · {jobs.length}</h3>
-        {jobs.map((j) => (
-          <button
-            type="button"
-            key={j.id}
-            aria-pressed={j.id === id}
-            onClick={() => {
-              select(j.id);
-              fail('');
-            }}
-          >
-            {j.state === 'COMPLETED' && <Picture path={j.id + '/thumb'} alt="缩略图" />}
-            {j.settings.indoorPreset !== undefined && <small>{moods[j.settings.indoorPreset]?.name}</small>}
-            {states[j.state]} · {j.settings.width} × {j.settings.height}
-            <small>{new Date(j.start).toLocaleString()}</small>
-          </button>
-        ))}
+
       </div>
       <div className="treCenter">
         <div>
-          <b>{chosen?.state === 'COMPLETED' ? '渲染结果' : '当前相机预览'}</b>
+          <b>{chosen?.state === 'COMPLETED'
+            ? `渲染结果 · ${chosen.settings.width} × ${chosen.settings.height}`
+            : '当前相机预览'}</b>
+          {!chosen && <button type="button" onClick={save}>保存项目</button>}
           {chosen && (
             <button type="button" onClick={() => select('')}>
               当前相机
             </button>
           )}
           {chosen?.end && (
-            <button type="button" onClick={() => run(chosen.id + '/retry', 'POST')}>
+            <button type="button" onClick={() => run(chosen.id + '/retry', 'POST')} title="沿用此记录的场景和参数">
               重新渲染快照
             </button>
           )}
@@ -357,7 +354,7 @@ export function Tre({ roomId, plan, details, items, sunDirection, project, captu
           )}
         </figure>
         {chosen?.notice && <p>{chosen.notice}</p>}
-        {chosen?.log && (
+        {diagnostics && chosen?.log && (
           <details open={chosen.state === 'FAILED'}>
             <summary>运行日志</summary>
             <pre>{chosen.log}</pre>
@@ -366,7 +363,35 @@ export function Tre({ roomId, plan, details, items, sunDirection, project, captu
         {(error || chosen?.error) && <p role="alert">{error || chosen?.error}</p>}
       </div>
       <div className="treRight">
-        <h3>渲染设置</h3>
+        <h3>出图</h3>
+        <label>
+          质量
+          <select value={customSize ? 'custom' : preset} onChange={event => {
+            setCustomSize(false);
+            resetSize(value => value + 1);
+            quality(Number(event.target.value));
+          }}>
+            {customSize && <option disabled value="custom">自定义尺寸</option>}
+            {presets.map(([name], i) => (
+              <option key={name} value={i}>
+                {name} · {presets[i][1]} × {presets[i][2]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          格式
+          <select name="format">
+            <option>PNG</option>
+            <option>JPEG</option>
+            <option>OPEN_EXR</option>
+          </select>
+        </label>
+        <details><summary>高级设置</summary>
+        <label>
+          透明背景
+          <input name="transparent" type="checkbox" />
+        </label>
         <label>
           引擎
           <select value={engine} onChange={(e) => switchEngine(e.target.value)}>
@@ -376,17 +401,12 @@ export function Tre({ roomId, plan, details, items, sunDirection, project, captu
             </option>
           </select>
         </label>
-        <label>
-          质量
-          <select value={preset} onChange={(e) => quality(+e.target.value)}>
-            {presets.map(([name], i) => (
-              <option key={name} value={i}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <div key={preset}>
+        <div key={sizeRevision} onChange={event => {
+          const input = event.target;
+          if (input instanceof HTMLInputElement && ['width', 'height'].includes(input.name)) {
+            setCustomSize(true);
+          }
+        }}>
           {num('width', '宽度 px', width, 16, 8192)}
           {num('height', '高度 px', height, 16, 8192)}
           {engine === 'CYCLES' ? (
@@ -430,18 +450,10 @@ export function Tre({ roomId, plan, details, items, sunDirection, project, captu
             <option>Filmic</option>
           </select>
         </label>
-        <label>
-          格式
-          <select name="format">
-            <option>PNG</option>
-            <option>JPEG</option>
-            <option>OPEN_EXR</option>
-          </select>
-        </label>
-        <label>
-          透明背景
-          <input name="transparent" type="checkbox" />
-        </label>
+        {neutral && <div key={mode}>
+          {num('whiteBalance', '白平衡 K', mode === 'mixed' ? 5400 : 6500, 1800, 10000, 50)}
+        </div>}
+        {diagnostics && <>
         <label>
           调试 .blend
           <input name="debug" type="checkbox" />
@@ -462,15 +474,36 @@ export function Tre({ roomId, plan, details, items, sunDirection, project, captu
         >
           {detecting || status?.checking ? '正在检测…' : '校验并检测设备'}
         </button>
+        </>}
+        </details>
         <button className="treStart" disabled={(mode === 'lamps' && useIndoor && (!fixtures.length || !brightness)) || !ready || !!busy || !status || detecting || status.checking}>
           开始渲染
         </button>
+        {jobs.length > 0 && <details className="tre-history"><summary>渲染记录 · {jobs.length}</summary>
+        {jobs.map((j) => (
+          <button
+            type="button"
+            key={j.id}
+            aria-pressed={j.id === id}
+            onClick={() => {
+              select(j.id);
+              fail('');
+            }}
+          >
+            {j.state === 'COMPLETED' && <Picture path={j.id + '/thumb'} alt="缩略图" />}
+            {j.settings.indoorPreset !== undefined && <small>{moods[j.settings.indoorPreset]?.name}</small>}
+            {states[j.state]} · {j.settings.width} × {j.settings.height}
+            <small>{new Date(j.start).toLocaleString()}</small>
+          </button>
+        ))}
+        </details>}
+
       </div>
       <div className="treBottom">
-        <output>{busy || (chosen ? states[chosen.state] : '就绪')}</output>
+        <output>{busy || (status?.checking ? '正在准备渲染' : chosen ? states[chosen.state] : status ? '就绪' : '正在连接')}</output>
         {chosen && (
           <>
-            {chosen.settings.engine} · {chosen.device ?? '等待设备'}　{chosen.sample}　
+            {!chosen.end && chosen.sample}　
             {Math.floor(((chosen.end ?? Date.now()) - chosen.start) / 1000)} 秒
             {!chosen.end && (
               <button type="button" onClick={() => run(chosen.id + '/cancel', 'POST')}>

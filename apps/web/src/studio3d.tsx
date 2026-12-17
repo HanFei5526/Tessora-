@@ -10,7 +10,7 @@ import { useEffect, useRef, useState, useMemo } from 'react';
 import type { Draft } from './workspace';
 import type { ZoneTileLayer } from './plan-preview';
 import { sightline, verticalFov, type Recommendations } from './composition';
-import { bounds, useGeometry, inside } from './building';
+import { axis, bounds, useGeometry, inside } from './building';
 import { horizontal, overview, valid, type Lens, type SceneData } from './lens';
 import { viewport } from './viewport';
 import type { PathTraceStatus } from './render-lab';
@@ -78,6 +78,23 @@ export default function Studio3D({
   const drag = useRef<{ x: number; y: number; pan: boolean; l: Lens } | undefined>(undefined);
   const r = p.rooms.find((v) => v.id === l.room) ?? first,
     choices = recommendations.get(r.id) ?? [];
+  function daylightDirection() {
+    const windows = (p.windows ?? []).filter(w => r.wallBoundary?.wallIds.includes(w.wallId));
+    const area = (w: typeof windows[number]) => (w.spanMm[1] - w.spanMm[0]) * w.heightMm;
+    for (const pane of windows.sort((a, b) => area(b) - area(a))) {
+      const wall = p.walls.find(w => w.id === pane.wallId);
+      if (!wall) continue;
+      const frame = axis(wall);
+      const mid = (pane.spanMm[0] + pane.spanMm[1]) / 2;
+      const offset = wall.thickness / 2 + 5;
+      const left = inside(frame.point(mid, offset), r.boundary);
+      if (left === inside(frame.point(mid, -offset), r.boundary)) continue;
+      const outside = frame.point(mid, left ? -offset : offset);
+      if (p.rooms.some(room => inside(outside, room.boundary))) continue;
+      // Offset from the outward normal to reveal window frame shadows.
+      return Math.round(frame.a * 180 / Math.PI + (left ? -90 : 90) + 12 + 360) % 360;
+    }
+  }
   const ok = valid(l, p, items, d),
     indoor = l.mode === '室内';
   const [selected, select] = useState<string[]>([]),
@@ -440,7 +457,7 @@ export default function Studio3D({
   );
   return (
     <div className={clean ? 'space3 pure' : 'space3'} role="region" aria-label="空间色彩预览">
-      {tre&&<Tre {...tre} ready={ready&&!loading&&!materialError&&pending===undefined}
+      {tre&&<Tre {...tre} sunDirection={indoor ? daylightDirection() : undefined} ready={ready&&!loading&&!materialError&&pending===undefined}
         preview={()=>canvas.current!.toDataURL('image/jpeg',.92)}
         capture={async()=>({...await api.current!.capture(),sceneId:scene.id,planId:p.id,revision:p.revision,items,paint})}/>}
       <aside className="library">

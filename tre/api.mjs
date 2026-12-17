@@ -69,6 +69,9 @@ function validate({ settings: s, version, unit, axis, meshes, camera }) {
     ['bounces', 0, 64],
     ['taa', 1, 256],
     ['exposure', -10, 10],
+    ['sunAzimuth', 0, 360],
+    ['sunAltitude', 0, 90],
+    ['sunStrength', 0, 100],
     ['lighting', 0, 100],
     ['environment', 0, 100],
     ['focus', 0, 1000],
@@ -79,6 +82,9 @@ function validate({ settings: s, version, unit, axis, meshes, camera }) {
   ]) {
     if (key in s && (!Number.isFinite(s[key]) || s[key] < min || s[key] > max)) throw Error(key);
   }
+  const solarFields = ['sunAzimuth', 'sunAltitude', 'sunStrength'];
+  if (solarFields.some(key => key in s) && !solarFields.every(key => key in s))
+    throw Error('太阳参数不完整');
   for (const m of meshes) {
     if (
       !m.material?.id ||

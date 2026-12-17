@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 import json
+import math
 import sys
 from pathlib import Path
 import bpy
@@ -188,7 +189,10 @@ print('TRE meshes', len(job['meshes']), 'instances', len({m['instance']['id'] fo
 
 scene.world = bpy.data.worlds.new('Sky')
 scene.world.use_nodes = True
+daylight = 'sunAltitude' in cfg
 for rec in job['lights']:
+    if daylight and rec['type'] == 'DirectionalLight':
+        continue
     if rec['type'] == 'HemisphereLight':
         bg = scene.world.node_tree.nodes.get('Background')
         bg.inputs[0].default_value = (*rec['color'], 1)
@@ -211,6 +215,19 @@ for rec in job['lights']:
     if 'target' in rec:
         obj.rotation_euler = (Vector(rec['target']) * .001 - obj.location).to_track_quat('-Z','Y').to_euler()
 
+if daylight:
+    azimuth = math.radians(cfg['sunAzimuth'])
+    altitude = math.radians(cfg['sunAltitude'])
+    horizontal = math.cos(altitude)
+    direction = Vector((horizontal * math.cos(azimuth), horizontal * math.sin(azimuth), math.sin(altitude)))
+    sun = bpy.data.lights.new('Daylight', 'SUN')
+    sun.energy = cfg['sunStrength']
+    sun.color = (1, .93, .82)
+    sun.angle = math.radians(1.2)
+    obj = bpy.data.objects.new('Daylight', sun)
+    scene.collection.objects.link(obj)
+    obj.rotation_euler = (-direction).to_track_quat('-Z', 'Y').to_euler()
+
 world = scene.world.node_tree
 bg = world.nodes.get('Background')
 if job.get('sky'):
@@ -228,6 +245,8 @@ if job.get('sky'):
     world.links.new(env.outputs[0],bg.inputs[0])
 bg.inputs[1].default_value *= cfg.get('environment',1)
 for light in bpy.data.lights:
+    if daylight and light == sun:
+        continue
     light.energy *= cfg.get('lighting',1)
     if cfg.get('kelvin'):
         light.use_nodes = True

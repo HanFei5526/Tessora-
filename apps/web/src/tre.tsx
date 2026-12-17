@@ -17,6 +17,7 @@ type Job = {
 };
 type Status = { version: string; checking: boolean; report?: { available: Record<string, string[]> } };
 type Props = {
+  sunDirection?: number;
   project: Project;
   capture: () => Promise<object>;
   ready: boolean;
@@ -95,7 +96,9 @@ async function encode(input: object) {
     for (const { bitmap } of Object.values(maps)) bitmap.close();
   }
 }
-export function Tre({ project, capture, ready, preview, back, save }: Props) {
+export function Tre({ sunDirection, project, capture, ready, preview, back, save }: Props) {
+  const [mode, setMode] = useState(sunDirection === undefined ? 'mixed' : 'day');
+  const daylight = mode === 'day' || mode === 'mixed';
   const [jobs, list] = useState<Job[]>([]),
     [id, select] = useState(''),
     [status, update] = useState<Status>();
@@ -156,6 +159,10 @@ export function Tre({ project, capture, ready, preview, back, save }: Props) {
         settings[key] = ['format', 'device', 'tone'].includes(key) ? value : Number(value);
       });
       for (const key of ['denoise', 'transparent', 'debug']) settings[key] = data.has(key);
+      if (mode === 'day') settings.lighting = 0;
+      if (mode === 'lamps') {
+        Object.assign(settings, { environment: 0, sunStrength: 0, sunAltitude: 0, sunAzimuth: 0 });
+      }
       await new Promise<void>((resolve) => setTimeout(resolve, 0));
       const scene = await capture();
       setBusy('编码场景');
@@ -211,10 +218,32 @@ export function Tre({ project, capture, ready, preview, back, save }: Props) {
         {num('fstop', '光圈 ƒ', 4, 0.5, 64, 0.1)}
         {num('sensor', '传感器高 mm', 24, 5, 100)}
         <h3>灯光与环境</h3>
-        {num('lighting', '光强倍率', 1, 0, 100, 0.1)}
-        {num('kelvin', '色温 K · 0 原色', 0, 0, 20000, 100)}
-        {num('environment', '环境亮度', 1, 0, 100, 0.1)}
-        {num('rotation', '环境旋转 °', 0, -360, 360)}
+        <label>照明模式
+          <select value={mode} onChange={event => setMode(event.target.value)}>
+            <option value="day">日光</option>
+            <option value="mixed">日光与补光</option>
+            <option value="lamps">仅场景灯</option>
+            <option value="original">原始光照</option>
+          </select>
+        </label>
+        <div key={mode}>
+          {daylight && <>
+            <small>{sunDirection === undefined ? '手动设置太阳方位' : '按最大外窗推荐方位'} · 0° 向右，90° 向上</small>
+            {num('sunAzimuth', '太阳方位 °', sunDirection ?? 12, 0, 360)}
+            {num('sunAltitude', '太阳高度 °', 27, 0, 90)}
+            {num('sunStrength', '直射强度', 6, 0, 100, 0.1)}
+          </>}
+          {mode !== 'lamps' && <>
+            {num('environment', '天空亮度', daylight ? 8 : 1, 0, 100, 0.1)}
+            {num('rotation', '天空旋转 °', 0, -360, 360)}
+          </>}
+          {mode !== 'day' && <>
+            {num('lighting', '光强倍率', 1, 0, 100, 0.1)}
+            {num('kelvin', '色温 K · 0 原色', 0, 0, 20000, 100)}
+          </>}
+          {num('exposure', '曝光 EV', daylight ? 1.5 : 0, -10, 10, 0.1)}
+        </div>
+        <small>调整后点「开始渲染」查看效果。重新渲染快照沿用历史参数。</small>
         <h3>任务与历史 · {jobs.length}</h3>
         {jobs.map((j) => (
           <button
@@ -331,7 +360,6 @@ export function Tre({ project, capture, ready, preview, back, save }: Props) {
             </select>
           </label>
         )}
-        {num('exposure', '曝光 EV', 0, -10, 10, 0.1)}
         <label>
           色彩管理
           <select name="tone">

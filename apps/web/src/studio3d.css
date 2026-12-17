@@ -89,6 +89,20 @@
   align-items: center;
   gap: 4px;
 }
+.space3 .renderTools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.space3 .ptBadge {
+  font-size: 12px;
+  color: #216597;
+  background: #f0f7fc;
+  border: 1px solid #cbdfee;
+  border-radius: 999px;
+  padding: 4px 10px;
+  white-space: nowrap;
+}
 .space3 .save input {
   flex: 1;
 }

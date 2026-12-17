@@ -29,7 +29,7 @@ for (const [name, pkg] of packages) {
   const allowed = rules[name.slice('@tessora/'.length)];
   const dependencies = Object.keys(pkg.manifest.dependencies ?? {});
   const externals = name === '@tessora/web' ? ['react', 'react-dom'] : name === '@tessora/geometry-adapter' ? ['clipper2-wasm'] : [];
-  if (name === '@tessora/web') externals.push('three');
+  if (name === '@tessora/web') externals.push('three', 'three-gpu-pathtracer', 'three-mesh-bvh');
   const permitted = [...allowed.map(value => '@tessora/' + value), ...externals];
   for (const dep of dependencies) {
     if (!permitted.includes(dep)) errors.push(name + ' cannot declare ' + dep);

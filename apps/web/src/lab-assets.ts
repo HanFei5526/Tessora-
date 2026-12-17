@@ -1,7 +1,7 @@
 import * as T from 'three';
-import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import type { Slot } from './finishes';
 import { library, type MaterialInstance } from './material-catalog';
+import { createArchEnvironment, type ArchEnvironment } from './arch-environment';
 import type { createDebugTimeline } from './material-debug';
 export function defaultAsset(s: Slot) {
   if (s.part === '地面') return 'Ceramic';
@@ -17,9 +17,10 @@ export function defaultAsset(s: Slot) {
 }
 export function resources(renderer: T.WebGLRenderer, timeline?: ReturnType<typeof createDebugTimeline>) {
   const textures = new Map<string, T.Texture>(),
+    swatchTextures = new Map<string, T.Texture>(),
     loader = new T.TextureLoader();
   let disposed = false,
-    env: T.WebGLRenderTarget | undefined;
+    archEnv: ArchEnvironment | undefined;
   async function load(url: string, srgb: boolean) {
     if (textures.has(url)) return;
     timeline?.record('texture:load:start', { url, srgb });
@@ -104,31 +105,80 @@ export function resources(renderer: T.WebGLRenderer, timeline?: ReturnType<typeo
     );
   }
   async function init() {
-    const hdr = await new HDRLoader().loadAsync('/lab/studio_small_09_1k.hdr');
-    if (disposed) {
-      hdr.dispose();
-      throw Error('已退出实验室');
+    if (disposed) throw Error('已退出场景');
+    archEnv?.dispose();
+    archEnv = createArchEnvironment(renderer);
+  }
+  function swatchTexture(source: T.Texture, targetColor: T.Color): T.Texture {
+    const hex = targetColor.getHexString();
+    const key = source.uuid + ':' + hex;
+    const cached = swatchTextures.get(key);
+    if (cached) return cached;
+    const img = source.image as HTMLImageElement | HTMLCanvasElement | null;
+    const w = (img as HTMLImageElement)?.naturalWidth ?? img?.width ?? 0;
+    const h = (img as HTMLImageElement)?.naturalHeight ?? img?.height ?? 0;
+    if (!img || !w || !h) return source;
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return source;
+    ctx.drawImage(img, 0, 0, w, h);
+    const idata = ctx.getImageData(0, 0, w, h);
+    const d = idata.data;
+    const toLinear = (u: number) => (u <= 0.04045 ? u / 12.92 : ((u + 0.055) / 1.055) ** 2.4);
+    const toSrgb = (u: number) =>
+      Math.max(0, Math.min(255, Math.round(255 * (u <= 0.0031308 ? 12.92 * u : 1.055 * u ** (1 / 2.4) - 0.055))));
+    let avgR = 0,
+      avgG = 0,
+      avgB = 0;
+    const n = w * h;
+    for (let i = 0; i < d.length; i += 4) {
+      avgR += toLinear(d[i] / 255);
+      avgG += toLinear(d[i + 1] / 255);
+      avgB += toLinear(d[i + 2] / 255);
     }
-    const pmrem = new T.PMREMGenerator(renderer);
-    try {
-      env = pmrem.fromEquirectangular(hdr);
-    } finally {
-      hdr.dispose();
-      pmrem.dispose();
+    avgR /= n;
+    avgG /= n;
+    avgB /= n;
+    const ref = Math.max(0.2126 * avgR + 0.7152 * avgG + 0.0722 * avgB, 0.004);
+    const tr = targetColor.r,
+      tg = targetColor.g,
+      tb = targetColor.b;
+    for (let i = 0; i < d.length; i += 4) {
+      const r = toLinear(d[i] / 255);
+      const g = toLinear(d[i + 1] / 255);
+      const b = toLinear(d[i + 2] / 255);
+      const detail = (0.2126 * (r - avgR) + 0.7152 * (g - avgG) + 0.0722 * (b - avgB)) / ref;
+      const factor = 1 + Math.max(-0.85, Math.min(1, detail));
+      d[i] = toSrgb(tr * factor);
+      d[i + 1] = toSrgb(tg * factor);
+      d[i + 2] = toSrgb(tb * factor);
     }
+    ctx.putImageData(idata, 0, 0);
+    const baked = new T.CanvasTexture(canvas);
+    baked.colorSpace = T.SRGBColorSpace;
+    baked.wrapS = source.wrapS;
+    baked.wrapT = source.wrapT;
+    baked.anisotropy = source.anisotropy;
+    baked.needsUpdate = true;
+    swatchTextures.set(key, baked);
+    return baked;
   }
   function create(id: string) {
     const a = library.find((v) => v.id === id);
     if (a?.local) {
       const v = a.local;
       const tex = (k: string) => textures.get((v.urls as Record<string, string>)[k]) ?? null;
+      const normalStrength = tex('normal') ? Math.min(1.15, Math.max(0.45, v.normal_strength * 1.65)) : v.normal_strength;
+      const subtleCoat = [3, 5, 8].includes(a.group) && v.roughness < 0.58 && v.metallic < 0.5 && v.transmission === 0;
       return new T.MeshPhysicalMaterial({
         color: tex('basecolor')
           ? 0xffffff
           : new T.Color().setRGB(...(v.base_color_srgb as [number, number, number]), T.SRGBColorSpace),
         map: tex('basecolor'),
         normalMap: tex('normal'),
-        normalScale: new T.Vector2(v.normal_strength, v.normal_strength),
+        normalScale: new T.Vector2(normalStrength, normalStrength),
         // Local maps already encode the authored roughness around its mean.
         roughness: tex('roughness') ? 1 : v.roughness,
         roughnessMap: tex('roughness'),
@@ -136,8 +186,11 @@ export function resources(renderer: T.WebGLRenderer, timeline?: ReturnType<typeo
         transmission: v.transmission,
         ior: v.ior,
         thickness: v.transmission ? 8 : 0,
-        sheen: a.group === 4 ? 0.35 : 0,
-        sheenRoughness: 0.84,
+        sheen: a.group === 4 ? 0.65 : 0,
+        sheenColor: new T.Color(0xf4f2ee),
+        sheenRoughness: 0.72,
+        clearcoat: subtleCoat ? 0.14 : 0,
+        clearcoatRoughness: 0.36,
       });
     }
     if (!a?.mm) {
@@ -181,11 +234,14 @@ export function resources(renderer: T.WebGLRenderer, timeline?: ReturnType<typeo
     ensure,
     available: (id: string) => ready.has(id),
     create,
-    environment: () => env?.texture ?? null,
+    swatchTexture,
+    environment: () => archEnv?.pmrem.texture ?? null,
+    equirectEnvironment: () => archEnv?.equirect ?? null,
     dispose() {
       disposed = true;
-      env?.dispose();
+      archEnv?.dispose();
       textures.forEach((t) => t.dispose());
+      swatchTextures.forEach((t) => t.dispose());
     },
   };
 }

@@ -133,6 +133,7 @@ export function editor(
     let border = rims.get(mesh);
     if (visible && !border) {
       border = new T.Mesh(mesh.geometry, rim);
+      border.userData.helper = true;
       border.raycast = () => {};
       border.onBeforeRender = () =>
         rim.uniforms.size.value.set(canvas.clientWidth || 1, canvas.clientHeight || 1);

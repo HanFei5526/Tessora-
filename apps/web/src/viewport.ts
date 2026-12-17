@@ -16,6 +16,7 @@ export function viewport(
   geo: GeometryAdapter,
   layers: readonly ZoneTileLayer[],
   error: (s: string) => void,
+  onPathTrace?: (status: import('./render-lab').PathTraceStatus) => void,
 ) {
   const start = performance.now();
   const { group, ceiling, caps } = shell(p, d, geo);
@@ -76,7 +77,7 @@ export function viewport(
   async function initialize() {
     const { lab } = await import('./render-lab');
     if (dead) return;
-    const next = lab(renderer, scene, p, d, sun, ambient, windowFill, light, render, error);
+    const next = lab(renderer, scene, p, d, sun, ambient, windowFill, light, render, error, onPathTrace);
     try {
       await next.init();
       if (dead) next.dispose();
@@ -116,9 +117,13 @@ export function viewport(
         } catch (e) {
           error(String(e));
           options = undefined;
+          pipeline.stopPathTracing();
           renderer.render(scene, camera);
         }
-      } else renderer.render(scene, camera);
+      } else {
+        pipeline?.stopPathTracing();
+        renderer.render(scene, camera);
+      }
       if (options?.stage === 'A') delete canvas.dataset.audit;
       if (options) {
         canvas.dataset.lens = JSON.stringify(lens);
@@ -331,6 +336,7 @@ export function viewport(
               }),
             );
             shade.position.z = 0.002;
+            shade.userData.helper = true;
             holder.add(shade);
             holder.traverse((m) => {
               if (m instanceof T.Mesh) m.material.emissive?.setHex(holder.userData.selected ? 0x102433 : 0);

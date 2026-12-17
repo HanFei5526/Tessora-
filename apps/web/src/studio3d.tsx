@@ -12,6 +12,7 @@ import { sightline, verticalFov, type Recommendations } from './composition';
 import { bounds, useGeometry, inside } from './building';
 import { horizontal, overview, valid, type Lens, type SceneData } from './lens';
 import { viewport } from './viewport';
+import type { PathTraceStatus } from './render-lab';
 import { isMaterialDebugEnabled } from './material-debug';
 import { Drawing } from './drawing';
 import './studio3d.css';
@@ -59,6 +60,13 @@ export default function Studio3D({
   const [contextRevision, restored] = useState(0);
   const contextEvents = useRef<{ at: string; kind: string }[]>([]);
   const debugMaterial = isMaterialDebugEnabled();
+  const [ptStatus, setPtStatus] = useState<PathTraceStatus>({
+    supported: true,
+    active: false,
+    converged: false,
+    samples: 0,
+    target: 64,
+  });
   const [ratio, setRatio] = useState(1),
     [error, report] = useState(''),
     [name, rename] = useState(''),
@@ -157,8 +165,8 @@ export default function Studio3D({
     () => ({
       ao: true,
       reflection: true,
-      tone: 'Neutral',
-      exposure: 1.08,
+      tone: 'AgX',
+      exposure: 1.04,
       quality: 2,
       light: '柔和日光',
     }),
@@ -255,6 +263,14 @@ export default function Studio3D({
       active = false;
     };
   }, [lab, mode, stage, ready, assetIds, pics, pending, protectedFloor, scene]);
+  function exportRenderImage() {
+    const el = canvas.current;
+    if (!el) return;
+    const link = document.createElement('a');
+    link.href = el.toDataURL('image/png');
+    link.download = `tessora-render-${Date.now()}.png`;
+    link.click();
+  }
   function exportMaterialDebug() {
     const reportData = {
       exportedAt: new Date().toISOString(),
@@ -303,7 +319,7 @@ export default function Studio3D({
     try {
       loaded(false);
       report('');
-      const view = viewport(canvas.current!, p, d, geo, layers, report);
+      const view = viewport(canvas.current!, p, d, geo, layers, report, setPtStatus);
       api.current = view;
       const element = canvas.current!;
       const onLost = () => {
@@ -612,12 +628,28 @@ export default function Studio3D({
               室内观察
             </button>
           </div>
-          <button onClick={() => pure(true)}>纯净预览</button>
-          {debugMaterial && (
-            <button type="button" onClick={exportMaterialDebug}>
-              导出材质诊断
-            </button>
-          )}
+          <div className="renderTools">
+            {mode === '材质效果' && indoor && ptStatus.supported && (ptStatus.active || ptStatus.converged) && (
+              <span className="ptBadge" role="status" aria-live="polite">
+                {ptStatus.converged
+                  ? '光追完成'
+                  : ptStatus.compiling
+                    ? '准备光追渲染…'
+                    : `光追渲染 ${ptStatus.samples}/${ptStatus.target}`}
+              </span>
+            )}
+            {mode === '材质效果' && (
+              <button type="button" disabled={!ready || !!error} onClick={exportRenderImage}>
+                导出效果图
+              </button>
+            )}
+            <button onClick={() => pure(true)}>纯净预览</button>
+            {debugMaterial && (
+              <button type="button" onClick={exportMaterialDebug}>
+                导出材质诊断
+              </button>
+            )}
+          </div>
         </div>
         <div className="viewport">
           <canvas

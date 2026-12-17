@@ -15,7 +15,7 @@
 
 ## 实际交付与验证
 
-- 产品定义依据为 [产品定位与开发框架 v0.1](../AI瓷砖铺贴设计优化工具_产品定位与开发框架.md)。工作区中的原文件名在 `AI` 后无空格，沿用实际文件名与原有位置。
+- 产品定义依据为 [产品定位与开发框架 v0.1](../docs/product/AI瓷砖铺贴设计优化工具_产品定位与开发框架.md)。工作区中的原文件名在 `AI` 后无空格，沿用实际文件名与原有位置。
 - 以当前工作目录作为 Monorepo 根目录。按要求建立 `docs/`、`core/`、`ai/`、`apps/`、`tests/`、`tasks/`。待填充的叶子目录用空 `.gitkeep` 随 Git 保留。
 - 建立 [AGENTS.md](../AGENTS.md)、[项目 README](../README.md)、[架构概览](../docs/architecture/overview.md)、[Phase 1 路线](../docs/roadmap/phase-1.md)、[ADR 规范](../docs/decisions/README.md) 及[任务规范](./README.md)。基础 `.gitignore` 排除本地配置和日志，`.gitattributes` 保留原始产品定义的行尾字节。
 - 初始化 `main`，将原始产品定义和工程文档纳入本地基线。初始化为后续短期任务分支提供共同起点。

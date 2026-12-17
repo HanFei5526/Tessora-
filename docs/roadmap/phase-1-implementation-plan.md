@@ -1,6 +1,6 @@
 # Phase 1 实施计划建议
 
-待项目负责人确认。产品边界依据 [产品定义 v0.1](../../AI瓷砖铺贴设计优化工具_产品定位与开发框架.md) 与 [既有 Phase 1 路线](phase-1.md)。用例与缺口出自 [三项研究评审](../architecture/research-review.md)。
+待项目负责人确认。产品边界依据 [产品定义 v0.1](../../docs/product/AI瓷砖铺贴设计优化工具_产品定位与开发框架.md) 与 [既有 Phase 1 路线](phase-1.md)。用例与缺口出自 [三项研究评审](../architecture/research-review.md)。
 
 ## 完整 Phase 1 与首个可运行版本
 

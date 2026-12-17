@@ -1,6 +1,6 @@
 # CTRL-002 跨模块研究评审
 
-评审范围为 Phase 1。评审结论仅适用于文档研究。依据为 [产品定义 v0.1](../../AI瓷砖铺贴设计优化工具_产品定位与开发框架.md)、[AGENTS](../../AGENTS.md)、[概念架构](overview.md)、[既有路线](../roadmap/phase-1.md)与[任务规范](../../tasks/README.md)。本次推荐方案及契约均待负责人确认。
+评审范围为 Phase 1。评审结论仅适用于文档研究。依据为 [产品定义 v0.1](../../docs/product/AI瓷砖铺贴设计优化工具_产品定位与开发框架.md)、[AGENTS](../../AGENTS.md)、[概念架构](overview.md)、[既有路线](../roadmap/phase-1.md)与[任务规范](../../tasks/README.md)。本次推荐方案及契约均待负责人确认。
 
 ## 研究基线与原件
 

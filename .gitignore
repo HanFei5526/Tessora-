@@ -21,3 +21,13 @@ coverage/
 /Tessora_72_Furniture_GLB.zip
 /Tessora_COLOR_003_80_Materials.zip
 /evidence/local-assets/*.webm
+
+# Local references and exports, scoped to the repository root
+/.local-only/
+/*.html
+/Tessora_UI_*.md
+/*.jpg
+/*.jpeg
+/*.png
+/*.webp
+/AI产品经理实习简历*

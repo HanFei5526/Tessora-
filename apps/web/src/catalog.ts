@@ -1,4 +1,10 @@
 import localFurniture from './local-furniture.json';
+import pieces from './furniture-pieces.json';
+import sets from './furniture-sets.json';
+export { pieces, sets };
+export const authoredFurniture = new Set(pieces.map(p => p.id));
+
+// Keep original identifiers and bounds for projects saved before APP-009.
 export const catalog: {id:string;name:string;w:number;d:number;h:number;url?:string;preview?:string;anchor?:string;slots?:string[]}[] =[
   {
     "id": "sofa",
@@ -72,4 +78,4 @@ export const catalog: {id:string;name:string;w:number;d:number;h:number;url?:str
   }
 ]
 
-catalog.push(...localFurniture);
+catalog.push(...localFurniture, ...pieces);

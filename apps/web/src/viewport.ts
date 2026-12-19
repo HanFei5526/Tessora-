@@ -1,6 +1,6 @@
 import {snapshot} from './tre-export'
 import { editor, tag, expandInstances } from './finishes';
-import { catalog } from './catalog';
+import { catalog, authoredFurniture } from './catalog';
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { FloorPlan } from '@tessora/contracts';
@@ -265,6 +265,8 @@ export function viewport(
                     )[m.material.name] ??
                       (
                         {
+                          trim: '饰边',
+                          cushion: '软垫',
                           accent: '装饰',
                           artwork: '画面',
                           artwork_dark: '深色画面',
@@ -314,7 +316,8 @@ export function viewport(
                     i.asset + ':' + idx,
                   );
                 m.userData.original = m.material;
-                m.material = new T.MeshStandardMaterial({
+                m.userData.authored = authoredFurniture.has(i.asset);
+                m.material = m.userData.authored ? m.material.clone() : new T.MeshStandardMaterial({
                   color:
                     m.material.name === 'trim' ? 0xd7d9dc : m.material.name === 'frame' ? 0xeeeeef : 0xfcfcfc,
                   side: m.material.side,

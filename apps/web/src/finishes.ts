@@ -162,17 +162,24 @@ export function editor(
     }
     if (line) line.visible = visible;
   }
-  function display(paint: Paint, selected: string[], hover: string, _preview: boolean) {
+  function display(paint: Paint, selected: string[], hover: string, whiteModel: boolean) {
     for (const { m, base, slot } of meshes) {
       const binding = paint[slot.key],
         sample = typeof binding === 'number' ? samples[binding] : undefined,
         mat = m.material as T.MeshStandardMaterial;
       mat.userData.appearance = binding;
-      mat.color.copy(base.color);
+      const white = whiteModel && m.userData.authored;
+      const map = white || binding !== undefined ? null : base.map;
+      if (mat.map !== map) {
+        mat.map = map;
+        mat.needsUpdate = true;
+      }
+      if (white) mat.color.setHex(0xfcfcfc);
+      else mat.color.copy(base.color);
       if (typeof binding === 'object') mat.color.set(binding.baseColor);
       if (sample) mat.color.set(sample[1]);
-      mat.roughness = sample?.[2] ?? base.roughness;
-      mat.metalness = sample?.[3] ?? base.metalness;
+      mat.roughness = white ? 1 : sample?.[2] ?? base.roughness;
+      mat.metalness = white ? 0 : sample?.[3] ?? base.metalness;
       const chosen = selected.includes(slot.key);
       if (m.userData.original) silhouette(m, chosen);
       else outline(m, chosen);

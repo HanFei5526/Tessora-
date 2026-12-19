@@ -4,7 +4,8 @@ import type { Point, FloorPlan, Ring } from '@tessora/contracts';
 import { dimensions, footprint, type SceneData, type Item } from './lens';
 import { diagnostics, snapFurniture, separation } from './layout-check';
 import { axis, level, inside, type Details } from './building';
-import { catalog } from './catalog';
+import { catalog, sets } from './catalog';
+import { FurnitureLibrary } from './furniture-library';
 import './layout-editor.css';
 const uuid = () => crypto.randomUUID();
 function distance(a: Ring, b: Ring) {
@@ -33,10 +34,14 @@ export function useLayoutEditor(
     [ids, select] = useState<string[]>([]),
     [preview, show] = useState<Item[]>(),
     [error, report] = useState('');
+  // A newly placed set uses a common pivot until the selection changes.
+  // Manual multi-selection keeps the editor's existing per-item rotation.
+  const placedSet = useRef<string[]>([]);
   const drag = useRef<{ start: Point; axis?: string; ids: string[]; next?: Item[] } | undefined>(undefined);
   const items = preview ?? scene?.items ?? [],
     selected = items.filter((i) => ids.includes(i.id)),
-    item = selected[0];
+    item = selected[0],
+    wholeSet = selected.length > 1 && ids === placedSet.current;
   function change(patch: Partial<SceneData>) {
     if (!scene) return;
     if (patch.items) {
@@ -81,6 +86,17 @@ export function useLayoutEditor(
     if (pending) {
       if (!plan.rooms.some((r) => inside(q, r.boundary))) {
         report('请在房间净轮廓内放置');
+        return;
+      }
+      const group = sets.find(s => s.id === pending);
+      if (group) {
+        const added = group.items.map(({asset, x, y, angle}) => ({
+          id: uuid(), asset, angle, x: q[0] + x, y: q[1] + y, scale: 1,
+        }));
+        change({ items: [...items, ...added] });
+        placedSet.current = added.map(i => i.id);
+        select(placedSet.current);
+        place('');
         return;
       }
       const i: Item = snapFurniture(
@@ -188,6 +204,24 @@ export function useLayoutEditor(
   function update(fn: (i: Item) => Item) {
     change({ items: items.map((i) => (ids.includes(i.id) ? fn(i) : i)) });
   }
+  function rotate(degrees: number) {
+    if (!wholeSet) {
+      update(i => ({ ...i, angle: (i.angle + degrees) % 360 }));
+      return;
+    }
+    const corners = selected.flatMap(i => footprint(i).outer);
+    const middle = (k: number) => {
+      const values = corners.map(p => p[k]);
+      return (Math.min(...values) + Math.max(...values)) / 2;
+    };
+    const x = middle(0), y = middle(1);
+    const a = degrees * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+    update(i => ({
+      ...i, angle: (i.angle + degrees + 360) % 360,
+      x: x + (i.x - x) * c - (i.y - y) * s,
+      y: y + (i.x - x) * s + (i.y - y) * c,
+    }));
+  }
   function field(label: string, value: number, set: (n: number) => void, min = -1000000) {
     return (
       <label>
@@ -258,19 +292,31 @@ export function useLayoutEditor(
               {catalog.find((a) => a.id === item.asset)?.name} · 已选 {selected.length} 件
             </strong>
             {selected.length > 1 && <div className="layout-fields">
-              {field('旋转 °', item.angle, (angle) => update((i) => ({ ...i, angle })))}
+              {wholeSet
+                ? field('整体旋转 °', item.angle, angle => rotate(angle - item.angle))
+                : field('旋转 °', item.angle, angle => update(i => ({ ...i, angle })))}
+              {wholeSet && <label>编辑单件
+                <select style={{width: '100%'}} value="" onChange={e => select([e.target.value])}>
+                  <option value="" disabled>选择家具</option>
+                  {selected.map((member, index) => <option key={member.id} value={member.id}>
+                    {index + 1} · {catalog.find(a => a.id === member.asset)?.name}
+                  </option>)}
+                </select>
+              </label>}
             </div>}
             <p>
               单位 mm · {room ? '距墙 ' + distance(box, room.boundary.outer) : '中心越界'}
               {Number.isFinite(near) ? ' · 距家具 ' + near : ''}
             </p>
             <div className="layout-grid">
-              <button onClick={() => update((i) => ({ ...i, angle: (i.angle + 90) % 360 }))}>旋转 90°</button>
+              <button onClick={() => rotate(90)}>旋转 90°</button>
               <button
                 onClick={() => {
                   const copies = selected.map((i) => ({ ...i, id: uuid(), x: i.x + 300, y: i.y + 300 }));
                   change({ items: [...items, ...copies] });
-                  select(copies.map((i) => i.id));
+                  const copyIds = copies.map(i => i.id);
+                  if (wholeSet) placedSet.current = copyIds;
+                  select(copyIds);
                 }}
               >
                 复制
@@ -281,30 +327,11 @@ export function useLayoutEditor(
         )}
         <details className="furniture-catalog" open={!item}>
           <summary>家具库</summary>
-          <div className="layout-grid">
-          {catalog.map((a) => (
-            <button
-              key={a.id}
-              aria-pressed={pending === a.id}
-              title={[a.w, a.d, a.h].map(Math.round).join(' × ') + ' mm'}
-              onClick={() => {
-                place(pending === a.id ? '' : a.id);
-                select([]);
-                report('');
-              }}
-            >
-              {a.preview && (
-                <img
-                  loading="lazy"
-                  src={a.preview}
-                  alt=""
-                  style={{ width: '100%', height: 68, objectFit: 'contain' }}
-                />
-              )}
-              {a.name}
-            </button>
-          ))}
-        </div>
+          <FurnitureLibrary pending={pending} onPick={id => {
+            place(id);
+            select([]);
+            report('');
+          }}/>
         </details>
         <details><summary>布局方案</summary>
         <select

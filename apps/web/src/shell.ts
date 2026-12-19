@@ -167,6 +167,7 @@ export function release(root: T.Object3D) {
   root.traverse((o) => {
     if (o instanceof T.Mesh || o instanceof T.Line) {
       o.geometry.dispose();
+      o.userData.original?.map?.dispose();
       o.userData.original?.dispose();
       for (const m of [o.material].flat()) m.dispose();
     }

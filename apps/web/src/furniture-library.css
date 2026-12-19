@@ -1,0 +1,27 @@
+.furniture-tools {display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.furniture-tools :is(select,input,.furniture-kind) {border:1px solid var(--border);border-radius:6px;background:white;height:34px;font:inherit;font-size:13px;color:var(--text-primary)}
+.furniture-tools :is(select,input) {padding:4px 8px;min-width:0}
+.furniture-tools select {width:auto;flex:0 1 150px;margin:0}
+.furniture-kind {display:flex;padding:2px}
+.furniture-kind button {border:none;padding:0 12px;background:white;border-radius:4px;color:var(--text-secondary);white-space:nowrap}
+.furniture-kind button[aria-pressed=true] {background:var(--accent-soft);color:var(--accent-ink);font-weight:550}
+.furniture-tools input {margin-left:auto;width:min(240px,100%)}
+.furniture-library .furniture-count {margin:14px 0 10px;font-size:12px;color:var(--text-secondary)}
+.furniture-grid {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(202px,100%),1fr));gap:16px}
+.furniture-library .furniture-grid button {display:block;height:auto;background:white;border:1px solid var(--border);padding:0;overflow:hidden;border-radius:7px;text-align:left;min-width:0;color:var(--text-primary)}
+.furniture-library .furniture-grid button:hover,.furniture-library .furniture-grid button[aria-pressed=true] {border-color:var(--accent)}
+.furniture-grid img {display:block;width:100%;aspect-ratio:4/3;object-fit:contain}
+.furniture-grid span {display:flex;align-items:center;justify-content:space-between;padding:10px 12px;font-size:14px}
+.furniture-grid em,.furniture-grid .furniture-size {font-size:12px;color:var(--text-secondary);font-style:normal}
+.furniture-grid .furniture-size {padding-top:0}
+.layout-editor .furniture-tools select {flex:1;width:auto;margin:0}
+.layout-editor .furniture-tools input {width:100%}
+.layout-editor .furniture-kind button {padding:0 9px}
+.layout-editor .furniture-grid {grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.layout-editor .furniture-grid span {padding:7px;font-size:12px}
+.layout-editor .furniture-grid em {font-size:11px}
+.furniture-library dialog {padding:0 0 14px;width:min(560px,90vw);border:0;border-radius:10px;color:var(--text-primary)}
+.furniture-library dialog::backdrop {background:#15191e70}
+.furniture-library dialog img {width:100%;display:block}
+.furniture-library dialog :is(p,h2) {margin:12px 20px}
+.furniture-library dialog button {position:absolute;top:12px;right:12px;background:white;border-radius:50%;width:32px;height:32px;font-size:20px}

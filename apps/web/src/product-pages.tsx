@@ -4,7 +4,7 @@ import { polygonPath, previewBox } from './plan-preview';
 
 import type { ProductPage as Page } from './product-navigation';
 import { stages, type Stage, Sidebar, StageArt } from './studio-navigation';
-import furniture from './local-furniture.json';
+import { FurnitureLibrary } from './furniture-library';
 import materials from './local-materials.json';
 import { RenderGallery } from './tre';
 type Action = 'open' | 'rename' | 'copy' | 'delete' | 'restore' | 'purge';
@@ -62,8 +62,8 @@ export function ProductPages({activeName,onStage,page,projects,onNavigate,onCrea
     </>:page==='renders'?<><h1>渲染作品</h1><RenderGallery/></>:page==='assets'||page==='materials'?<>
       <h1>{page==='assets'?'资产资源':'材质资源'}</h1>
       <p>在{page==='assets'?'户型设计的家具布局':'色彩搭配'}中使用这些资源。</p>
-      <div className="asset-grid">{(page==='assets'?furniture:materials).map(item=>
-        <figure key={item.id}><img loading="lazy" src={item.preview} alt=""/><figcaption>{item.name}</figcaption></figure>)}</div>
+      {page==='assets'?<FurnitureLibrary/>:<div className="asset-grid">{materials.map(item=>
+        <figure key={item.id}><img loading="lazy" src={item.preview} alt=""/><figcaption>{item.name}</figcaption></figure>)}</div>}
     </>:<>
       <div className="page-section-heading"><h1>我的项目</h1><div className="page-actions"><button onClick={onImport}>导入项目</button><button className="primary" onClick={onCreate}>＋ 新建项目</button></div></div>
       <div className="library-filter"><div><button aria-pressed={!showDeleted} onClick={()=>setShowDeleted(false)}>全部设计</button><button aria-pressed={showDeleted} onClick={()=>setShowDeleted(true)}>回收站</button></div><input type="search" aria-label="搜索项目" placeholder="搜索项目名称" value={query} onChange={e=>setQuery(e.target.value)}/></div>

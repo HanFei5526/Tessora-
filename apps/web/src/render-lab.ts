@@ -434,10 +434,10 @@ export function lab(
         const index = m.material.userData.appearance;
         // Undefined is the original white-model surface, including after undo.
         if (index === undefined) {
-          if (optimized && slot.part === '玻璃') {
+          if (optimized && slot.part === '玻璃' && !m.userData.authored) {
             originals.set(m, [m.material, m.geometry]);
             m.material = archWindowGlass;
-          } else if (optimized && (m.material as T.MeshStandardMaterial).isMeshStandardMaterial) {
+          } else if (optimized && !m.userData.authored && (m.material as T.MeshStandardMaterial).isMeshStandardMaterial) {
             const mat = m.material as T.MeshStandardMaterial;
             whiteCalibrated.push({ mat, color: mat.color.clone(), roughness: mat.roughness });
             if (slot.part === '天花板') mat.color.setHex(0xefeeeb);

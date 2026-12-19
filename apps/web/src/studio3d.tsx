@@ -1,3 +1,4 @@
+import { authoredFurniture } from './catalog';
 import { defaultAsset } from './lab-assets';
 import { Library } from './material-library';
 import { quickAssets, lookup, instance, type Binding } from './material-catalog';
@@ -161,8 +162,8 @@ export default function Studio3D({
     queueFinish(undefined);
   }, [scene]);
   useEffect(() => {
-    api.current?.finish.display(white ? {} : paint, clean ? [] : targets, clean ? '' : hover, false);
-  }, [ready, pics, scene, white, clean, selected, hover, scope, geo]);
+    api.current?.finish.display(white ? {} : paint, clean ? [] : targets, clean ? '' : hover, mode === '白模');
+  }, [ready, pics, scene, white, mode, clean, selected, hover, scope, geo]);
   useEffect(() => {
     function keys(e: KeyboardEvent) {
       if (e.key === 'Escape') {
@@ -205,6 +206,8 @@ export default function Studio3D({
   );
   const stage = white && pending === undefined ? 'A' : 'D';
   const stored = target ? paint[target.key] : undefined;
+  const originalFinish = target && mode !== '白模' && items.some(i =>
+    i.id === target.id && authoredFurniture.has(i.asset));
   const binding = stored;
   const current = target
     ? typeof binding === 'object'
@@ -330,9 +333,9 @@ export default function Studio3D({
     const c = document.createElement('canvas');
     c.width = 224;
     c.height = Math.round((c.width * canvas.current!.height) / canvas.current!.width);
-    api.current?.finish.display(white ? {} : paint, [], '', false);
+    api.current?.finish.display(white ? {} : paint, [], '', mode === '白模');
     c.getContext('2d')!.drawImage(canvas.current!, 0, 0, c.width, c.height);
-    api.current?.finish.display(white ? {} : paint, clean ? [] : targets, clean ? '' : hover, false);
+    api.current?.finish.display(white ? {} : paint, clean ? [] : targets, clean ? '' : hover, mode === '白模');
     return c.toDataURL('image/jpeg', 0.84);
   };
   useEffect(() => {
@@ -825,10 +828,10 @@ export default function Studio3D({
                     {loading && pending !== undefined
                       ? '加载中 · ' + materialName(pending)
                       : stored === undefined
-                        ? '白模'
+                        ? originalFinish ? '模型原色' : '白模'
                         : '当前材质'}
                   </small>
-                  <strong>{stored === undefined ? '尚未搭配' : materialName(current)}</strong>
+                  <strong>{stored === undefined ? originalFinish ? target.label : '尚未搭配' : materialName(current)}</strong>
                 </div>
                 {stored !== undefined && (
                   <i title={'基础色 ' + current.baseColor} style={{ background: current.baseColor }} />

@@ -227,6 +227,7 @@ export function auditArchitecturalPlan(input: Evidence): ArchitecturalAudit {
         [x + w - 850, y, x + w, y + h],
         [x, y, x + 850, y + h],
         [x, y + h - 850, x + w, y + h],
+        [x, y, x + w, y + 850],
       ];
       const clearStrip = strips.find(
         ([sx, sy, su, sv]) =>

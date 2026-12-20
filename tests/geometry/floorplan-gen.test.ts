@@ -456,6 +456,8 @@ it('keeps the 150 m² garden wings distinct and preserves adjacent dining and su
       ['L', 'B'],
     ])
       expect(hasLink(x, y)).toBe(true);
+    // Dual-door kitchen creates a true 360° ring loop around the service core (West to Dining + North to East Gallery).
+    expect(c.plan.connections.filter((q) => q.rooms.includes('K') && q.rooms.includes('L'))).toHaveLength(2);
     if (a.id === 'detached-l-garden') {
       expect(c.metrics.rooms.find((r) => r.id === 'L')!.windowIds.length).toBeGreaterThanOrEqual(2);
       expect(boxes('B')[1]).toBeGreaterThan(0);
@@ -504,7 +506,7 @@ it('maps individual area targets to local spans and retains audited plans at ext
   }
 });
 
-it('builds a 100% flush ~10m×10m rectangle with private master closet for rectangular 100㎡ 2-bed requests', () => {
+it('builds a 100% flush ~10m×10m 3-band rectangle with consolidated service core, pure-rect living hall, private master closet and 360° ring circulation', () => {
   for (const id of ['apt-balanced-through', 'detached-compact-villa'] as const) {
     const seed = archetypes.find((a) => a.id === id)!;
     const c = generatePlan(seed, {
@@ -521,6 +523,17 @@ it('builds a 100% flush ~10m×10m rectangle with private master closet for recta
     const h = Math.max(...c.plan.walls.flatMap((v) => v.axis.map(([, y]) => y)));
     expect(Math.max(w / h, h / w)).toBeLessThanOrEqual(1.2);
     expect(c.metrics.grossAreaM2).toBeCloseTo((w * h) / 1e6, 4);
+    // Every enclosed room is a 100% pure single rectangle (zero cleaver/L-shape rooms).
+    for (const r of c.archetype.rooms.filter((r) => r.id !== 'L')) expect(r.boxes).toHaveLength(1);
+    // Consolidated central rectangular service core: K, S, and D share the exact same X-band [west, midX].
+    const box = (rid: string) => c.archetype.rooms.find((r) => r.id === rid)!.boxes[0];
+    expect([box('K')[0], box('K')[2]]).toEqual([box('S')[0], box('S')[2]]);
+    expect([box('D')[0], box('D')[2]]).toEqual([box('S')[0], box('S')[2]]);
+    // Pure full-depth rectangular living-dining pavilion (zero north entry chimney).
+    expect(c.archetype.rooms.find((r) => r.id === 'L')!.boxes[0]).toEqual([box('K')[2], 0, w, h]);
+    // Dual-door kitchen forms a true 360° ring loop around the service core.
+    expect(c.plan.connections.filter((v) => v.rooms.includes('K') && v.rooms.includes('L'))).toHaveLength(2);
+    // Master closet connects exclusively to Master Bedroom A.
     const closet = c.metrics.rooms.find((r) => r.role === 'utility')!;
     expect(closet).toBeDefined();
     expect(c.plan.connections.filter((v) => v.rooms.includes(closet.id)).map((v) => [...v.rooms].sort())).toEqual([

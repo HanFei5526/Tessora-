@@ -173,50 +173,53 @@ export function sizeWings(
     const tight = area < (flat ? 88 : 92);
 
     if (!needThird) {
-      // 2-BEDROOM 100% FLUSH SQUARE / RECTANGLE (e.g. 100 m² 10m×10m 2-bed 1/2-bath!).
-      // South: Master A (SW) + wide horizontal Open 客餐厅 (SE);
-      // Mid: Master Closet R / Master Bath D (opening ONLY south into A!) + crisp Corridor G;
-      // North (100% flush at y = top): Bed B (NW) + Guest Bath S (N-Mid) + Open Entry (L) + Kitchen K (NE).
-      const bathW = span(2300 * factor('D') * wBias, 2300, 2500);
-      const west = Math.max(bathW + (area < 88 ? door : doorSlack), Math.min(bathW + 2150, span(4250 * wBias, 4100, 4600)));
-      const master = span(4250 * factor('A') * dBias, area < 90 ? 3350 : 3700, 5150);
-      const bathH = Math.max(2100, span(2250 * factor('D') * dBias, 2100, 2600));
-      const minCorrTop = (area < 85 ? 3600 : 4200) + corrW;
-      const corrTop = Math.max(master + bathH, minCorrTop);
-      const corrBot = corrTop - corrW;
-      const guestW = span(2100 * factor('S') * wBias, c.accessible ? 2000 : 1900, 2450);
-      const entryW = span(1750 * wBias, c.accessible ? 1650 : 1550, 2050);
-      const kitW = daySpan(2550 * factor('K') * wBias, 2050, 3650);
-      const sRight = west + guestW;
-      const hRight = sRight + entryW;
-      const totalW = Math.max(
-        hRight + kitW,
-        west + daySpan(6100 * factor('L') * wBias, area < 85 ? 5000 : 5400, 8200),
+      // 2-BEDROOM 3-BAND PURE-RECTANGLE PLAN WITH CONSOLIDATED SERVICE CORE & 360° RING CIRCULATION!
+      // West Band [0..west]: Master A (SW, pure rect) + Secondary B (NW, pure rect);
+      // Center Band [west..midX]: Consolidated Rectangular Service Core — Kitchen K (N, dual-door ring loop!) +
+      //   Guest Bath S (Mid, opens N to gallery) + Master Closet/Bath D (S, opens strictly W into Master A!);
+      // East Band [midX..totalW]: 100% Pure Rectangular North-South Living-Dining Pavilion (ZERO entry chimney!),
+      //   with 10m framed N-S vista axis + straight E-W cross-axis gallery [0..midX, master..corrTop]!
+      const coreW = span(2300 * factor('K', 0.5) * factor('D', 0.5) * wBias, 2250, 2750);
+      const west = span(3900 * factor('A', 0.6) * wBias, 3550, 4550);
+      const midX = west + coreW;
+      const bathD = span(2200 * factor('D') * dBias, 2150, 2500);
+      const guestD = span(2150 * factor('S') * dBias, 2050, 2450);
+      const minMaster = Math.max(
+        bathD + guestD,
+        Math.ceil(((area >= 90 ? 14 : 12.5) / ((west - 160) / 1000) + 0.16) * 20) * 50,
       );
-      const minBedBD = Math.max(3200, Math.ceil(((west - 160) / 1.48 + 160) / seed.moduleMm) * seed.moduleMm);
-      const bedBD = span(3450 * factor('B') * dBias, minBedBD, 4400);
+      const master = span(4400 * factor('A') * dBias, minMaster, 5200);
+      const corrTop = master + corrW;
+      const minBedBD = Math.max(
+        3200,
+        Math.ceil(((west - 160) / 1.495 + 160) / seed.moduleMm) * seed.moduleMm,
+      );
+      const bedBD = Math.min(master, span(3800 * factor('B') * dBias, minBedBD, 4600));
       const top = corrTop + bedBD;
+      const minPubW = Math.max(
+        area < 85 ? 3600 : 4200,
+        Math.ceil(((top - 200) / 2.38 + 160) / seed.moduleMm) * seed.moduleMm,
+      );
+      const pubW = daySpan(4450 * factor('L') * wBias, minPubW, 6400);
+      const totalW = midX + pubW;
 
-      const lowerHall: WingBox = [west, 0, totalW, corrBot];
-      const upperHall: WingBox = [sRight, corrBot, totalW, corrTop];
-      const entryBox: WingBox = [sRight, corrTop, hRight, top];
-      const kitBox: WingBox = [hRight, corrTop, totalW, top];
-      const corrArm: readonly WingBox[] = [
-        [bathW, master, west, corrTop],
-        [west, corrBot, sRight, corrTop],
-      ];
-      corridorBoxes.push(...corrArm);
+      const mainBox: WingBox = [midX, 0, totalW, top];
+      const kitBox: WingBox = [west, corrTop, midX, top];
+      const corrBox: WingBox = [0, master, midX, corrTop];
+      corridorBoxes.push(corrBox);
       if (c.kitchen === 'open') {
-        add('L', [lowerHall, upperHall, [sRight, corrTop, totalW, top], ...corrArm]);
+        add('L', [mainBox, kitBox, corrBox]);
       } else {
-        add('L', [lowerHall, upperHall, entryBox, ...corrArm]);
+        add('L', [mainBox, corrBox]);
         add('K', kitBox, 'L');
+        // Second loop doorway (South wall of K → Gallery) creates a true 360° Ring Circulation around the Service Core!
+        addDoor('K', 'L');
       }
       add('A', [0, 0, west, master], 'L');
-      // Master Bath (2 baths) or Master Walk-in Closet (1 bath) opens STRICTLY south into Master Bedroom A!
-      add('D', [0, master, bathW, corrTop], 'A', bathrooms === 1);
+      // Master Bath (2 baths) or Master Walk-in Closet (1 bath) opens STRICTLY West into Master Bedroom A!
+      add('D', [west, 0, midX, bathD], 'A', bathrooms === 1);
+      add('S', [west, bathD, midX, master], 'L');
       add('B', [0, corrTop, west, top], 'L');
-      add('S', [west, corrTop, sRight, top], 'L');
     } else {
       // 3-BEDROOM OR 2-BED + STUDIO 100% FLUSH RECTANGLE (3 south bays + North wing, ALL flush at y = top!).
       const bathW = span(2350 * factor('D') * wBias, 2350, 2500);
@@ -296,7 +299,7 @@ export function sizeWings(
     const master = span(4550 * factor('A'), u ? 4200 : 3950, 5600);
     const bathH = Math.max(tight ? door : doorSlack, span(2350 * factor('D'), 2300, 2600));
     const mid = master + bathH;
-    const rawHallD = daySpan((8250 + (c.hosting ? 300 : 0)) * factor('L'), area < 138 ? 6700 : 7400, 10800);
+    const rawHallD = daySpan((8250 + (c.hosting && area >= 135 ? 300 : 0)) * factor('L'), area < 138 ? 6450 : 7400, 10800);
     const corrBot = Math.max(mid, rawHallD);
     const corrTop = corrBot + corrW;
     const pubW = daySpan(4900 * factor('L'), 4300, 6500);
@@ -305,8 +308,8 @@ export function sizeWings(
     const kitEnd = pubX + kitW;
     const kitD = Math.min(corrBot - 4150, Math.max(doorSlack, daySpan(3350 * factor('K'), area < 138 ? 2250 : 2500, 4200)));
 
-    const guestW = span(2150 * factor('S'), door, 2450);
-    const entryW = span(1850, c.accessible ? 1750 : 1650, 2100);
+    const guestW = span(2150 * factor('S'), door, 2350);
+    const entryW = span(1800, c.accessible ? 1700 : 1650, 1950);
     const guestD = span(2400 * factor('S'), 2100, 2700);
     const northBedD = span(3400 * factor('C'), 3200, 4350);
     const fW = span(3550 * factor('F'), 3150, 4500);
@@ -315,8 +318,9 @@ export function sizeWings(
     const hRight = sRight + entryW;
     const fRight = avoidSliver(hRight + fW, kitEnd, hRight + 3150);
     const entryTop = corrTop + guestD;
+    // Flush entry threshold at y = corrTop: S and F frame a recessed covered outdoor Entry Porch (先抑后扬, ZERO indoor entry chimney!).
     const mainBox: WingBox = [west, 0, pubX, corrBot];
-    const entryBox: WingBox = [sRight, corrBot, hRight, entryTop];
+    const entryBox: WingBox = [sRight, corrBot, hRight, corrTop];
     const kitBox: WingBox = [pubX, corrBot - kitD, kitEnd, corrBot];
 
     const westCorr: readonly WingBox[] = [
@@ -384,9 +388,9 @@ export function sizeWings(
       const tW = bathrooms === 3 ? span(2100 * factor('T'), 2000, 2350) : 0;
       const jW = Math.max(tight ? door : doorSlack, corrW);
       const bW = Math.min(west - 150, Math.max(jW + tW, span(3850 * factor('B'), 3300, 4500)));
-      const minJ = bathrooms === 3 ? 2350 : 2000;
+      const minJ = bathrooms === 3 ? 2350 : area < 135 ? 1700 : 2000;
       const bD = Math.min(master - 100, Math.max(corrBot - minJ, span(4500 * factor('B'), 3550, 5050)));
-      const courtW = Math.max(kitW + (area < 140 ? 450 : 1200), span(3950, area < 140 ? 2750 : 4350, 6000));
+      const courtW = Math.max(kitW + (area < 140 ? 450 : 1200), span(3950, area < 140 ? 2550 : 4350, 6000));
       const jLeft = pubX + courtW;
       const jRight = jLeft + jW;
       const eastEnd = jLeft + bW;
@@ -428,7 +432,11 @@ export function sizeWings(
       });
     }
     rooms.unshift({ id: 'L', role: 'living', name: c.kitchen === 'open' ? '客餐厨厅' : '客餐厅', boxes: lBoxes });
-    if (c.kitchen !== 'open') add('K', kitBox, 'L');
+    if (c.kitchen !== 'open') {
+      add('K', kitBox, 'L');
+      // Dual-door kitchen service core (West to Dining + North to East Gallery) creates a true 360° Ring Circulation!
+      addDoor('K', 'L');
+    }
   }
 
   const archetype: PlanArchetype = {

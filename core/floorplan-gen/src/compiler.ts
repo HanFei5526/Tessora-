@@ -200,22 +200,28 @@ export function compilePlan(a: PlanArchetype, wide: boolean) {
   const privateRoom = new Set(
     a.rooms.filter((r) => ['bedroom', 'study', 'bathroom', 'utility'].includes(r.role)).map((r) => r.id),
   );
-  const corridorOnly = (from: string, to: string | null) =>
+  const corridorOnly = (id: string, from: string, to: string | null) =>
     !!a.corridorBoxes?.length &&
-    ((from === 'L' && to !== null && privateRoom.has(to)) || (to === 'L' && privateRoom.has(from)));
+    (id === 'door-KL' ||
+      (from === 'L' && to !== null && privateRoom.has(to)) ||
+      (to === 'L' && privateRoom.has(from)));
+  const diningOnly = (id: string) =>
+    id === 'door-LK' && !!a.corridorBoxes?.length && a.openings.some((o) => o.id === 'door-KL');
   for (const {
     id,
     between: [from, to],
   } of a.openings) {
     const portal = id.startsWith('portal-');
     const min = portal ? (wide ? 1400 : 1350) : to ? width + (corner.has(from) || corner.has(to) ? 950 : 400) : 1450;
-    const needCorr = corridorOnly(from, to);
+    const needCorr = corridorOnly(id, from, to);
+    const needDining = diningOnly(id);
     if (
       !edges.some(
         (e) =>
           e.length >= min &&
           ((e.left === from && e.right === to) || (e.left === to && e.right === from)) &&
-          (!needCorr || onCorridorBoundary(e.wall, a.corridorBoxes!)),
+          (!needCorr || onCorridorBoundary(e.wall, a.corridorBoxes!)) &&
+          (!needDining || !onCorridorBoundary(e.wall, a.corridorBoxes!)),
       )
     )
       throw new RangeError('门洞共墙不足 ' + id);
@@ -231,7 +237,8 @@ export function compilePlan(a: PlanArchetype, wide: boolean) {
       alignAxisId,
     } = a.openings[index];
     const portal = id.startsWith('portal-');
-    const needCorr = corridorOnly(from, to);
+    const needCorr = corridorOnly(id, from, to);
+    const needDining = diningOnly(id);
     // Portals (e.g. master closet archways) have no swinging door leaf and keep >= 200 mm jambs on both sides.
     const widths = portal
       ? wide
@@ -248,6 +255,7 @@ export function compilePlan(a: PlanArchetype, wide: boolean) {
           length >= widths[widths.length - 1] + clearance &&
           ((left === from && right === to) || (right === from && left === to)) &&
           (!needCorr || onCorridorBoundary(wall, a.corridorBoxes!)) &&
+          (!needDining || !onCorridorBoundary(wall, a.corridorBoxes!)) &&
           (to || (wall.axis[0][1] === wall.axis[1][1] && right === from)),
       )
       .sort((l, r) => {

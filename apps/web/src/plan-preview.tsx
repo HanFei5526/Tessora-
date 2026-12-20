@@ -108,6 +108,7 @@ interface PreviewProps {
   readonly onHoverPoint?: (point: Point | undefined) => void;
   readonly onAdd: (point: Point) => void;
   readonly narrowThresholdMm?: number;
+  readonly onWallDrag?: (wallId:string, delta:Point, phase:'move'|'end'|'cancel')=>void;
   readonly onOpeningDrag?: (openingId: string, target: DoorDragTarget | null, phase: 'move' | 'end' | 'cancel') => void;
   readonly onPlaceOpening?: (wallId: string, alongMm: number) => void;
   readonly onSelect: (selection: ShapeSelection | null) => void;
@@ -119,7 +120,7 @@ interface PreviewProps {
 export function PlanPreview({
   editor, furniture, measure, paper, surfaces, plan, name, selected, marqueeMode = false, selections = [], onBoxSelect, activeZoneId, zones = [], zoneTiles, toolMode, drawing,
   snapOptions, underlay, fitTrigger = 0, zoomStep, narrowThresholdMm = 50,
-  onHoverPoint, onAdd, onPlaceOpening, onOpeningDrag, onSelect, onVertex, onVertexDrag, onGridDrag,
+  onHoverPoint, onAdd, onPlaceOpening, onOpeningDrag, onWallDrag, onSelect, onVertex, onVertexDrag, onGridDrag,
 }: PreviewProps) {
   const [ruler,setRuler]=useState<Point[]>([])
   useEffect(()=>setRuler([]),[measure,plan])
@@ -129,6 +130,7 @@ export function PlanPreview({
     ? selections.some(item => item.kind === kind && item.id === id)
     : selected?.kind === kind && selected.id === id;
   const svgRef = useRef<SVGSVGElement>(null);
+  const wallGesture = useRef<{id:number;wallId:string;origin:Point;inverse:DOMMatrix;moved:boolean}>(undefined);
   const doorGesture = useRef<{
     id: number; openingId: string; wallId: string; origin: Point; width: number; grabMm: number; moved: boolean;
   }>(undefined);
@@ -259,7 +261,24 @@ export function PlanPreview({
     }
   }
 
+  function dragWall(event:PointerEvent<SVGSVGElement>,phase:'move'|'end'|'cancel') {
+    const drag=wallGesture.current;
+    if (!drag || drag.id!==event.pointerId) return false;
+    if (phase!=='move') wallGesture.current=undefined;
+    const x=event.clientX-drag.origin[0], y=event.clientY-drag.origin[1];
+    if (!drag.moved && Math.hypot(x,y)<3) return true;
+    drag.moved=true;
+    const offset=new DOMPoint(x,y,0,0).matrixTransform(drag.inverse);
+    onWallDrag?.(drag.wallId,[offset.x,-offset.y],phase);
+    if (phase!=='move') {
+      ignoreClick.current=true;
+      setTimeout(()=>{ignoreClick.current=false;},0);
+    }
+    return true;
+  }
+
   function handlePointerMove(event: PointerEvent<SVGSVGElement>) {
+    if (dragWall(event,'move')) return;
     const box = boxGesture.current;
     if (box && box.id === event.pointerId) {
       const a = clientToWorld(box.x, box.y);
@@ -339,6 +358,7 @@ export function PlanPreview({
   }
 
   function finishPointer(event: PointerEvent<SVGSVGElement>, phase: 'end' | 'cancel') {
+    if (dragWall(event,phase)) return;
     const box = boxGesture.current;
     if (box && box.id === event.pointerId) {
       boxGesture.current = undefined;
@@ -531,6 +551,14 @@ export function PlanPreview({
             wallHoverId === wall.wallId ? 'hovered' : '',
           ].filter(Boolean).join(' ')}
           d={polygonPath(wall.shape)}
+          onPointerDown={event=>{
+            if (!onWallDrag || toolMode!=='select' || event.button!==0 || event.shiftKey || drawing) return;
+            const matrix=svgRef.current?.getScreenCTM();
+            if (!matrix || plan.rooms.filter(r=>r.wallBoundary?.kind==='wall-loop' && r.wallBoundary.wallIds.includes(wall.wallId)).length!==2) return;
+            event.stopPropagation();
+            wallGesture.current={id:event.pointerId,wallId:wall.wallId,origin:[event.clientX,event.clientY],inverse:matrix.inverse(),moved:false};
+            event.currentTarget.setPointerCapture(event.pointerId);
+          }}
           onClick={event => {
             if (ignoreClick.current || isDrawingTool || toolMode === 'pan') return;
             if ((toolMode === 'opening' || toolMode === 'window') && onPlaceOpening) {

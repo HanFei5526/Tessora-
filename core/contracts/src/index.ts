@@ -1,4 +1,5 @@
 export * from './model';
+export type * from './floorplan-gen';
 export {
   validateFrame, validateLayoutParameters, validatePolygon, validateMultiPolygon,
   validateTileSpec, validateTilingZone, validateGeometryInput,

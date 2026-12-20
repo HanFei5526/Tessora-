@@ -54,3 +54,33 @@ it('keeps the credential in the provider header and rejects empty model response
   expect(request.headers.Authorization).toBe('Bearer server-test-key');
   expect(request.body).not.toContain('server-test-key');
 });
+
+it('isolates floorplan program requests, validates provider output and shares the rate budget', async () => {
+  const program = { areaM2: 100, bedrooms: 3, bathrooms: 2, traits: [] };
+  const floorplanProgram = vi.fn(async () => program);
+  const base = await serve({ adapter: { floorplanProgram, interpret: async () => ({}) } });
+  const post = (body, origin = base) => fetch(base + '/api/copilot/floorplan-program', {
+    method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  const text = '100平三室两卫';
+  expect((await post({ text }, 'https://outside.example')).status).toBe(403);
+  for (const invalid of ['', 'x'.repeat(1801), 'sk-'+'x'.repeat(20), '坐标：[0, 300]'])
+    expect((await post({ text:invalid })).status).toBe(400);
+  expect(floorplanProgram).not.toHaveBeenCalled();
+  const res = await post({ text, projectId:'private', walls:[], underlay:'private' });
+  expect(await res.json()).toEqual({ program });
+  expect(floorplanProgram).toHaveBeenCalledWith({ text },expect.any(AbortSignal));
+  floorplanProgram.mockResolvedValueOnce({ ...program, walls:[] });
+  expect((await post({ text })).status).toBe(502);
+  for (let i=0;i<8;i++) expect((await submit(base,input)).status).toBe(200);
+  expect((await post({ text })).status).toBe(429);
+});
+
+it('sends only the requirements in the floorplan provider user message', async () => {
+  const fetcher = vi.fn(async () => Response.json({choices:[{finish_reason:'stop',message:{content:'{"status":"clarification"}'}}]}));
+  const adapter=createDeepSeekAdapter('key',fetcher);
+  await adapter.floorplanProgram({text:'三居',projectId:'private',geometry:{}},new AbortController().signal);
+  const request=JSON.parse(fetcher.mock.calls[0][1].body);
+  expect(JSON.parse(request.messages[1].content)).toEqual({text:'三居'});
+  expect(request.messages[0].content).toContain('bedrooms');
+});

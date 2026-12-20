@@ -7,6 +7,7 @@ import { validateNetPolygon } from './polygon';
 import { deriveRoomBoundary } from './hybrid';
 import { wallPieces } from './wall-footprints';
 export { wallPieces } from './wall-footprints';
+export { validateNetFloorPlan } from './validation';
 
 export interface SpatialEngine {
   validatePlan(input: unknown): ValidationResult<FloorPlan>;

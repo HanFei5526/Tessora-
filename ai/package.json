@@ -5,6 +5,7 @@
   "type": "module",
   "exports": "./src/index.ts",
   "dependencies": {
-    "@tessora/contracts": "0.1.0-alpha"
+    "@tessora/contracts": "0.1.0-alpha",
+    "@tessora/floorplan-gen": "0.1.0-alpha"
   }
 }

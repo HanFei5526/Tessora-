@@ -7,8 +7,9 @@ const paths = read('package.json').workspaces;
 const rules = {
   contracts: [], spatial: ['contracts', 'geometry-adapter'],
   'geometry-adapter': ['contracts'], geometry: ['contracts', 'geometry-adapter'],
-  design: ['contracts', 'geometry'], ai: ['contracts'], fixtures: ['contracts'],
-  web: ['contracts', 'geometry-adapter', 'spatial', 'geometry', 'design', 'ai', 'fixtures'],
+  'floorplan-gen': ['contracts', 'spatial'],
+  design: ['contracts', 'geometry'], ai: ['contracts', 'floorplan-gen'], fixtures: ['contracts'],
+  web: ['contracts', 'geometry-adapter', 'spatial', 'geometry', 'design', 'ai', 'fixtures', 'floorplan-gen'],
   api: ['contracts', 'ai'],
 };
 const packages = new Map(paths.map(path => {

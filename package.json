@@ -11,6 +11,7 @@
   "workspaces": [
     "core/contracts",
     "core/spatial",
+    "core/floorplan-gen",
     "core/geometry-adapter",
     "core/geometry",
     "core/design",

@@ -14,16 +14,32 @@ function sameLocalOrigin(req) {
   }
 }
 
-function inputData(body) {
+function inputData(body, floorplan) {
   const text = typeof body?.text === 'string' ? body.text.trim() : '';
   const angle = body?.lockedDirection;
   if (!text || text.length > 1800 || /\bsk-[a-zA-Z0-9_-]{16,}/i.test(text)) return;
+  if (floorplan) {
+    if (/project[_ -]?id|工程编号|底图数据|data:image|(?:墙体|墙轴|坐标)\s*[:：]|["'](?:walls|geometry|axis|underlay)["']\s*:|[\[(]\s*-?\d+(\.\d+)?\s*[,，]\s*-?\d+(\.\d+)?\s*[\])]/i.test(text)) return;
+    return { text };
+  }
   if (angle !== null && (typeof angle !== 'number' || !Number.isFinite(angle) || Math.abs(angle) > 360)) return;
   // Build a new payload from the explicitly supported fields instead of forwarding the request.
   return { text, lockedDirection: angle };
 }
 
-async function readBody(req) {
+function programResponse(p) {
+  if (p?.status === 'clarification' && Object.keys(p).length === 1) return p;
+  const traits = ['open-kitchen','heavy-cooking','elderly-accessible','work-from-home','frequent-hosting'];
+  if (!p || Object.keys(p).some(k => !['areaM2','bedrooms','bathrooms','traits','family'].includes(k))
+    || !Number.isFinite(p.areaM2) || p.areaM2 <= 0
+    || ![p.bedrooms,p.bathrooms].every(n => Number.isSafeInteger(n) && n > 0)
+    || (p.family !== undefined && !['CN','CH','DE'].includes(p.family))
+    || !Array.isArray(p.traits) || !p.traits.every(t => traits.includes(t))
+    || new Set(p.traits).size !== p.traits.length) throw new ProviderError('invalid-response');
+  return p;
+}
+
+async function readBody(req, floorplan) {
   let size = 0;
   const chunks = [];
   for await (const chunk of req.iterator({ destroyOnReturn: false })) {
@@ -34,7 +50,7 @@ async function readBody(req) {
     }
     chunks.push(chunk);
   }
-  return inputData(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+  return inputData(JSON.parse(Buffer.concat(chunks).toString('utf8')), floorplan);
 }
 
 export function createCopilotGateway({ apiKey, adapter = apiKey ? createDeepSeekAdapter(apiKey) : undefined } = {}) {
@@ -42,7 +58,8 @@ export function createCopilotGateway({ apiKey, adapter = apiKey ? createDeepSeek
   let recent = [];
   return async (req, res, next) => {
     const path = req.url?.split('?')[0];
-    if (path !== address + '/status' && path !== address + '/interpret') return next();
+    const floorplan = path === address + '/floorplan-program';
+    if (!floorplan && path !== address + '/status' && path !== address + '/interpret') return next();
 
     function send(status, data) {
       if (res.destroyed || res.writableEnded) return;
@@ -52,7 +69,7 @@ export function createCopilotGateway({ apiKey, adapter = apiKey ? createDeepSeek
 
     if (!sameLocalOrigin(req)) return send(403, { code: 'local-only' });
     if (path === address + '/status' && req.method === 'GET') return send(200, { configured: Boolean(adapter) });
-    if (path !== address + '/interpret' || req.method !== 'POST') return send(405, { code: 'method' });
+    if ((!floorplan && path !== address + '/interpret') || req.method !== 'POST') return send(405, { code: 'method' });
     if (!req.headers.origin || req.headers['content-type']?.split(';')[0] !== 'application/json') {
       return send(415, { code: 'invalid-request' });
     }
@@ -70,12 +87,16 @@ export function createCopilotGateway({ apiKey, adapter = apiKey ? createDeepSeek
     try {
       let input;
       try {
-        input = await readBody(req);
+        input = await readBody(req, floorplan);
       } catch {
         return send(400, { code: 'invalid-request' });
       }
       if (!input) return send(400, { code: 'invalid-request' });
       recent.push(now);
+      if (floorplan) {
+        const program = programResponse(await adapter.floorplanProgram(input, controller.signal));
+        return send(200, { program });
+      }
       const intent = await adapter.interpret(input, controller.signal);
       return send(200, { intent });
     } catch (error) {

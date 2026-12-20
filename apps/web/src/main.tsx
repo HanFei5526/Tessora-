@@ -43,6 +43,8 @@ import { pointAtLength } from './snap';
 import type { SnapOptions } from './snap';
 import { runZoneStudio, findTilingRoomIds } from './studio-client';
 import type { StudioResult } from './studio-engine';
+import { FloorPlanPanel } from './floorplan-panel';
+import { dragSharedWall, generatedDraft } from './floorplan-edit';
 import { openFixture, workspaceReducer } from './workspace';
 import type { Draft, PlanOrigin, ZoneDesign } from './workspace';
 import { ZonePanel } from './zone-panel';
@@ -1481,6 +1483,16 @@ function Workbench() {
               </article>)}
             </section>}
 
+            {studioMode==='spatial' && !projectFormOpen && <FloorPlanPanel workspace={workspace} apply={proposal=>{
+              commitDraft(generatedDraft(draft,proposal,newLocalId()));
+              switchCanvasTool('select');
+              const focus = {kind:'room' as const, id:proposal.plan.rooms[0].id};
+              setSelection(focus);
+              setMultiSelection([focus]);
+              setVertexDragDraft(undefined);
+              setFitTrigger(v=>v+1);
+              setStatus('已应用户型，可拖动共墙调整房间。');
+            }}/>}
             {/失败|未保存/.test(saveNotice) && <p className="warn-text" role="status">{saveNotice}</p>}
             {draft.plan.rooms.length > 0 && <details className="project-tree" open>
               <summary>{draft.plan.rooms.length} 个房间</summary>
@@ -1659,6 +1671,14 @@ function Workbench() {
             onHoverPoint={setHoverPoint}
             onAdd={appendPoint}
             onPlaceOpening={handlePlaceOpeningOnCanvas}
+            onWallDrag={studioMode==='spatial' ? (id,delta,phase)=>{
+              const plan=phase==='cancel'?undefined:dragSharedWall(draft.plan,id,delta,newLocalId());
+              setVertexDragDraft(phase==='move' && plan?{...draft,plan}:undefined);
+              if (phase==='end') {
+                if (plan) applyPlanChange(plan);
+                else setStatus('无法移动，请检查墙体方向和门窗净距。');
+              }
+            }:undefined}
             onOpeningDrag={studioMode === 'spatial' ? moveOpening : undefined}
             onSelect={next => {
               setMultiSelection(previous => {

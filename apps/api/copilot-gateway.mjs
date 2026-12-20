@@ -19,7 +19,7 @@ function inputData(body, floorplan) {
   const angle = body?.lockedDirection;
   if (!text || text.length > 1800 || /\bsk-[a-zA-Z0-9_-]{16,}/i.test(text)) return;
   if (floorplan) {
-    if (/project[_ -]?id|工程编号|底图数据|data:image|(?:墙体|墙轴|坐标)\s*[:：]|["'](?:walls|geometry|axis|underlay)["']\s*:|[\[(]\s*-?\d+(\.\d+)?\s*[,，]\s*-?\d+(\.\d+)?\s*[\])]/i.test(text)) return;
+    if (/project[_ -]?id|(?:项目|工程)\s*(?:编号|ID)|底图|underlay|coordinates|坐标|data:image|\b[xy]\s*[:=]\s*-?\d|(?:墙体|墙轴)\s*[:：]|["'](?:walls|geometry|axis|underlay)["']\s*:|[\[(]\s*-?\d+(\.\d+)?\s*[,，]\s*-?\d+(\.\d+)?\s*[\])]/i.test(text)) return;
     return { text };
   }
   if (angle !== null && (typeof angle !== 'number' || !Number.isFinite(angle) || Math.abs(angle) > 360)) return;
@@ -29,11 +29,11 @@ function inputData(body, floorplan) {
 
 function programResponse(p) {
   if (p?.status === 'clarification' && Object.keys(p).length === 1) return p;
-  const traits = ['open-kitchen','heavy-cooking','elderly-accessible','work-from-home','frequent-hosting'];
-  if (!p || Object.keys(p).some(k => !['areaM2','bedrooms','bathrooms','traits','family'].includes(k))
-    || !Number.isFinite(p.areaM2) || p.areaM2 <= 0
+  const traits = ['open-kitchen','heavy-cooking','elderly-accessible','work-from-home','frequent-hosting','courtyard','multi-generational','sightline-order'];
+  if (!p || Object.keys(p).some(k => !['areaM2','bedrooms','bathrooms','traits','buildingType'].includes(k))
+    || !Number.isFinite(p.areaM2) || p.areaM2 < 50 || p.areaM2 > 260 || p.bedrooms > 4 || p.bathrooms > 3
     || ![p.bedrooms,p.bathrooms].every(n => Number.isSafeInteger(n) && n > 0)
-    || (p.family !== undefined && !['CN','CH','DE'].includes(p.family))
+    || !['detached','apartment'].includes(p.buildingType)
     || !Array.isArray(p.traits) || !p.traits.every(t => traits.includes(t))
     || new Set(p.traits).size !== p.traits.length) throw new ProviderError('invalid-response');
   return p;

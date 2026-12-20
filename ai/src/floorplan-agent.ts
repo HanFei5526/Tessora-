@@ -25,22 +25,22 @@ export function validateResidentialProgram(value: unknown): ValidationResult<Res
   if (!value || typeof value !== 'object' || Array.isArray(value)) return invalid('请提供住宅需求。');
   const p = value as ResidentialProgram;
   if (
-    Object.keys(p).some((k) => !['areaM2', 'bedrooms', 'bathrooms', 'traits', 'family'].includes(k)) ||
-    (p.family !== undefined && !['CN', 'CH', 'DE'].includes(p.family)) ||
+    Object.keys(p).some((k) => !['areaM2', 'bedrooms', 'bathrooms', 'traits', 'buildingType'].includes(k)) ||
+    !['detached', 'apartment'].includes(p.buildingType) ||
     !Array.isArray(p.traits) ||
     new Set(p.traits).size !== p.traits.length ||
     !Array.from(p.traits).every((t) => typeof t === 'string' && Object.hasOwn(traitLabels, t))
   )
-    return invalid('需求字段、生活习惯或流派无效。');
+    return invalid('需求字段、生活习惯或住宅类型无效。');
   if (
     !Number.isFinite(p.areaM2) ||
-    p.areaM2 <= 0 ||
+    p.areaM2 < 50 || p.areaM2 > 260 ||
     !Number.isSafeInteger(p.bedrooms) ||
     !Number.isSafeInteger(p.bathrooms) ||
-    p.bedrooms < 1 ||
-    p.bathrooms < 1
+    p.bedrooms < 1 || p.bedrooms > 4 ||
+    p.bathrooms < 1 || p.bathrooms > 3
   )
-    return invalid('请提供面积、卧室数和卫生间数，例如 100 ㎡ 三室两卫。');
+    return invalid('请提供 50–260 ㎡ 套内面积、1–4 间卧室和 1–3 间卫浴。');
   return {
     ok: true,
     value: {
@@ -48,7 +48,7 @@ export function validateResidentialProgram(value: unknown): ValidationResult<Res
       bedrooms: p.bedrooms,
       bathrooms: p.bathrooms,
       traits: [...p.traits],
-      ...(p.family && { family: p.family }),
+      buildingType: p.buildingType,
     },
   };
 }
@@ -205,6 +205,8 @@ export function createFloorPlanAgent(
           return { ...result('clarification', feasibility.suggestions.join(' ')), program };
         const candidates = await call(tools.generatePlanCandidates, program);
         if (stale()) return result('cancelled');
+        if (!candidates.length) return { ...result('clarification',
+          '当前面积下无法同时满足房间数、采光和净空。请增加面积或减少独立房间。'), program };
         pending = { version: { ...version }, candidates: copy(candidates), seen: new Set(), audit };
         return { ...result('ready'), program, candidates };
       } catch {

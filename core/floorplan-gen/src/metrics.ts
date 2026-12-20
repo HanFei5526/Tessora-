@@ -1,7 +1,7 @@
 import type { FloorPlan, FloorPlanMetrics, PlanArchetype } from '@tessora/contracts';
 import { polygonArea } from '@tessora/spatial';
 
-export function measurePlan(plan: FloorPlan, a: PlanArchetype, grossAreaM2: number): FloorPlanMetrics {
+export function measurePlan(plan: FloorPlan, a: PlanArchetype, grossAreaM2: number, courtyardAreaM2: number): FloorPlanMetrics {
   const rooms = plan.rooms.map(({ id, boundary, wallBoundary }) => {
     const extent = (i: number) => {
       const values = boundary.outer.map((pt) => pt[i]);
@@ -43,7 +43,7 @@ export function measurePlan(plan: FloorPlan, a: PlanArchetype, grossAreaM2: numb
       .map((e) => ({ openingIds: [d.id, e.id], lengthMm: Math.abs(d.pos - e.pos) })),
   );
   return {
-    grossAreaM2,
+    grossAreaM2, courtyardAreaM2,
     netAreaM2,
     rooms,
     sightAxes,

@@ -310,9 +310,19 @@ function rebuildWallRooms(
   const claimed = new Set<Id>();
   const nextWallRooms: Room[] = [];
 
+  // An enclosed exterior court has a bounded face too. Preserve it when
+  // its entire perimeter already belongs to surrounding, intact wall rooms.
+  const sameLoop = (ids: readonly Id[], other: readonly Id[]) =>
+    ids.length === other.length && ids.every(id => other.includes(id));
+  const intact = oldWallRooms.filter(room =>
+    extracted.some(loop => sameLoop(loop.wallIds, room.wallBoundary!.wallIds)));
+  const owned = new Set(intact.flatMap(room => room.wallBoundary!.wallIds));
+  const changed = oldWallRooms.filter(room => !intact.includes(room));
   for (const loop of extracted) {
+    const exact = intact.find(room => sameLoop(loop.wallIds, room.wallBoundary!.wallIds));
+    if (!exact && loop.wallIds.every(id => owned.has(id))) continue;
     const centroid = ringCentroid(loop.axisPolygon);
-    const matched = matchPreviousRoom(centroid, loop.wallIds, oldWallRooms, claimed);
+    const matched = exact ?? matchPreviousRoom(centroid, loop.wallIds, changed, claimed);
     if (matched) claimed.add(matched.id);
     const candidate: Room = {
       id: matched?.id ?? makeId(),

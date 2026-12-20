@@ -56,7 +56,7 @@ it('keeps the credential in the provider header and rejects empty model response
 });
 
 it('isolates floorplan program requests, validates provider output and shares the rate budget', async () => {
-  const program = { areaM2: 100, bedrooms: 3, bathrooms: 2, traits: [] };
+  const program = { buildingType: 'detached', areaM2: 100, bedrooms: 3, bathrooms: 2, traits: [] };
   const floorplanProgram = vi.fn(async () => program);
   const base = await serve({ adapter: { floorplanProgram, interpret: async () => ({}) } });
   const post = (body, origin = base) => fetch(base + '/api/copilot/floorplan-program', {
@@ -64,7 +64,7 @@ it('isolates floorplan program requests, validates provider output and shares th
   });
   const text = '100平三室两卫';
   expect((await post({ text }, 'https://outside.example')).status).toBe(403);
-  for (const invalid of ['', 'x'.repeat(1801), 'sk-'+'x'.repeat(20), '坐标：[0, 300]'])
+  for (const invalid of ['', 'x'.repeat(1801), 'sk-'+'x'.repeat(20), '坐标：[0, 300]', '工程 ID 123', '底图 data:image/png', 'X=30 Y=45'])
     expect((await post({ text:invalid })).status).toBe(400);
   expect(floorplanProgram).not.toHaveBeenCalled();
   const res = await post({ text, projectId:'private', walls:[], underlay:'private' });
@@ -72,7 +72,13 @@ it('isolates floorplan program requests, validates provider output and shares th
   expect(floorplanProgram).toHaveBeenCalledWith({ text },expect.any(AbortSignal));
   floorplanProgram.mockResolvedValueOnce({ ...program, walls:[] });
   expect((await post({ text })).status).toBe(502);
-  for (let i=0;i<8;i++) expect((await submit(base,input)).status).toBe(200);
+  for (const patch of [{buildingType:'other'}, {areaM2:261}, {bedrooms:5}, {bathrooms:4}, {traits:['unknown']}]) {
+    floorplanProgram.mockResolvedValueOnce({ ...program, ...patch });
+    expect((await post({text})).status).toBe(502);
+  }
+  floorplanProgram.mockResolvedValueOnce({ ...program, traits:['courtyard','sightline-order','multi-generational'] });
+  expect((await post({text})).status).toBe(200);
+  for (let i=0;i<2;i++) expect((await submit(base,input)).status).toBe(200);
   expect((await post({ text })).status).toBe(429);
 });
 

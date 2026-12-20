@@ -36,6 +36,14 @@ with sync_playwright() as p:
     page = browser.new_page(viewport={'width':2700,'height':1200})
     if 'detail' in sys.argv:
         sheet(out/'closeup-fabrics.jpg',samples,work,'detail-',1280)
+        # Inspect the source pixels before scaling down the overview.
+        for key,x,y in [('bed',310,190),('sofa',270,110)]:
+            page.goto((work/f'detail-{key}_creme.jpg').resolve().as_uri())
+            page.locator('img').evaluate('img=>img.decode()')
+            box = page.locator('img').bounding_box()
+            assert box['width']==1280 and box['height']==960
+            page.screenshot(path=work/f'check-{key}-crop.jpg',quality=98,
+                            clip=dict(x=box['x']+x,y=box['y']+y,width=896,height=688))
         sheet(work/'sample.jpg',samples,work,'detail-',486)
     else:
         sheet(out/'four-styles.jpg',['set_bau_01','set_creme_15','set_line_03','set_ming_24'],assets)

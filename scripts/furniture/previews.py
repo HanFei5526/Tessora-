@@ -67,20 +67,23 @@ work = Path('dist/atelier').resolve()
 detail = 'detail' in only
 source = work if detail or 'pilot' in only else root / 'public/furniture'
 focus = {
-    'sofa_bau':(-.57,-.06,.50,1.31), 'sofa_creme':(.51,-.03,.54,1.22),
-    'bed_creme':(.38,-.39,.55,1.55), 'sofa_line':(-.49,-.07,.48,1.32),
-    'sofa_ming':(.56,-.01,.48,1.39), 'bed_ming':(.08,-.13,1.03,2.74),
+    'sofa_bau':(-.57,-.06,.50,1.31), 'sofa_creme':(.53,-.05,.54,1.02),
+    'bed_creme':(.64,-.68,.49,1.01), 'sofa_line':(-.57,-.07,.51,1.04),
+    'sofa_ming':(.52,-.12,.44,1.14), 'bed_ming':(-.26,-.24,.62,1.68),
     'club_creme':(0,0,.44,1.21), 'club_ming':(0,0,.52,1.01)
 }
 if detail:
-    scene.cycles.samples = 20
+    scene.cycles.samples = 24
+    scene.cycles.filter_width = .85
+    scene.view_settings.exposure = -1.38
     scene.render.resolution_x,scene.render.resolution_y = 1280,960
     scene.render.image_settings.quality = 96
 for row in read('pieces')+read('sets'):
     if only and row['id'] not in only:
         continue
     group = 'items' in row
-    direction=Vector((.48,-1,.79 if group else .48)).normalized()
+    azimuth = 1.28 if detail and row['id']=='bed_creme' else .48
+    direction=Vector((azimuth,-1,.79 if group else .63 if azimuth>1 else .48)).normalized()
     rot = (-direction).to_track_quat('-Z','Y')
     camera.rotation_euler=rot.to_euler()
     objects=[]

@@ -63,11 +63,14 @@ def material(slot):
     if slot == 'curtain':
         bs['Alpha'].default_value = .61
         mat.surface_render_method = 'BLENDED'
+    specular = dict(boucle=.08, chenille=.08, flax=.12, silk=.18, hide=.32)
+    if typ in specular:
+        bs['Specular IOR Level'].default_value = specular[typ]
     if typ in ('flax','silk','boucle','chenille'):
-        weight = .69 if typ=='boucle' else .49
+        weight = dict(boucle=.86, chenille=.82, flax=.64, silk=.38)[typ]
         bs['Sheen Weight'].default_value = weight
-        bs['Sheen Roughness'].default_value = .61
-        bs['Sheen Tint'].default_value = (.55,.47,.39,1)
+        bs['Sheen Roughness'].default_value = .55
+        bs['Sheen Tint'].default_value = (.98,.95,.89,1) if typ=='boucle' else (.82,.78,.71,1)
     if typ not in ('steel','paint','glass','mirror'):
         def tex(channel):
             t = nodes.new('ShaderNodeTexImage')
@@ -82,14 +85,15 @@ def material(slot):
         link(tex('color'), multiply.inputs[1])
         link(multiply.outputs[0], bs['Base Color'])
         normal = nodes.new('ShaderNodeNormalMap')
+        normal.inputs['Strength'].default_value = 1.0
         link(tex('normal'), normal.inputs['Color'])
         link(normal.outputs[0], bs['Normal'])
         split = nodes.new('ShaderNodeSeparateColor')
         link(tex('rough'), split.inputs[0])
         link(split.outputs[1], bs['Roughness'])
         link(split.outputs[2], bs['Metallic'])
-    mat['repeat_mm'] = dict(oak=770,stone=850,cane=174,hide=184,boucle=315,
-                            flax=232,chenille=264,silk=211).get(typ,400)
+    mat['repeat_mm'] = dict(oak=770,stone=850,cane=174,hide=180,boucle=268,
+                            flax=228,chenille=238,silk=190).get(typ,400)
     return mat
 
 
@@ -201,7 +205,7 @@ def collision(o):
     return o
 
 
-def solve(ob, pins, pressure, forms=(), frames=20, gravity=.29):
+def solve(ob, pins, pressure, forms=(), frames=20, gravity=.29, *, subdivide=True, bending=.48, relax=1.):
     scene.frame_set(1)
     group = ob.vertex_groups.new(name='Stitch restraint')
     for ids, weight in pins:
@@ -213,7 +217,7 @@ def solve(ob, pins, pressure, forms=(), frames=20, gravity=.29):
     c.tension_stiffness = 38
     c.compression_stiffness = 30
     c.shear_stiffness = 18
-    c.bending_stiffness = .48 if pressure else .16
+    c.bending_stiffness = bending
     c.vertex_group_mass = group.name
     c.pin_stiffness = 12
     c.use_pressure = bool(pressure)
@@ -235,16 +239,26 @@ def solve(ob, pins, pressure, forms=(), frames=20, gravity=.29):
     assert np.isfinite(delta).all() and .001 < delta.max() < 750
     for form in forms:
         bpy.data.objects.remove(form,do_unlink=True)
-    sub = ob.modifiers.new('Catmull-Clark','SUBSURF')
-    sub.levels = sub.render_levels = 1
+    # Retain the cut and the tensioned form, limiting sag in upholstered panels.
+    if relax < 1:
+        points = initial + relax*(coords(ob)-initial)
+        ob.data.vertices.foreach_set('co',(points*.001).astype('f').ravel())
+        ob.data.update()
+    smooth = ob.modifiers.new('Ease cloth','SMOOTH')
+    smooth.factor = .28
+    smooth.iterations = 2 if ob.name.startswith('blanket') else 1
+    if subdivide:
+        sub = ob.modifiers.new('Catmull-Clark','SUBSURF')
+        sub.levels = sub.render_levels = 1
     apply(ob)
+    ob['cloth'] = True
     return ob
 
 
 def reduce_mesh(o, budget):
     count = sum(len(p.vertices)-2 for p in o.data.polygons)
     if count > budget:
-        mod = o.modifiers.new('Preserve folds','DECIMATE')
+        mod = o.modifiers.new('Fit rigid details','DECIMATE')
         mod.ratio = budget/count
         apply(o)
 
@@ -253,58 +267,51 @@ def panel(slot, pos, size, shape='seat', tilt=0, yaw=0, twist=0, budget=3700, ch
     w,d,h = size
     loose = shape=='loose'
     roundish = shape in ('cloud','petal','drum')
-    nx = max(32 if budget>=3000 else 22,channels*8)
-    ny = 26 if budget>=3000 else 18
+    # Two skins and a closed rim cost 16*(nx*ny + nx + ny) triangles
+    # after one Catmull-Clark pass. Keep that topology all the way to glTF.
+    aspect = np.clip(w/d, .75, 2.8)
+    nx = int(round(sqrt((budget/16+1)*aspect)))-1
+    ny = int((budget/16+1)/(nx+1))-1
+    divisions = buttons or channels
+    if divisions:
+        nx = max(3,round(nx/divisions))*divisions
+    if buttons:
+        ny = max(3,round(ny/3))*3
     u,v = np.meshgrid(np.linspace(-1,1,nx+1),np.linspace(-1,1,ny+1))
-    x,y = sin(u*1.36)/sin(1.36),sin(v*1.36)/sin(1.36)
-    dx,dy = 1-x*x,1-y*y
-    phase = rng.uniform(0,6)
-    k = .24 if roundish else .048 if not loose else -.05
-    a = x*w*.5*(1-k*y**(2 if roundish else 8))
-    b = y*d*.5*(1-k*x**(2 if roundish else 8))
+    x,y = sin(u*pi/2),sin(v*pi/2)
+    # Equal mitred panels, with extra rows at the outer turn of the leather.
+    def sections(q,n):
+        t = (1-abs(q))*n*.5
+        return q + np.sign(q)*np.where(t<1,t*(1-t)**2*2/n,0)
+    if divisions:
+        x = sections(u,divisions)
+    if buttons:
+        y = sections(v,3)
+    linen = slot=='mattress' or shape=='quilt'
+    k = .115 if roundish else -.024 if loose and not linen else .095 if shape=='arm' else .038
+    a = x*w*.5*(1-k*y**(4 if roundish else 8))
+    b = y*d*.5*(1-k*x**(4 if roundish else 8))
     if shape=='drum':
         a,b = x*w*.5*sqrt(1-y*y*.5),y*d*.5*sqrt(1-x*x*.5)
     if shape=='petal':
-        a *= 1+.15*y
+        a *= 1+.09*y
         b += 14*x*x
-    if loose:
-        a += 11*sin(3*y+phase)
-        b -= 27*exp(-((x+.17)/.23)**2)*exp(-((1-y)/.38)**2)
-    mid = (9 if loose else 2.1)*cos(4*x+phase)*sin(3*y)
-    rim = np.minimum(dx,dy)
-    thickness = (h*.5-4)*np.maximum(0,dx*dy)**(.49 if loose else .32 if roundish else .19)+4
-    if shape=='seat' or shape=='cloud':
-        mid -= .084*h*exp(-3*(x*x+y*y))
+    mid = np.zeros_like(x)
+    if loose and not linen:
+        phase = rng.uniform(0,2*pi)
+        a += 6*sin(2*y+phase)
+        b += 7*sin(3*x+phase)-10*exp(-((x+.26)/.38)**2)*np.maximum(y,0)**4
+        mid += 4*cos(2*x+phase)*y
     if shape=='shell':
-        mid += 210*x*x*(1-.29*y)
-        b -= 141*x**4
+        mid += 185*x*x*(1-.29*y)
+        b -= 108*x**4
     if shape=='arm':
         b += 44*x - (48 if cream and kind=='sofa_duo' else 0)
-    gathers = np.zeros_like(x)
-    for s,t in [(x,y),(y,x)]:
-        for side in signs:
-            gap = 1-side*s
-            for _ in range(8):
-                p = rng.uniform(-.92,.92)
-                f = (t-p+gap*(.54*p+rng.uniform(-.43,.43)))/rng.uniform(.042,.086)
-                gathers += (.55*exp(-(f+1.2)**2)-exp(-f*f))*exp(-(gap/rng.uniform(.19,.54))**2)
-    thickness += np.minimum(rim*9,1)*(gathers*(11 if loose else min(8,h*.042))+
-        2.1*cos(13*y+phase)*sin(9*x)+1.6*sin(22*x+phase)*exp(-rim*3))
-    if channels:
-        t = (x*(1-.045*y)+1)*channels/2
-        groove = exp(-(sin(pi*t)/.29)**2)
-        thickness *= 1-(.47*groove+.088*cos(2*pi*t))
-        b -= (38 if shape in ("shell","petal") else 12)*groove*np.maximum(0,y)
-    if modern and (shape=='shell' or (kind=='club' and shape=='arm')):
-        thickness += 19*sin(24*x-2*y+sin(7*x))*exp(-y*y)
-    if buttons:
-        t = (x+1)*buttons/2
-        s = (y+1)*1.5
-        f,g = sin(pi*t),sin(pi*s)
-        dot = exp(-5*(f*f+g*g))
-        thickness *= 1-.14*(exp(-12*f*f)+exp(-12*g*g))-.33*dot
-        thickness += 6*sin(7*np.arctan2(g,f)+phase)*exp(-2*(f*f+g*g))
-    thickness = np.maximum(3,thickness)
+    # Flatter, fitted bedding and soft continuous crowns on the upholstered seats.
+    power = 14 if linen else 2 if loose else 6 if roundish else 8
+    loft = sqrt(np.maximum(0,(1-x**power)*(1-y**power)))
+    crown = 0 if linen or loose else .085 if cream else .046
+    thickness = 3+(h*.5-3)*loft*(1-crown*(x*x+y*y))
     grid = np.arange(x.size).reshape(x.shape)
     edge = np.r_[grid[0,:-1],grid[:-1,-1],grid[-1,:0:-1],grid[:0:-1,0]]
     m = x.size
@@ -317,37 +324,92 @@ def panel(slot, pos, size, shape='seat', tilt=0, yaw=0, twist=0, budget=3700, ch
         return q*length/2 + np.sign(q)*h*.39*(1-(1-q*q)**.27)
     uv = np.tile(stack([allowance(x,w),allowance(y,d)],2).reshape(-1,2),(2,1))
     o = mesh(slot,verts,faces,uv)
+    # Carry the pattern coordinates through Cloth and subdivision. This keeps
+    # stitching on the chosen rows even when the arm or back curves in space.
+    pattern = np.vstack([stack([u,v,np.full_like(u,i)],2).reshape(-1,3) for i in (1,-1)])
+    attr = o.data.attributes.new('pattern','FLOAT_VECTOR','POINT')
+    attr.data.foreach_set('vector',pattern.astype('f').ravel())
     support = collision(box(None,(0,0,-h*.5-21),(w*1.2,d*1.2,44),8))
     forms = [support]
     if bau and shape in ('seat','arm'):
         for i in signs:
             forms.append(collision(tube(None,[(i*(w/2+10),-d/2,0),(i*(w/2+10),d/2,0)],15)))
-    solve(o,[(range(2*m),.34 if loose else .48),(np.r_[edge,edge+m],.94)],
-          3.2 if loose else 1.85,forms)
+    solve(o,[(range(2*m),.58 if loose else .74),(np.r_[edge,edge+m],.98)],
+          3.2 if loose else 1.85,forms,relax=.38 if loose else .14)
     surface = coords(o)
-    # Preserve narrow creases following the strain lines after decimation.
-    s,t,z = surface.T / np.array([[w/2],[d/2],[h/2]])
-    edge_dist = np.maximum(0,1-np.maximum(abs(s),abs(t)))
-    tension = np.minimum(abs(z)*1.9,1)*np.minimum(edge_dist*33,1)
-    folds = np.zeros_like(s)
-    for along,across in [(s,t),(t,s)]:
+    attr = o.data.attributes['pattern']
+    pattern = np.empty(surface.shape,'f')
+    attr.data.foreach_get('vector',pattern.ravel())
+    o.data.attributes.remove(attr)
+    s,t,face = pattern.T
+    # Both skins share pattern coordinates. Unfold the narrow strip around
+    # the piping after subdivision so the pile continues across the turn.
+    layer = o.data.uv_layers.active.data
+    ids = np.empty(len(layer),'i')
+    o.data.loops.foreach_get('vertex_index',ids)
+    mapped = np.empty((len(layer),2),'f')
+    layer.foreach_get('uv',mapped.ravel())
+    allowance_mm = (1-abs(face))**2*(.065*h+2)
+    outward = pattern[:,:2]**9
+    mapped += (outward*allowance_mm[:,None])[ids]/material(slot)['repeat_mm']
+    layer.foreach_set('uv',mapped.ravel())
+    if loose or linen:
+        # A long bias crease and its soft raised lip die out before the crown.
+        # Work in panel space so that the seam and both skins move together.
         for side in signs:
-            gap = 1-side*across
-            for _ in range(10):
-                start = rng.uniform(-.96,.96)
-                line = (along-start+gap*(start*.55+rng.uniform(-.38,.38))
-                        +.025*sin(9*gap+phase))/rng.uniform(.023,.059)
-                folds += (.54*exp(-(line-1.3)**2)-exp(-line**2))*exp(-(gap/.32)**2)
-    amplitude = 14 if loose or shape=='quilt' else 6 if bau else 8
-    surface[:,2] += np.sign(z)*tension*amplitude*folds
+            for end in signs:
+                gap = 1-end*t
+                along = (side*s-.81+.55*gap+.18*gap**2)/(.084+.07*gap)
+                taper = sin(pi*np.clip(gap/.64,0,1))**2
+                fold = .46*exp(-(along+1.48)**2)-exp(-along**2)
+                surface[:,2] += face*3.7*taper*fold
+                if linen:
+                    # Pull the side inwards under tension near the rounded turn.
+                    line = (side*s-.69+.28*face)/.136
+                    surface[:,1] -= end*3.6*exp(-(gap/.17)**2-line**2)
+                    line = (end*t-.61-.19*face)/.15
+                    surface[:,0] -= side*3.4*exp(-((1-side*s)/.18)**2-line**2)
+            if not linen:
+                line = (s-side*(.36-.42*(t+1)))/.12
+                surface[:,2] += face*3.5*exp(-((t+.74)/.19)**2)*(
+                    .48*exp(-(line+1.45)**2)-exp(-line**2))
+    if divisions:
+        # One continuous welt depression per cut. No ripples between joins.
+        def seam_row(q,n,count):
+            gap = abs(q[:,None]-np.linspace(-1,1,n+1)[1:-1]).min(axis=1)
+            return np.where(abs(q)<1-1/n, exp(-(gap*count/.65)**2), 0)
+        f = seam_row(s,divisions,nx)
+        g = seam_row(t,3,ny) if buttons else 0
+        taper = np.clip((1-np.maximum(abs(s),abs(t)))*9,0,1)
+        depth = 3.4*(f+g)+4.2*f*g if buttons else min(16,h*.075)*f
+        surface[:,2] -= face*taper*depth
     o.data.vertices.foreach_set('co',(surface*.001).astype('f').ravel())
     o.data.update()
     # Subdivision keeps coarse cage vertex indices. Follow the evaluated seam.
     seam = (surface[edge]+surface[edge+m])/2
-    cord = tube(slot,seam,3.4 if not loose else 2.9,5,True)
-    reduce_mesh(o,budget)
+    cord = tube(slot,seam,2.1 if cream else 2.5,5,True)
     transform = Matrix.Translation(Vector(pos)*.001) @ Matrix.Rotation(yaw,4,'Z') @ Matrix.Rotation(tilt,4,'X') @ Matrix.Rotation(twist,4,'Z')
-    for part in (o,cord):
+    parts = [o,cord]
+    if divisions:
+        # Trace the actual subdivided grid rows. The welt follows the shell
+        # curvature, rather than crossing it on a straight chord.
+        def stitch_lines(across,along,n):
+            for cut in np.linspace(-1,1,n+1)[1:-1]:
+                ids = np.flatnonzero((abs(across-cut)<.001) & (face>.1))
+                path = surface[ids[np.argsort(along[ids])]]
+                parts.append(tube(slot,path,1.25 if buttons else 1.7,4))
+        stitch_lines(s,t,divisions)
+        if buttons:
+            stitch_lines(t,s,3)
+    if buttons:
+        bvh = BVHTree.FromObject(o,bpy.context.evaluated_depsgraph_get())
+        for px in np.linspace(-w/2,w/2,buttons+1)[1:-1]:
+            for py in (-d/6,d/6):
+                loc,_,_,_ = bvh.ray_cast((px*.001,py*.001,h*.001),(0,0,-1))
+                z = loc.z*1000
+                parts.append(turn(slot,px,py,[(8,z-2),(9,z+1),(7,z+3),(3,z+3.5)],12))
+    for part in parts:
+        part['cloth'] = True
         part.data.transform(transform)
     return o
 
@@ -377,10 +439,12 @@ def finish(row):
     limit = 47900 if hero else 21900 if small else 15900
     total = sum(map(count,objects))
     if total > limit:
-        heavy = [o for o in objects if count(o)>900]
+        heavy = [o for o in objects if not o.get('cloth') and count(o)>900]
         weight = sum(map(count,heavy))
         if weight < total-limit+500:
-            heavy,weight = objects,total
+            heavy = [o for o in objects if not o.get('cloth')]
+            weight = sum(map(count,heavy))
+        assert weight > total-limit, (key,total,weight)
         for o in heavy:
             reduce_mesh(o,int(count(o)*(1-(total-limit)/weight)))
     points = np.vstack([coords(o) for o in objects])
@@ -457,60 +521,150 @@ def fret(x,y,z,w,h,n=4):
 
 
 def bolster(x,y,z,length,r,slot):
-    n = 44
+    n = 40
     t = np.arange(n)*2*pi/n
     profiles = [(.09,-.442),(.39,-.48),(.74,-.5),(.94,-.495),(1,-.468)]
-    profiles += [(1.01-.022*cos(v*13),v) for v in np.linspace(-.42,.42,19)]
+    profiles += [(1.015-.025*(v/.42)**2,v) for v in np.linspace(-.42,.42,11)]
     profiles += [(a,-b) for a,b in reversed(profiles[:5])]
     rows = []
     for a,b in profiles:
-        radius = r*a*(1+(.105 if a<.94 else .012)*sin(14*t+4*b)+.022*sin(6*t+b*22))
-        end_fold = np.sign(b)*sin(14*t+4*b)*min(r*.12,12) if a<.94 else np.zeros(n)
+        radius = r*a*(1+(.068 if a<.94 else 0)*sin(12*t+4*b))
+        end_fold = np.sign(b)*sin(12*t+4*b)*min(r*.08,8) if a<.94 else np.zeros(n)
         rows.append(stack([radius*cos(t),length*b+end_fold,-radius*sin(t)],1))
     xyz = np.vstack(rows)
     faces = quads(len(rows),n,True)+[list(reversed(range(n))),list(range(len(xyz)-n,len(xyz)))]
     uv = [[i*2*pi*r/n,b*length] for _,b in profiles for i in range(n)]
     o = mesh(slot,xyz,faces,uv)
     last = collision(box(None,(0,0,-r-17),(r*3,length+80,38)))
-    solve(o,[(range(len(xyz)),.45),(range(n),1),(range(len(xyz)-n,len(xyz)),1)],2.2,[last])
+    solve(o,[(range(len(xyz)),.45),(range(n),1),(range(len(xyz)-n,len(xyz)),1)],2.2,[last],subdivide=False,relax=.18)
     center = np.array([x,y,z])
     for idx in [3,len(rows)-4]:
         tube(slot,coords(o)[idx*n:(idx+1)*n]+center,3.4,6,True)
-    reduce_mesh(o,3360)
     o.data.transform(Matrix.Translation(Vector(center)*.001))
 
 
 def drape(slot, pos, width, depth, overhang, cushion, front=False):
-    # Start with eased, rippled cloth and leave the overhang unsupported.
-    nx,ny = 54,24
-    u,v = np.meshgrid(np.linspace(-1,1,nx+1),np.linspace(-1,1,ny+1))
-    dx = u*(width/2+overhang)
-    dy = depth*.5*v+sin(5*u+2*v)*22+u*47
-    dz = 68+16*sin(11*v+2*u)+12*cos(18*u+4*v)+6*sin(21*v-3*u)
-    if front:
-        dx,dy = dy,-dx-overhang
-    xyz = stack([dx,dy,dz],2)+pos
-    o = mesh(slot,xyz,quads(ny+1,nx+1),stack([dx,dy],2))
+    # Lay a straight grain across the support, then turn it over a round edge.
+    # Parameterise by cloth length so a vertical drop does not stretch the weave.
+    radius = 108 if front else 100
+    edge = 452 if front else width/2+5
+    top = edge-radius
+    span = np.linspace(-width/2+24 if front else -top,top,13 if front else 17)
+    tail = top+np.linspace(0,pi*radius/2+overhang,10)[1:]
+    length = np.r_[span,tail] if front else np.r_[-tail[::-1],span,tail]
+    s,v = np.meshgrid(length,np.linspace(-1,1,17))
+    drop = np.maximum(0,abs(s)-top)
+    bend = np.minimum(drop/radius,pi/2)
+    fall = np.maximum(0,drop-radius*pi/2)
+    ease = (1-cos(bend))*(.22+.78*fall/overhang)
+    axis = np.sign(s)*(np.minimum(abs(s),top)+radius*sin(bend)+ease*14)
+    across = v*depth/2 + 17*s/edge
+    dx,dy = (across,-axis) if front else (axis,across)
+    dz = 6-radius*(1-cos(bend))-fall
+    xyz = stack([dx+pos[0],dy+(0 if front else pos[1]),dz+pos[2]],2)
+    o = mesh(slot,xyz,quads(*s.shape),stack([s,across],2))
     collision(cushion)
-    cushion.collision.thickness_outer = .009
-    ids = np.where((abs(u)<.19).ravel())[0]
-    support = collision(box(None,(0,0,300),(2500,876,76),8)) if front else collision(
-        box(None,(0,0,379),(width-76,1930,191),36))
-    solve(o,[(ids,.055)],0,[support],33,1)
+    cushion.collision.thickness_outer = .006
+    flat = np.flatnonzero(drop==0)
+    solve(o,[(range(s.size),.16),(flat,.64)],0,frames=33,gravity=1,
+          bending=1.08,relax=.36,subdivide=False)
     cushion.modifiers.clear()
     bvh = BVHTree.FromObject(cushion,bpy.context.evaluated_depsgraph_get())
     for vert in o.data.vertices:
         loc,normal,_,distance = bvh.find_nearest(vert.co)
         gap = (vert.co-loc).dot(normal)
-        if distance<.035 and gap<.009:
-            vert.co += (.009-gap)*normal
-        if front and vert.co.y < -.38 and vert.co.z < .365:
-            vert.co.y = min(vert.co.y,-.451)
+        # Settle the flat run onto the actual cushion crown. Blend out at
+        # the turn, leaving enough clearance over the timber rail below it.
+        height = vert.co.z*1000-pos[2]
+        follow = np.clip((height+radius*.85)/(radius*.78),0,1)
+        if front:
+            # The rail stands proud of the pad. Bridge it without pulling
+            # the descending fabric back into the underside of the seat.
+            follow *= np.clip((vert.co.y*1000+392)/70,0,1)
+        if distance<.095:
+            vert.co += (.005-gap)*normal*(1 if gap<.005 else follow)
     o.data.update()
-    points = coords(o)[:u.size].reshape(ny+1,nx+1,3)
-    for path in [points[0],points[-1],points[:,0],points[:,-1]]:
-        tube(slot,path,3.3,5)
-    reduce_mesh(o,3900)
+    smooth = o.modifiers.new('Ease contact transition','SMOOTH')
+    smooth.factor = .36
+    smooth.iterations = 2
+    apply(o)
+    cage = coords(o).reshape(*s.shape,3)
+    bpy.data.objects.remove(o,do_unlink=True)
+    # Sample the settled centre sheet more densely across the folds and at
+    # the turn. Catmull-Rom interpolates the contact rows without shrinking.
+    def sample(a, q):
+        i = np.minimum(q.astype(int),len(a)-2)
+        t = (q-i)[:,None,None]
+        padded = np.concatenate([2*a[:1]-a[1:2],a,2*a[-1:]-a[-2:-1]])
+        p,b,c,d = [padded[i+k] for k in range(4)]
+        return b+.5*t*(c-p+t*(2*p-5*b+4*c-d+t*(3*(b-c)+d-p)))
+
+    turn = np.r_[np.linspace(0,4,9),np.linspace(5,9,5)]
+    run = np.linspace(0,len(span)-1,15)
+    q = np.r_[run,run[-1]+turn[1:]]
+    if not front:
+        q = np.r_[9-turn[:0:-1],9+q]
+    path = sample(cage.transpose(1,0,2),q).transpose(1,0,2)
+    sheet = sample(path,np.linspace(0,16,45))
+    u,v = np.meshgrid(np.interp(q,np.arange(len(length)),length),np.linspace(-1,1,45))
+    def unit(a):
+        return a/np.maximum(np.linalg.norm(a,axis=-1,keepdims=True),1e-8)
+    def normals(a):
+        return unit(np.cross(np.gradient(a,axis=1),np.gradient(a,axis=0)))
+
+    # Four asymmetric rolled folds. The crest leans across its return,
+    # fans out at the hem, then gradually unwinds towards the bed centre.
+    reach = u if front else abs(u)
+    hanging = np.clip((reach-top+100)/(overhang+radius+100),0,1)
+    lift = .5+.5*np.tanh((reach-top+180)/210)
+    phase = .55*sin(u/185)+.32*sin(u/89)+.41*hanging
+    angle = 3.75*pi*v + phase + .72*sin(2*pi*v+u/300)+.48*v*sin(u/85)
+    amp = (6+19*lift+20*hanging)*(1+.24*sin(3*pi*v+u/255))
+    roll = .5+.5*cos(angle)
+    outward = normals(sheet)
+    across = unit(np.gradient(sheet,axis=0))
+    # Clear the chord between neighbouring support samples at the turn.
+    clearance = 1.8 + 3*exp(-((u+top-65)/160)**2) if not front else 1.8
+    sheet += outward*(clearance+amp*roll**.89)[:,:,None]
+    sheet += across*((.17+.83*lift)*(36*roll+4*sin(angle)))[:,:,None]
+    sheet[:,:,2] += hanging**3*(17*sin(1.5*pi*v+.4)+8*cos(angle)-8*v)
+    # Recover physical arc length on the finished folds for the texture.
+    def arc(axis):
+        delta = np.linalg.norm(np.diff(sheet,axis=axis),axis=2)
+        return np.cumsum(np.insert(delta,0,0,axis=axis),axis=axis)
+    uv = stack([arc(1),arc(0)],2).reshape(-1,2)
+    rows,cols = sheet.shape[:2]
+    grid = np.arange(rows*cols).reshape(rows,cols)
+    edge = np.r_[grid[0,:-1],grid[:-1,-1],grid[-1,:0:-1],grid[:0:-1,0]]
+    n = normals(sheet).reshape(-1,3)
+    center = sheet.reshape(-1,3)
+    tangent = np.roll(center[edge],-1,0)-np.roll(center[edge],1,0)
+    radial = unit(np.cross(tangent,n[edge]))
+    # Two skins 7 mm apart, connected by a semicircular bound edge.
+    m = len(center)
+    vertices = [center+3.5*n,center-3.5*n]
+    faces = quads(rows,cols)
+    faces += (np.array(faces)[:,::-1]+m).tolist()
+    rings = [edge]
+    for i in (1,2):
+        rings.append(2*m+(i-1)*len(edge)+np.arange(len(edge)))
+        vertices.append(center[edge]+3.5*(cos(i*pi/3)*n[edge]+sin(i*pi/3)*radial))
+    rings.append(edge+m)
+    for a,b in zip(rings,rings[1:]):
+        faces += stack([a,b,np.roll(b,-1),np.roll(a,-1)],1).tolist()
+    cloth = mesh(slot,np.vstack(vertices),faces,np.vstack([uv,uv,uv[edge],uv[edge]]))
+    # Give the binding its own 10.5 mm strip of UVs, including the return.
+    data = cloth.data
+    layer = data.uv_layers.active.data
+    for i in range(3):
+        offset = 2*(rows-1)*(cols-1)+i*len(edge)
+        for j,idx in enumerate(edge):
+            nxt = edge[(j+1)%len(edge)]
+            a,b = uv[idx],uv[nxt]
+            normal = unit((b-a)[[1,0]]*[1,-1])
+            for loop,point,k in zip(data.polygons[offset+j].loop_indices,(a,a,b,b),(i,i+1,i+1,i)):
+                layer[loop].uv = (point+normal*k*3.5)/material(slot)['repeat_mm']
+    cloth['cloth'] = True
 
 
 def curtain(x,y):
@@ -521,8 +675,7 @@ def curtain(x,y):
     c = 378+v*1510+13*sin(13*u)*(1-v)
     o = mesh('curtain',stack([a,b,c],2),quads(24,25),stack([u*230,v*1425],2))
     form = collision(box(None,(x,y,310),(390,280,88),12))
-    solve(o,[(range(25*7,25*8),.98),(range(25*23,25*24),1)],0,[form],24,1)
-    reduce_mesh(o,1900)
+    solve(o,[(range(25*7,25*8),.98),(range(25*23,25*24),1)],0,[form],24,1,subdivide=False,bending=.94,relax=.32)
     tube('trim',[(x+np.sign(x)*21+52*cos(t),y+27*sin(t),820)
          for t in np.arange(24)*pi/12],5,6,True)
 
@@ -609,23 +762,23 @@ def lounge():
         panel('seat',(a,-74,346+rng.uniform(-5,5)),
               (usable/n+24,d-145,248 if cream else 224 if bau else 275),
               'cloud' if cream else 'seat',budget=3650 if not day else 6100,
-              buttons=3 if bau else 2 if modern else 0)
+              buttons=3 if bau else 0)
     if cream and kind=='sofa_duo':
         skirt(w,d)
     if cream or (modern and solo):
         panel('back',(0,y-126,536),(w-100,655,278),'shell',1.39,
-              channels=(0 if modern else 5) if solo else 9 if not day else 7,budget=7200)
+              channels=(0 if modern else 4) if solo else 3 if not day else 2,budget=5200 if solo else 7200)
     else:
         for j in range(n):
             a = usable*((j+.5)/n-.5)
             panel('back',(a,y-85,550),(usable/n+36,512 if not day else 420,216),
-                  'seat',1.39,twist=rng.uniform(-.024,.024),buttons=3 if bau else 2,
+                  'seat',1.39,twist=rng.uniform(-.024,.024),buttons=3 if bau else 0,
                   budget=3100 if not day else 5400)
     for i in signs:
         if day and i==1:
             continue
         panel('back',(i*(w/2-margin*.55),0,438),(d-108,415 if bau else 517,margin*1.44),
-              'arm',1.54,i*pi/2,budget=2440,channels=3 if cream else 0)
+              'arm',1.54,i*pi/2,budget=2440,channels=0)
     if not solo:
         for i in signs:
             if day and i==1:
@@ -718,15 +871,23 @@ def stool():
         legs(574,154,292,26)
         box('frame',(0,0,312),(1310,410,66),7)
         panel('seat',(0,0,391),(1330,429,135),'seat',channels=6 if cream else 0,
-              buttons=5 if bau or modern else 0,budget=9500)
+              buttons=5 if bau else 0,budget=9500)
         return
     tall = kind=='stool_bar'
     r,h = (194,740) if tall else (221,450)
     if cream and not tall:
-        disc('trim',0,0,26,175,52)
-        panel('seat',(0,0,192),(r*2,r*2,346),'drum',budget=5600)
-    else:
-        legs(.53*r,.53*r,h-114,19)
+        # A single continuous upholstered drum over a recessed timber plinth.
+        disc('trim',0,0,10,171,20)
+        disc('frame',0,0,25,181,23)
+        profile = [(158,21),(182,25),(198,34),(209,49),(216,73),
+                   (220,111),(222,197),(221,277),(218,330),(211,367),
+                   (202,390),(187,409),(163,425),(128,437),(80,444),(32,447)]
+        turn('seat',0,0,profile,112)
+        for t in np.arange(6)*pi/3+.19:
+            tube('seat',[(a*cos(t),a*sin(t),z) for a,z in profile[1:12]],1.3,6)
+        tube('seat',[(187*cos(t),187*sin(t),409) for t in np.arange(112)*pi/56],1.4,6,True)
+        return
+    legs(.53*r,.53*r,h-114,19)
     disc('frame',0,0,h-116,r-21,37,n=56)
     for z in ([239,h-99] if tall else [h-99]):
         tube('trim',[(r*.87*cos(t),r*.87*sin(t),z) for t in np.arange(48)*pi/24],9,10,True)
@@ -747,10 +908,9 @@ def shade(cx,z):
         uv += [(a*182,f*308) for a in t]
     ob = mesh('shade',rows,quads(9,n,True),uv)
     last = collision(disc(None,cx,0,z-186,159,23))
-    solve(ob,[(range(n),1),(range(8*n,9*n),1)],0,[last],20,.64)
+    solve(ob,[(range(n),1),(range(8*n,9*n),1)],0,[last],20,.64,subdivide=False,bending=.16)
     for j in (0,8):
         tube('frame' if song else 'trim',coords(ob)[n*j:n*(j+1):2],5,8,True)
-    reduce_mesh(ob,4800)
     if song:
         for i in signs:
             for j in signs:
@@ -883,9 +1043,8 @@ def skirt(w,d):
         uv.extend(zip(t*612,np.full(n,192*f)))
     ob = mesh('seat',rows,quads(8,n,True),uv)
     form = collision(disc(None,0,0,101,w*.39,120,d/w))
-    solve(ob,[(range(7*n,8*n),1)],0,[form],20,.5)
+    solve(ob,[(range(7*n,8*n),1)],0,[form],20,.5,subdivide=False,bending=.8)
     tube('seat',coords(ob)[:n],3,5,True)
-    reduce_mesh(ob,3300)
 def cabinet():
     w,d,h = row['w'],row['d']-36,row['h']
     cols,rows = dict(night=(1,2),wardrobe=(3,1),dresser=(3 if song else 1,4),

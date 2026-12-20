@@ -381,3 +381,47 @@ it('parses rectangular footprint dimensions, preserves shape through gateway and
   }
   expect(checkProgramFeasibility({ ...p, planShape: 'rectangular', traits: ['courtyard'] }).suggestions.length).toBeGreaterThan(0);
 });
+
+it('parses narrow-deep 6m×15m entry-facade orientation, infers area, supports wall dragging and furnishes without collisions', () => {
+  const p1 = parseResidentialProgram('两个卧室，6m*15m的长方形户型，入户从6m面宽入');
+  expect(p1.areaM2).toBe(90);
+  expect(p1.bedrooms).toBe(2);
+  expect(p1.planShape).toBe('rectangular');
+  expect(p1.footprintM).toEqual({ widthM: 6, depthM: 15 });
+
+  // Reversed dimension order still orients entry facade to widthM = 6!
+  const p2 = parseResidentialProgram('两个卧室，15m*6m的长方形户型，入户从6m面宽入');
+  expect(p2.areaM2).toBe(90);
+  expect(p2.footprintM).toEqual({ widthM: 6, depthM: 15 });
+
+  const seed = archetypes.find((a) => a.id === 'detached-compact-villa')!;
+  const c = generatePlan(seed, {
+    buildingType: 'detached',
+    areaM2: 90,
+    bedrooms: 2,
+    bathrooms: 1,
+    planShape: 'rectangular',
+    footprintM: { widthM: 6, depthM: 15 },
+    traits: [],
+  });
+  // Every interior partition wall remains draggable with valid net topology.
+  for (const w of c.plan.walls.filter((v) => v.thickness === 120)) {
+    const moved =
+      dragSharedWall(c.plan, w.id, [50, 50], 'moved') ?? dragSharedWall(c.plan, w.id, [-50, -50], 'moved');
+    expect(moved, w.id).toBeDefined();
+    expect(validateNetFloorPlan(moved!).ok).toBe(true);
+  }
+  // Full-house collision-free editable furniture populates living, dining, master, secondary and closet!
+  const draft = generatedDraft(openFixture(fixtures[0]).draft, c, 'narrow-deep');
+  expect(draft.scene).toBeDefined();
+  expect(validScene(draft.scene!)).toBe(true);
+  const assets = draft.scene!.items.map((i) => i.asset);
+  expect(assets.some((a) => a.startsWith('sofa'))).toBe(true);
+  expect(assets.some((a) => a.startsWith('table'))).toBe(true);
+  expect(assets.filter((a) => a.startsWith('bed')).length).toBeGreaterThanOrEqual(2);
+  const doorSwings = swings(draft.plan, draft.details!);
+  for (const item of draft.scene!.items) {
+    const fp = footprint(item).outer;
+    for (const sw of doorSwings) expect(separation(fp, sw)).toBeGreaterThanOrEqual(20);
+  }
+});

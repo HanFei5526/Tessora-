@@ -200,13 +200,20 @@ export function compilePlan(a: PlanArchetype, wide: boolean) {
   const privateRoom = new Set(
     a.rooms.filter((r) => ['bedroom', 'study', 'bathroom', 'utility'].includes(r.role)).map((r) => r.id),
   );
+  const hasCorridorKL =
+    !!a.corridorBoxes?.length &&
+    edges.some(
+      (e) =>
+        ((e.left === 'K' && e.right === 'L') || (e.left === 'L' && e.right === 'K')) &&
+        onCorridorBoundary(e.wall, a.corridorBoxes!),
+    );
   const corridorOnly = (id: string, from: string, to: string | null) =>
     !!a.corridorBoxes?.length &&
-    (id === 'door-KL' ||
+    ((id === 'door-KL' && hasCorridorKL) ||
       (from === 'L' && to !== null && privateRoom.has(to)) ||
       (to === 'L' && privateRoom.has(from)));
   const diningOnly = (id: string) =>
-    (id === 'door-LK' && !!a.corridorBoxes?.length && a.openings.some((o) => o.id === 'door-KL')) ||
+    (id === 'door-LK' && hasCorridorKL && a.openings.some((o) => o.id === 'door-KL')) ||
     (id === 'portal-LST' && !!a.corridorBoxes?.length && a.rooms.some((r) => r.id === 'ST' && r.boxes[0][1] === 0));
   for (const {
     id,

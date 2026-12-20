@@ -565,3 +565,47 @@ it('builds a 100% flush ~10m×10m 3-band rectangle with consolidated service cor
     expect(c.plan.connections.some((v) => v.rooms.includes('A') && v.rooms.includes(closet.id))).toBe(true);
   }
 });
+
+it('builds a true narrow-deep 6m×15m detached self-built house with 6m North entry, double-flight stairs, unified master suite and 360° kitchen ring loop', () => {
+  const seed = archetypes.find((a) => a.id === 'detached-compact-villa')!;
+  for (const bathrooms of [1, 2] as const) {
+    for (const traits of [[], ['elderly-accessible'], ['open-kitchen']] as readonly (readonly LifestyleTrait[])[]) {
+      const c = generatePlan(seed, {
+        buildingType: 'detached',
+        areaM2: 90,
+        bedrooms: 2,
+        bathrooms,
+        planShape: 'rectangular',
+        footprintM: { widthM: 6, depthM: 15 },
+        traits: [...traits],
+      });
+      verifyLivingQuality(c);
+      const w = Math.max(...c.plan.walls.flatMap((v) => v.axis.map(([x]) => x)));
+      const h = Math.max(...c.plan.walls.flatMap((v) => v.axis.map(([, y]) => y)));
+      // True narrow-deep 6m × 15m proportions (100% flush 4-corner rectangle, height >= 2.2 × width).
+      expect(w).toBeLessThanOrEqual(6600);
+      expect(h).toBeGreaterThanOrEqual(14200);
+      expect(h / w).toBeGreaterThanOrEqual(2.2);
+      expect(c.metrics.grossAreaM2).toBeCloseTo((w * h) / 1e6, 4);
+      // Front entry door door-L sits strictly on the narrow 6m North facade (y === h).
+      const frontDoor = c.plan.openings.find((o) => o.id === 'door-L')!;
+      const frontWall = c.plan.walls.find((v) => v.id === frontDoor.wallId)!;
+      expect(frontWall.axis[0][1]).toBe(h);
+      expect(frontWall.axis[1][1]).toBe(h);
+      // Dedicated double-flight staircase ST + unified pure-rectangular South Master Suite [0, 0, w, master].
+      const box = (rid: string) => c.archetype.rooms.find((r) => r.id === rid)!.boxes[0];
+      expect(c.plan.rooms.some((r) => r.id === 'ST' && r.name === '楼梯间')).toBe(true);
+      expect(box('A')[1]).toBe(0);
+      expect(box('R')[3]).toBe(box('A')[3]);
+      expect(box('R')[2]).toBe(w);
+      if (bathrooms === 2) {
+        expect(box('D')[1]).toBe(0);
+        expect(box('D')[2]).toBe(w);
+      }
+      // Dual-door kitchen ring loop when kitchen is closed.
+      if (!traits.includes('open-kitchen')) {
+        expect(c.plan.connections.filter((v) => v.rooms.includes('K') && v.rooms.includes('L'))).toHaveLength(2);
+      }
+    }
+  }
+});

@@ -170,8 +170,71 @@ export function sizeWings(
     // ALWAYS opening exclusively into Master Bedroom A (portal-AD for closet, door-AD for bath).
     const needThird = bedrooms === 3 || c.study;
     const tight = area < (flat ? 88 : 92);
+    const narrowDeep = !needThird && compactVilla && !!targetRatio && targetRatio <= 0.72;
 
-    if (!needThird && compactVilla && area >= (c.accessible ? 106 : bathrooms >= 2 ? 102 : 99)) {
+    if (narrowDeep) {
+      // NARROW-DEEP LINEAR DETACHED SELF-BUILT HOUSE (e.g. 6m × 15m = 90 m², entry on narrow 6m North facade!):
+      // 100% FLUSH 4-CORNER RECTANGLE (~6.25m × 15.5m) with 4 clean stacked architectural bands:
+      // Band 1 (South): Unified Pure-Rectangular Master Suite [0..totalW, 0..master] (A + private R / D + R);
+      // Band 2 (Mid-South): Straight West Daylight Gallery + East Secondary Bedroom B;
+      // Band 3 (Mid-North): Straight West Daylight Gallery + Consolidated Service & Stair Core (Guest Bath S + Double-Flight Staircase ST);
+      // Band 4 (North): Narrow 6m-Facade Entry + Open Living-Dining Pavilion L + Dual-Door 360° Ring-Loop Kitchen K!
+      const westCorrW = doorSlack;
+      const reqW = p.footprintM ? Math.round((p.footprintM.widthM * 1000) / seed.moduleMm) * seed.moduleMm : 6250;
+      const minTotalW = c.accessible ? 6300 : 6250;
+      const totalW = Math.max(minTotalW, Math.min(8400, snap(reqW * Math.sqrt(scale))));
+      const minBathW = bathrooms >= 2 ? 2250 : 2150;
+      const bathW = span(2250 * factor('D'), minBathW, Math.min(2650, totalW - 3950));
+      const aW = totalW - bathW;
+      const minMaster = Math.max(
+        bathrooms >= 2 ? 4350 : 3850,
+        Math.ceil(((area >= 90 ? 14 : 12.5) / ((aW - 160) / 1000) + 0.16) * 20) * 50,
+      );
+      const master = span((bathrooms >= 2 ? 4400 : 3950) * factor('A'), minMaster, 5400);
+      const bathD = bathrooms >= 2 ? span(2200 * factor('D'), 2200, Math.min(2600, master - 2050)) : 0;
+      const bW = totalW - westCorrW;
+      const minBedBD = Math.max(
+        3200,
+        Math.ceil(((bW - 160) / 1.495 + 160) / seed.moduleMm) * seed.moduleMm,
+      );
+      const bedBD = span(3250 * factor('B'), minBedBD, 4300);
+      const bTop = master + bedBD;
+      const stW = span(2200, 2150, Math.min(2600, totalW - westCorrW - 2050));
+      const sRight = totalW - stW;
+      const coreD = span(3100, 3050, 3700);
+      const coreTop = bTop + coreD;
+      const maxKitW = Math.max(c.accessible ? 2100 : 2050, totalW - 4200);
+      const kitW = daySpan((c.accessible ? 2100 : 2050) * factor('K'), c.accessible ? 2050 : 2000, maxKitW);
+      const kitD = daySpan(2700 * factor('K'), 2300, 3300);
+      const pubD = daySpan(5250 * factor('L'), Math.max(4300, kitD + 1650), 8200);
+      const top = coreTop + pubD;
+
+      const corrBox: WingBox = [0, master, westCorrW, coreTop];
+      const mainBox: WingBox = [kitW, coreTop, totalW, top];
+      const foyerBox: WingBox = [0, coreTop, kitW, top - kitD];
+      const kitBox: WingBox = [0, top - kitD, kitW, top];
+      corridorBoxes.push(corrBox);
+      if (c.kitchen === 'open') {
+        add('L', [mainBox, foyerBox, kitBox, corrBox]);
+      } else {
+        add('L', [mainBox, foyerBox, corrBox]);
+        add('K', kitBox, 'L');
+        addDoor('K', 'L');
+      }
+      // Band 1: Unified Pure-Rectangular Master Suite [0, 0, totalW, master]
+      add('A', [0, 0, aW, master], 'L');
+      if (bathrooms >= 2) {
+        add('D', [aW, 0, totalW, bathD], 'A');
+        add('R', [aW, bathD, totalW, master], 'A', true);
+      } else {
+        add('R', [aW, 0, totalW, master], 'A', true);
+      }
+      // Band 2: Secondary Bedroom B opening West onto straight Gallery
+      add('B', [westCorrW, master, totalW, bTop], 'L');
+      // Band 3: Consolidated Service + Stair Core (Guest Bath S + Double-Flight Staircase ST)
+      add('S', [westCorrW, bTop, sRight, coreTop], 'L');
+      add('ST', [sRight, bTop, totalW, coreTop], 'L', true);
+    } else if (!needThird && compactVilla && area >= (c.accessible ? 106 : bathrooms >= 2 ? 102 : 99)) {
       // 2-BEDROOM SELF-BUILT DETACHED VILLA (99–145 m², e.g. 10m×10m square!):
       // 100% FLUSH 4-CORNER RECTANGLE + UNIFIED PURE-RECTANGULAR MASTER SUITE [0..west, 0..masterTop] +
       // CONSOLIDATED CENTRAL SERVICE & STAIR CORE (Kitchen K + Guest Bath S + Double-Flight Staircase ST!) +

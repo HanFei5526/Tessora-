@@ -53,10 +53,19 @@ export function parseResidentialProgram(text: string): Partial<ResidentialProgra
   const dim =
     normalized.match(/(\d+(?:\.\d+)?)\s*(?:m|米)?\s*[*×x乘]\s*(\d+(?:\.\d+)?)\s*(?:m|米)?/) ??
     normalized.match(/面宽\s*(\d+(?:\.\d+)?)\s*(?:m|米)?[^\d]{0,6}进深\s*(\d+(?:\.\d+)?)\s*(?:m|米)?/);
+  const facadeHint = normalized.match(
+    /(?:从|沿|在)\s*(\d+(?:\.\d+)?)\s*(?:m|米)?\s*(?:面宽|宽|边)(?:入|进|开门)|(\d+(?:\.\d+)?)\s*(?:m|米)?\s*面宽(?:入|进)/,
+  );
+  const rawW = dim ? Number(dim[1]) : undefined;
+  const rawD = dim ? Number(dim[2]) : undefined;
+  const hintW = facadeHint ? Number(facadeHint[1] ?? facadeHint[2]) : undefined;
   const footprintM =
-    dim && Number(dim[1]) >= 5 && Number(dim[1]) <= 30 && Number(dim[2]) >= 5 && Number(dim[2]) <= 30
-      ? { widthM: Number(dim[1]), depthM: Number(dim[2]) }
+    rawW !== undefined && rawD !== undefined && rawW >= 5 && rawW <= 30 && rawD >= 5 && rawD <= 30
+      ? hintW !== undefined && Math.abs(hintW - rawD) < 0.1 && Math.abs(hintW - rawW) >= 0.1
+        ? { widthM: rawD, depthM: rawW }
+        : { widthM: rawW, depthM: rawD }
       : undefined;
+  const inferredArea = area ? Number(area[1]) : footprintM ? Math.round(footprintM.widthM * footprintM.depthM) : undefined;
   const planShape = /u型|u形|围院|中庭|三合院|u-shape/i.test(preferences)
     ? 'u-shape'
     : /l型|l形|拐角院|l-shape/i.test(preferences)
@@ -65,7 +74,7 @@ export function parseResidentialProgram(text: string): Partial<ResidentialProgra
         ? 'rectangular'
         : undefined;
   return {
-    ...(area && { areaM2: Number(area[1]) }),
+    ...(inferredArea !== undefined && { areaM2: inferredArea }),
     ...(bed && { bedrooms: Number(bed[1]) }),
     ...(bath && { bathrooms: Number(bath[1]) }),
     ...(planShape && { planShape }),

@@ -140,8 +140,9 @@ export function furnishFloorPlan(
       const conDim = dimensions({ id: '', asset: 'console_line', x: 0, y: 0, angle: 0, scale: 1 });
 
       if (deepNS) {
-        // Deep N-S rectangular hall (e.g. 4.3m × 10m): South = Living, North = Dining + Entry Console
-        const livY = y + Math.min(h * 0.27, 2550);
+        // Deep N-S rectangular hall (e.g. 4.3m × 10m, or 4.0m × 5.2m in 6×15m narrow-deep): South = Living, North = Dining + Entry Console
+        const compactDeep = h < 6200;
+        const livY = compactDeep ? y + Math.max(h * 0.34, 1750) : y + Math.min(h * 0.27, 2550);
         // Prefer sofa against West interior wall facing East TV/window, or East wall if West is open.
         const sofaWest = {
           sofa: { asset: 'sofa_line', x: x + sofaDim.d / 2 + 110, y: livY, angle: 90 },
@@ -157,24 +158,35 @@ export function furnishFloorPlan(
         };
         const livingChoice = win.east ? sofaWest : sofaEast;
         const altChoice = win.east ? sofaEast : sofaWest;
-        const sofa = tryPlace(livingChoice.sofa.asset, livingChoice.sofa.x, livingChoice.sofa.y, livingChoice.sofa.angle, room.boundary)
-          ?? tryPlace(altChoice.sofa.asset, altChoice.sofa.x, altChoice.sofa.y, altChoice.sofa.angle, room.boundary)
-          ?? tryPlace('sofa_duo_line', livingChoice.sofa.x, livingChoice.sofa.y, livingChoice.sofa.angle, room.boundary);
+        const sofa =
+          tryPlace(livingChoice.sofa.asset, livingChoice.sofa.x, livingChoice.sofa.y, livingChoice.sofa.angle, room.boundary) ??
+          tryPlace(altChoice.sofa.asset, altChoice.sofa.x, altChoice.sofa.y, altChoice.sofa.angle, room.boundary) ??
+          tryPlace('sofa_duo_line', livingChoice.sofa.x, livingChoice.sofa.y, livingChoice.sofa.angle, room.boundary) ??
+          tryPlace('sofa_duo_line', livingChoice.sofa.x, livY + 380, livingChoice.sofa.angle, room.boundary);
         const active = sofa && Math.abs(sofa.x - livingChoice.sofa.x) < 100 ? livingChoice : altChoice;
         if (sofa) {
-          tryPlace(active.coffee.asset, active.coffee.x, active.coffee.y, active.coffee.angle, room.boundary);
-          tryPlace(active.tv.asset, active.tv.x, active.tv.y, active.tv.angle, room.boundary);
+          tryPlace(active.coffee.asset, active.coffee.x, sofa.y, active.coffee.angle, room.boundary);
+          tryAny(
+            [
+              { asset: active.tv.asset, x: active.tv.x, y: sofa.y, angle: active.tv.angle },
+              { asset: active.tv.asset, x: active.tv.x, y: sofa.y + 420, angle: active.tv.angle },
+              { asset: active.tv.asset, x: active.tv.x, y: sofa.y + 720, angle: active.tv.angle },
+            ],
+            room.boundary,
+          );
           tryPlace(active.lamp.asset, active.lamp.x, active.lamp.y, active.lamp.angle, room.boundary);
-          tryPlace('club_line', active.coffee.x, livY + sofaDim.w / 2 + 450, 0, room.boundary);
+          if (!compactDeep) tryPlace('club_line', active.coffee.x, sofa.y + sofaDim.w / 2 + 450, 0, room.boundary);
         }
 
-        // Dining zone in North half of pavilion
-        const dinY = y + Math.max(h * 0.72, h - 2550);
+        // Dining zone in North half of pavilion (clear of front entry door swing at North wall!)
+        const dinY = compactDeep ? y + Math.min(h - 1750, Math.max(h * 0.7, livY + 1550)) : y + Math.max(h * 0.72, h - 2550);
         const tbl = tryAny(
           [
             { asset: 'table_line', x: cx, y: dinY, angle: 0 },
+            { asset: 'table_line', x: cx, y: dinY - 260, angle: 0 },
             { asset: 'table_line', x: cx, y: dinY, angle: 90 },
             { asset: 'table_round_line', x: cx, y: dinY, angle: 0 },
+            { asset: 'table_round_line', x: cx, y: dinY - 260, angle: 0 },
           ],
           room.boundary,
         );

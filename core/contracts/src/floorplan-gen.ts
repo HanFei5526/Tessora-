@@ -1,6 +1,6 @@
 import type { FloorPlan, Polygon } from './model';
 
-export type RoomRole = 'living' | 'bedroom' | 'bathroom' | 'study' | 'kitchen' | 'hall' | 'utility' | 'dining';
+export type RoomRole = 'living' | 'bedroom' | 'bathroom' | 'study' | 'kitchen' | 'hall' | 'utility' | 'dining' | 'stair';
 export type LifestyleTrait =
   | 'courtyard'
   | 'multi-generational'

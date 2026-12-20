@@ -64,10 +64,19 @@ function verifyLivingQuality(c: FloorPlanProposal) {
     for (const conn of plan.connections)
       if (conn.rooms.includes('D')) expect(conn.rooms.every((id) => id === 'A' || id === 'R' || id === 'D')).toBe(true);
   }
+  const suiteVestibule =
+    metrics.rooms.some((r) => r.id === 'R') &&
+    plan.connections.some((v) => v.rooms.includes('L') && v.rooms.includes('R')) &&
+    plan.connections.some((v) => v.rooms.includes('R') && v.rooms.includes('A'));
   for (const closet of metrics.rooms.filter((r) => r.id === 'R' || (r.id === 'D' && r.role === 'utility'))) {
     const conns = plan.connections.filter((v) => v.rooms.includes(closet.id));
     expect(conns.length).toBeGreaterThanOrEqual(1);
-    expect(conns.every((v) => v.rooms.every((id) => id === 'A' || id === 'R' || id === 'D'))).toBe(true);
+    if (suiteVestibule && closet.id === 'R') {
+      expect(conns.every((v) => v.rooms.every((id) => id === 'A' || id === 'R' || id === 'D' || id === 'L'))).toBe(true);
+      expect(plan.connections.some((v) => v.rooms.includes('A') && v.rooms.includes('L'))).toBe(false);
+    } else {
+      expect(conns.every((v) => v.rooms.every((id) => id === 'A' || id === 'R' || id === 'D'))).toBe(true);
+    }
   }
   for (const room of metrics.rooms) {
     const rect = clearRectangles(plan.rooms.find((v) => v.id === room.id)!.boundary).sort(
@@ -118,7 +127,7 @@ function verifyLivingQuality(c: FloorPlanProposal) {
       const external = plan.connections.filter(
         (v) =>
           v.rooms.includes(r.id) &&
-          !v.rooms.some((id) => role(id) === 'bathroom' || (r.id === 'A' && role(id) === 'utility')),
+          !v.rooms.some((id) => role(id) === 'bathroom' || (r.id === 'A' && role(id) === 'utility' && !suiteVestibule)),
       );
       expect(external).toHaveLength(1);
       expect(external[0].rooms).not.toContain('H');
@@ -143,7 +152,7 @@ function verifyLivingQuality(c: FloorPlanProposal) {
   for (const conn of plan.connections) {
     if (conn.rooms.includes('L')) {
       const other = conn.rooms.find((id) => id !== 'L') ?? null;
-      if (other !== null && !['kitchen', 'dining'].includes(role(other) ?? '')) {
+      if (other !== null && !['kitchen', 'dining', 'stair'].includes(role(other) ?? '')) {
         const op = plan.openings.find((o) => o.id === conn.openingId)!;
         const w = plan.walls.find((v) => v.id === op.wallId)!;
         const [[x0, y0], [x1, y1]] = w.axis;
@@ -158,8 +167,8 @@ function verifyLivingQuality(c: FloorPlanProposal) {
     }
   }
   for (const route of routes.private) {
-    expect(route).toHaveLength(2);
     expect(route[0]).toBe('L');
+    expect(route.length === 2 || (route.length === 3 && route[1] === 'R' && route[2] === 'A')).toBe(true);
   }
   for (const route of [routes.public, routes.domestic, ...routes.private]) {
     for (const [i, id] of route.slice(0, -1).entries()) {
@@ -452,18 +461,30 @@ it('keeps the 150 m² garden wings distinct and preserves adjacent dining and su
     for (const [x, y] of [
       ['B', 'T'],
       ['L', 'K'],
-      ['L', 'A'],
+      ['A', 'R'],
       ['L', 'B'],
+      ['L', 'ST'],
     ])
       expect(hasLink(x, y)).toBe(true);
+    // Dedicated double-flight staircase ST exists on detached self-built houses.
+    expect(c.plan.rooms.some((r) => r.id === 'ST')).toBe(true);
+    // Unified pure-rectangular Master Suite [A + D + R] forms one single rectangle [0, 0, west, corrBot].
+    expect(boxes('D')[0]).toBe(0);
+    expect(boxes('R')[2]).toBe(boxes('A')[2]);
+    expect(boxes('D')[3]).toBe(boxes('R')[3]);
     // Dual-door kitchen creates a true 360° ring loop around the service core (West to Dining + North to East Gallery).
     expect(c.plan.connections.filter((q) => q.rooms.includes('K') && q.rooms.includes('L'))).toHaveLength(2);
     if (a.id === 'detached-l-garden') {
       expect(c.metrics.rooms.find((r) => r.id === 'L')!.windowIds.length).toBeGreaterThanOrEqual(2);
       expect(boxes('B')[1]).toBeGreaterThan(0);
+      // Clean 6-corner L-shape: north facade 100% flush across C, S, ST, F and garden edge 100% flush across K, B, T!
+      expect(boxes('C')[3]).toBe(boxes('S')[3]);
+      expect(boxes('S')[3]).toBe(boxes('ST')[3]);
+      expect(boxes('ST')[3]).toBe(boxes('F')[3]);
+      expect(boxes('K')[1]).toBe(boxes('B')[1]);
     } else {
       expect(boxes('B')[1]).toBe(0);
-      expect(c.archetype.corridorBoxes!.length).toBeGreaterThanOrEqual(4);
+      expect(c.archetype.corridorBoxes!.length).toBeGreaterThanOrEqual(3);
     }
     verifyLivingQuality(c);
   }
@@ -525,19 +546,22 @@ it('builds a 100% flush ~10m×10m 3-band rectangle with consolidated service cor
     expect(c.metrics.grossAreaM2).toBeCloseTo((w * h) / 1e6, 4);
     // Every enclosed room is a 100% pure single rectangle (zero cleaver/L-shape rooms).
     for (const r of c.archetype.rooms.filter((r) => r.id !== 'L')) expect(r.boxes).toHaveLength(1);
-    // Consolidated central rectangular service core: K, S, and D share the exact same X-band [west, midX].
+    // Consolidated central rectangular service/stair core shares the exact same X-band [west, midX].
     const box = (rid: string) => c.archetype.rooms.find((r) => r.id === rid)!.boxes[0];
     expect([box('K')[0], box('K')[2]]).toEqual([box('S')[0], box('S')[2]]);
-    expect([box('D')[0], box('D')[2]]).toEqual([box('S')[0], box('S')[2]]);
+    if (id === 'detached-compact-villa') {
+      // Self-built detached villa has dedicated staircase ST in the central core + unified pure-rect Master Suite [A + R].
+      expect([box('ST')[0], box('ST')[2]]).toEqual([box('S')[0], box('S')[2]]);
+      expect([box('R')[0], box('R')[2]]).toEqual([box('A')[0], box('A')[2]]);
+    } else {
+      expect([box('D')[0], box('D')[2]]).toEqual([box('S')[0], box('S')[2]]);
+    }
     // Pure full-depth rectangular living-dining pavilion (zero north entry chimney).
     expect(c.archetype.rooms.find((r) => r.id === 'L')!.boxes[0]).toEqual([box('K')[2], 0, w, h]);
     // Dual-door kitchen forms a true 360° ring loop around the service core.
     expect(c.plan.connections.filter((v) => v.rooms.includes('K') && v.rooms.includes('L'))).toHaveLength(2);
-    // Master closet connects exclusively to Master Bedroom A.
     const closet = c.metrics.rooms.find((r) => r.role === 'utility')!;
     expect(closet).toBeDefined();
-    expect(c.plan.connections.filter((v) => v.rooms.includes(closet.id)).map((v) => [...v.rooms].sort())).toEqual([
-      ['A', closet.id],
-    ]);
+    expect(c.plan.connections.some((v) => v.rooms.includes('A') && v.rooms.includes(closet.id))).toBe(true);
   }
 });

@@ -23,8 +23,16 @@
 .plan.paper .zone-boundary {
   display: none;
 }
-.furnish * {
+.furnish *,
+.plan-fixtures * {
   vector-effect: non-scaling-stroke;
+  stroke-width: 0.65px;
+}
+.furnish .furniture-facing {
+  stroke-width: 0.55px;
+  stroke-opacity: 0.6;
+}
+.plan-fixtures .stair-arrow {
   stroke-width: 0.85px;
 }
 .paper-lines * {

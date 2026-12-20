@@ -206,7 +206,8 @@ export function compilePlan(a: PlanArchetype, wide: boolean) {
       (from === 'L' && to !== null && privateRoom.has(to)) ||
       (to === 'L' && privateRoom.has(from)));
   const diningOnly = (id: string) =>
-    id === 'door-LK' && !!a.corridorBoxes?.length && a.openings.some((o) => o.id === 'door-KL');
+    (id === 'door-LK' && !!a.corridorBoxes?.length && a.openings.some((o) => o.id === 'door-KL')) ||
+    (id === 'portal-LST' && !!a.corridorBoxes?.length && a.rooms.some((r) => r.id === 'ST' && r.boxes[0][1] === 0));
   for (const {
     id,
     between: [from, to],

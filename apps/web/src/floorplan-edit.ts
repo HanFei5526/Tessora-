@@ -6,6 +6,7 @@ import {
   validateNetFloorPlan,
 } from '@tessora/spatial';
 import type { Draft } from './workspace';
+import { buildProposalScene } from './floorplan-furnish';
 
 export function generatedDraft(draft: Draft, proposal: FloorPlanProposal, revision: string): Draft {
   const { tile, layout } = draft;
@@ -14,6 +15,7 @@ export function generatedDraft(draft: Draft, proposal: FloorPlanProposal, revisi
   return {
     plan,
     details: proposal.details,
+    scene: buildProposalScene({ ...proposal, plan }, revision),
     surfaces: draft.surfaces,
     tile,
     layout,

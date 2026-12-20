@@ -51,7 +51,16 @@ function circulation(plan: FloorPlan, a: PlanArchetype) {
       const conn = plan.connections.find(
         (c) => c.rooms.includes('L') && c.rooms.includes(end) && onCorr(c.openingId),
       );
-      return conn ? ['L', end] : [];
+      if (conn) return ['L', end];
+      // Unified rectangular Master Suite (corridor → R dressing vestibule → portal → A master bedroom)
+      if (end === 'A') {
+        const toR = plan.connections.find(
+          (c) => c.rooms.includes('L') && c.rooms.includes('R') && onCorr(c.openingId),
+        );
+        const rToA = plan.connections.find((c) => c.rooms.includes('R') && c.rooms.includes('A'));
+        if (toR && rToA) return ['L', 'R', 'A'];
+      }
+      return [];
     }
     const allowed = new Set([entry, ...halls]);
     const queue = [[entry]],
@@ -82,7 +91,7 @@ function circulation(plan: FloorPlan, a: PlanArchetype) {
   const sharedBath = pathViaCorridor('S');
   const viaCorridor = (r: string[]) =>
     corrBoxes.length
-      ? r.length === 2 && r[0] === 'L'
+      ? (r.length === 2 && r[0] === 'L') || (r.length === 3 && r[0] === 'L' && r[1] === 'R' && r[2] === 'A')
       : r.length >= 3 && r.slice(1, -1).every((id) => halls.has(id));
   const connected =
     entry === 'L' &&
@@ -121,13 +130,17 @@ export function auditArchitecturalPlan(input: Evidence): ArchitecturalAudit {
     return !!wall && onCorridorBoundary(wall, corrBoxes);
   };
   let entranceBuffered = entries.length === 1 && entry === 'L';
+  const suiteVestibuleR =
+    a.rooms.some((r) => r.id === 'R') &&
+    plan.connections.some((v) => v.rooms.includes('L') && v.rooms.includes('R')) &&
+    plan.connections.some((v) => v.rooms.includes('R') && v.rooms.includes('A'));
   for (const r of a.rooms.filter((r) => r.role === 'bedroom')) {
     const external = plan.connections.filter(
       (v) =>
         v.rooms.includes(r.id) &&
         !v.rooms.some(
           (id) =>
-            ((r.id === 'A' && (id === 'D' || id === 'R')) || (r.id === 'B' && id === 'T')) &&
+            ((r.id === 'A' && (id === 'D' || (id === 'R' && !suiteVestibuleR))) || (r.id === 'B' && id === 'T')) &&
             ['bathroom', 'utility'].includes(role(id) ?? ''),
         ),
     );
@@ -239,6 +252,10 @@ export function auditArchitecturalPlan(input: Evidence): ArchitecturalAudit {
       if (w >= 1650 && h >= 1500 && clearStrip) showerReserve = clearStrip;
       else clearance = false;
     }
+    if (kind === 'stair') {
+      // Buildable double-flight staircase requires at least ~1.95 m × 3.0 m clear bay.
+      traffic &&= fits(1900, 2900) || fits(2900, 1900);
+    }
     if (kind === 'kitchen' && !panes.length) daylight = false;
     if (wide && (kind === 'hall' || kind === 'bathroom') && !fits(1500, 1500)) clearance = false;
     if (kind === 'bedroom' || kind === 'study' || kind === 'living') {
@@ -283,16 +300,23 @@ export function auditArchitecturalPlan(input: Evidence): ArchitecturalAudit {
     .filter((q) => q.rooms.includes('L'))
     .every((q) => {
       const other = q.rooms.find((id) => id !== 'L') ?? null;
-      if (other === null || ['hall', 'kitchen', 'dining'].includes(role(other) ?? '')) return true;
+      if (other === null || ['hall', 'kitchen', 'dining', 'stair'].includes(role(other) ?? '')) return true;
       return corrBoxes.length > 0 && connOnCorridor(q.openingId);
     });
-  // Master Suite Integrity: Master Walk-in Closet (R, or D when 1 bath) and Master Bath (D)
-  // MUST open exclusively inside the Master Suite (A ↔ R ↔ D), NEVER onto any public corridor or L!
+  // Master Suite Integrity:
+  // - Master Bath (D) MUST open exclusively inside the Master Suite (A ↔ D or A ↔ R ↔ D), NEVER onto corridor or L!
+  // - Master Closet (R / 1-bath D) either opens strictly inside A, OR acts as the Unified Rectangular Suite's
+  //   private dressing vestibule (corridor → R → 1200mm portal → A) while A has 0 other exterior doors!
   const hasMasterCloset = a.rooms.some((r) => r.id === 'R' || (r.id === 'D' && r.role === 'utility'));
   const closetId = a.rooms.some((r) => r.id === 'R') ? 'R' : a.rooms.some((r) => r.id === 'D' && r.role === 'utility') ? 'D' : undefined;
   const masterClosetPrivate =
     !hasMasterCloset ||
-    (neighborsOf(closetId!).every((id) => id === 'A' || id === 'D') && direct('A', closetId!));
+    (direct('A', closetId!) &&
+      (neighborsOf(closetId!).every((id) => id === 'A' || id === 'D') ||
+        (suiteVestibuleR &&
+          closetId === 'R' &&
+          neighborsOf('R').every((id) => id === 'A' || id === 'D' || id === 'L') &&
+          !direct('A', 'L'))));
   const masterBathPrivate =
     p.bathrooms < 2 ||
     (bathArea >= 4.2 &&

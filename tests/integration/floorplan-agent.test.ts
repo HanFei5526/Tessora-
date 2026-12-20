@@ -16,6 +16,8 @@ import {
 import { fixtures } from '@tessora/fixtures';
 import { validateNetFloorPlan, deriveRoomBoundary } from '@tessora/spatial';
 import { dragSharedWall, generatedDraft } from '../../apps/web/src/floorplan-edit';
+import { footprint, validScene } from '../../apps/web/src/lens';
+import { separation, swings } from '../../apps/web/src/layout-check';
 import { openFixture, workspaceReducer, workspaceVersion } from '../../apps/web/src/workspace';
 import { parseProjectFile } from '../../apps/web/src/project-file';
 
@@ -112,10 +114,12 @@ it('drags every orthogonal partition including short T returns and minimum doubl
       a.id === 'apt-compact-home'
         ? 65
         : a.id === 'detached-l-garden'
-          ? 120
-          : a.id === 'detached-compact-villa' || a.id === 'apt-balanced-through'
-            ? 92
-            : a.rangeM2[0],
+          ? 128
+          : a.id === 'detached-u-courtyard'
+            ? 136
+            : a.id === 'detached-compact-villa' || a.id === 'apt-balanced-through'
+              ? 92
+              : a.rangeM2[0],
     ];
     for (const [i, areaM2] of areas.entries()) {
       const { plan } = generatePlan(a, {
@@ -209,9 +213,20 @@ it('confirms a preview once, restores a saved project and edits both sides of a 
   expect(run.audit.at(-1)).toMatchObject({ tool: 'user.apply', candidateId: id, state: 'completed' });
   const applied = state.draft;
   expect(applied.details).toEqual(c.details);
+  expect(applied.scene).toBeDefined();
+  expect(validScene(applied.scene!)).toBe(true);
+  expect(applied.scene!.items.length).toBeGreaterThanOrEqual(8);
+  const doorSwings = swings(applied.plan, applied.details!);
+  const itemRings = applied.scene!.items.map((item) => footprint(item).outer);
+  for (const [idx, ring] of itemRings.entries()) {
+    for (const swing of doorSwings) expect(separation(ring, swing)).toBeGreaterThanOrEqual(0);
+    for (const other of itemRings.slice(idx + 1)) expect(separation(ring, other)).toBeGreaterThanOrEqual(0);
+  }
   expect(applied.zones![0].roomIds).toHaveLength(c.plan.rooms.length);
   const file = { version: 4, mechanismVersion: 1, fixtureId: 'custom', draft: applied, calibrateDistanceMm: 4000 };
-  expect(parseProjectFile(JSON.parse(JSON.stringify(file))).draft.plan).toEqual(applied.plan);
+  const parsedFile = parseProjectFile(JSON.parse(JSON.stringify(file)));
+  expect(parsedFile.draft.plan).toEqual(applied.plan);
+  expect(parsedFile.draft.scene).toEqual(applied.scene);
   const plan = applied.plan;
   const wall = plan.walls.find((w) => w.thickness === 120)!;
   const next = dragSharedWall(plan, wall.id, [100, 100], 'moved')!;

@@ -1,0 +1,368 @@
+import type { FloorPlan, FloorPlanProposal, Point, Polygon, Room } from '@tessora/contracts';
+import { clearRectangles } from '@tessora/floorplan-gen';
+import { axis, inside, type Details } from './building';
+import { separation, swings } from './layout-check';
+import { clearOf, dimensions, footprint, overview, type Item, type SceneData } from './lens';
+
+type Rect = { x: number; y: number; w: number; h: number };
+
+function roomWallsWithWindow(plan: FloorPlan, room: Room) {
+  const winWalls = new Set((plan.windows ?? []).map((w) => w.wallId));
+  const sides = { south: false, north: false, west: false, east: false };
+  const xs = room.boundary.outer.map(([x]) => x);
+  const ys = room.boundary.outer.map(([, y]) => y);
+  const minX = Math.min(...xs),
+    maxX = Math.max(...xs),
+    minY = Math.min(...ys),
+    maxY = Math.max(...ys);
+  for (const wid of room.wallBoundary?.wallIds ?? []) {
+    if (!winWalls.has(wid)) continue;
+    const w = plan.walls.find((v) => v.id === wid);
+    if (!w) continue;
+    const [[x0, y0], [x1, y1]] = w.axis;
+    if (y0 === y1) {
+      if (Math.abs(y0 - minY) < 160) sides.south = true;
+      if (Math.abs(y0 - maxY) < 160) sides.north = true;
+    } else if (x0 === x1) {
+      if (Math.abs(x0 - minX) < 160) sides.west = true;
+      if (Math.abs(x0 - maxX) < 160) sides.east = true;
+    }
+  }
+  return sides;
+}
+
+function bestRect(room: Room): Rect | undefined {
+  return clearRectangles(room.boundary).sort((a, b) => b.w * b.h - a.w * a.h)[0];
+}
+
+function portalZones(plan: FloorPlan): Point[][] {
+  const zones: Point[][] = [];
+  for (const o of plan.openings) {
+    if (!o.id.startsWith('portal-')) continue;
+    const w = plan.walls.find((v) => v.id === o.wallId);
+    if (!w) continue;
+    const { point } = axis(w);
+    const [l, r] = o.spanMm;
+    const pad = 900;
+    zones.push([point(l - 60, -pad), point(r + 60, -pad), point(r + 60, pad), point(l - 60, pad)]);
+  }
+  return zones;
+}
+
+export function furnishFloorPlan(
+  plan: FloorPlan,
+  details: Details,
+  roles?: Readonly<Record<string, string>>,
+): Item[] {
+  const doorSwings = [...swings(plan, details), ...portalZones(plan)];
+  const items: Item[] = [];
+  const rings: Point[][] = [];
+  let seq = 1;
+
+  function fits(item: Item, room: Polygon, wallGap = 35, swingGap = 45, itemGap = 25) {
+    const fp = footprint(item);
+    for (const pt of fp.outer) {
+      if (!inside(pt, room)) return false;
+      if (wallGap > 0 && !clearOf(pt, room, wallGap)) return false;
+    }
+    const mid: Point = [item.x, item.y];
+    if (!inside(mid, room)) return false;
+    for (const s of doorSwings) if (separation(fp.outer, s) < swingGap) return false;
+    for (const r of rings) if (separation(fp.outer, r) < itemGap) return false;
+    return true;
+  }
+
+  function tryPlace(
+    asset: string,
+    x: number,
+    y: number,
+    angle: number,
+    room: Polygon,
+    opts?: { wallGap?: number; swingGap?: number; itemGap?: number; scale?: number },
+  ): Item | undefined {
+    const item: Item = {
+      id: `ai-${asset}-${seq}`,
+      asset,
+      x: Math.round(x),
+      y: Math.round(y),
+      angle,
+      scale: opts?.scale ?? 1,
+    };
+    if (!fits(item, room, opts?.wallGap ?? 35, opts?.swingGap ?? 45, opts?.itemGap ?? 25)) return undefined;
+    seq++;
+    items.push(item);
+    rings.push(footprint(item).outer);
+    return item;
+  }
+
+  function tryAny(
+    candidates: readonly { asset: string; x: number; y: number; angle: number }[],
+    room: Polygon,
+    opts?: { wallGap?: number; swingGap?: number; itemGap?: number },
+  ) {
+    for (const c of candidates) {
+      const placed = tryPlace(c.asset, c.x, c.y, c.angle, room, opts);
+      if (placed) return placed;
+    }
+    return undefined;
+  }
+
+  const roleOf = (room: Room) => {
+    if (roles?.[room.id]) return roles[room.id];
+    const n = room.name ?? '';
+    if (n.includes('客') && n.includes('厅')) return 'living';
+    if (n.includes('主卧') || n.includes('次卧') || n.includes('卧室') || n.includes('长辈')) return 'bedroom';
+    if (n.includes('书房') || n.includes('工作') || n.includes('阅读')) return 'study';
+    if (n.includes('衣帽')) return 'utility';
+    if (n.includes('楼梯')) return 'stair';
+    if (n.includes('厨')) return 'kitchen';
+    if (n.includes('卫')) return 'bathroom';
+    return 'other';
+  };
+
+  for (const room of plan.rooms) {
+    const role = roleOf(room);
+    const rect = bestRect(room);
+    if (!rect) continue;
+    const { x, y, w, h } = rect;
+    const cx = x + w / 2;
+    const cy = y + h / 2;
+    const win = roomWallsWithWindow(plan, room);
+
+    if (role === 'living') {
+      // Split living-dining pavilion into Living (South) + Dining (North) cleanly!
+      const deepNS = h >= w * 1.15;
+      const sofaDim = dimensions({ id: '', asset: 'sofa_line', x: 0, y: 0, angle: 0, scale: 1 });
+      const tvDim = dimensions({ id: '', asset: 'tvunit_line', x: 0, y: 0, angle: 0, scale: 1 });
+      const cofDim = dimensions({ id: '', asset: 'coffee_line', x: 0, y: 0, angle: 0, scale: 1 });
+      const tblDim = dimensions({ id: '', asset: 'table_line', x: 0, y: 0, angle: 0, scale: 1 });
+      const chrDim = dimensions({ id: '', asset: 'chair_line', x: 0, y: 0, angle: 0, scale: 1 });
+      const conDim = dimensions({ id: '', asset: 'console_line', x: 0, y: 0, angle: 0, scale: 1 });
+
+      if (deepNS) {
+        // Deep N-S rectangular hall (e.g. 4.3m × 10m): South = Living, North = Dining + Entry Console
+        const livY = y + Math.min(h * 0.27, 2550);
+        // Prefer sofa against West interior wall facing East TV/window, or East wall if West is open.
+        const sofaWest = {
+          sofa: { asset: 'sofa_line', x: x + sofaDim.d / 2 + 110, y: livY, angle: 90 },
+          coffee: { asset: 'coffee_line', x: x + sofaDim.d + 500 + cofDim.d / 2, y: livY, angle: 90 },
+          tv: { asset: 'tvunit_line', x: x + w - tvDim.d / 2 - 90, y: livY, angle: -90 },
+          lamp: { asset: 'lamp_line', x: x + sofaDim.d / 2 + 120, y: livY - sofaDim.w / 2 - 340, angle: 0 },
+        };
+        const sofaEast = {
+          sofa: { asset: 'sofa_line', x: x + w - sofaDim.d / 2 - 110, y: livY, angle: -90 },
+          coffee: { asset: 'coffee_line', x: x + w - sofaDim.d - 500 - cofDim.d / 2, y: livY, angle: -90 },
+          tv: { asset: 'tvunit_line', x: x + tvDim.d / 2 + 90, y: livY, angle: 90 },
+          lamp: { asset: 'lamp_line', x: x + w - sofaDim.d / 2 - 120, y: livY - sofaDim.w / 2 - 340, angle: 0 },
+        };
+        const livingChoice = win.east ? sofaWest : sofaEast;
+        const altChoice = win.east ? sofaEast : sofaWest;
+        const sofa = tryPlace(livingChoice.sofa.asset, livingChoice.sofa.x, livingChoice.sofa.y, livingChoice.sofa.angle, room.boundary)
+          ?? tryPlace(altChoice.sofa.asset, altChoice.sofa.x, altChoice.sofa.y, altChoice.sofa.angle, room.boundary)
+          ?? tryPlace('sofa_duo_line', livingChoice.sofa.x, livingChoice.sofa.y, livingChoice.sofa.angle, room.boundary);
+        const active = sofa && Math.abs(sofa.x - livingChoice.sofa.x) < 100 ? livingChoice : altChoice;
+        if (sofa) {
+          tryPlace(active.coffee.asset, active.coffee.x, active.coffee.y, active.coffee.angle, room.boundary);
+          tryPlace(active.tv.asset, active.tv.x, active.tv.y, active.tv.angle, room.boundary);
+          tryPlace(active.lamp.asset, active.lamp.x, active.lamp.y, active.lamp.angle, room.boundary);
+          tryPlace('club_line', active.coffee.x, livY + sofaDim.w / 2 + 450, 0, room.boundary);
+        }
+
+        // Dining zone in North half of pavilion
+        const dinY = y + Math.max(h * 0.72, h - 2550);
+        const tbl = tryAny(
+          [
+            { asset: 'table_line', x: cx, y: dinY, angle: 0 },
+            { asset: 'table_line', x: cx, y: dinY, angle: 90 },
+            { asset: 'table_round_line', x: cx, y: dinY, angle: 0 },
+          ],
+          room.boundary,
+        );
+        if (tbl) {
+          if (tbl.asset === 'table_line' && tbl.angle === 0) {
+            const dx = tblDim.w * 0.27;
+            const dy = tblDim.d / 2 + chrDim.d / 2 + 70;
+            tryPlace('chair_line', tbl.x - dx, tbl.y + dy, 0, room.boundary, { itemGap: 20 });
+            tryPlace('chair_line', tbl.x + dx, tbl.y + dy, 0, room.boundary, { itemGap: 20 });
+            tryPlace('chair_line', tbl.x - dx, tbl.y - dy, 180, room.boundary, { itemGap: 20 });
+            tryPlace('chair_line', tbl.x + dx, tbl.y - dy, 180, room.boundary, { itemGap: 20 });
+          } else if (tbl.asset === 'table_line') {
+            const dy = tblDim.w * 0.27;
+            const dx = tblDim.d / 2 + chrDim.d / 2 + 70;
+            tryPlace('chair_line', tbl.x - dx, tbl.y - dy, 90, room.boundary, { itemGap: 20 });
+            tryPlace('chair_line', tbl.x - dx, tbl.y + dy, 90, room.boundary, { itemGap: 20 });
+            tryPlace('chair_line', tbl.x + dx, tbl.y - dy, -90, room.boundary, { itemGap: 20 });
+            tryPlace('chair_line', tbl.x + dx, tbl.y + dy, -90, room.boundary, { itemGap: 20 });
+          } else {
+            const r = 600 + chrDim.d / 2 + 60;
+            tryPlace('chair_line', tbl.x, tbl.y + r, 0, room.boundary, { itemGap: 20 });
+            tryPlace('chair_line', tbl.x, tbl.y - r, 180, room.boundary, { itemGap: 20 });
+            tryPlace('chair_line', tbl.x - r, tbl.y, 90, room.boundary, { itemGap: 20 });
+            tryPlace('chair_line', tbl.x + r, tbl.y, -90, room.boundary, { itemGap: 20 });
+          }
+          // Entry console near north wall clear of front door
+          tryAny(
+            [
+              { asset: 'console_line', x: x + w - conDim.d / 2 - 90, y: y + h - 1150, angle: -90 },
+              { asset: 'console_line', x: x + conDim.d / 2 + 90, y: y + h - 1150, angle: 90 },
+              { asset: 'cabinet_line', x: x + w - 260, y: dinY, angle: -90 },
+            ],
+            room.boundary,
+          );
+        }
+      } else {
+        // Wide / square Living-Dining pavilion (e.g. 5.5m × 6.5m): Living West/South + Dining East/North
+        const livX = x + w * 0.34;
+        const sofa = tryAny(
+          [
+            { asset: 'sofa_line', x: livX, y: y + sofaDim.d / 2 + 120, angle: 180 },
+            { asset: 'sofa_line', x: x + sofaDim.d / 2 + 120, y: y + h * 0.35, angle: 90 },
+            { asset: 'sofa_duo_line', x: livX, y: y + sofaDim.d / 2 + 120, angle: 180 },
+          ],
+          room.boundary,
+        );
+        if (sofa) {
+          if (sofa.angle === 180) {
+            tryPlace('coffee_line', sofa.x, sofa.y + sofaDim.d / 2 + 450 + cofDim.d / 2, 180, room.boundary);
+            tryPlace('tvunit_line', sofa.x, y + h - tvDim.d / 2 - 100, 0, room.boundary);
+            tryPlace('lamp_line', sofa.x - sofaDim.w / 2 - 330, sofa.y, 0, room.boundary);
+          } else {
+            tryPlace('coffee_line', sofa.x + sofaDim.d / 2 + 450 + cofDim.d / 2, sofa.y, 90, room.boundary);
+            tryPlace('tvunit_line', x + w - tvDim.d / 2 - 100, sofa.y, -90, room.boundary);
+          }
+        }
+        const dinX = x + w * 0.72;
+        const dinY = y + h * 0.65;
+        const tbl = tryAny(
+          [
+            { asset: 'table_line', x: dinX, y: dinY, angle: 90 },
+            { asset: 'table_line', x: dinX, y: dinY, angle: 0 },
+            { asset: 'table_round_line', x: dinX, y: dinY, angle: 0 },
+            { asset: 'table_round_line', x: cx, y: y + h * 0.72, angle: 0 },
+          ],
+          room.boundary,
+        );
+        if (tbl && tbl.asset === 'table_line') {
+          const perp = tbl.angle === 90;
+          const offA = tblDim.w * 0.27;
+          const offB = tblDim.d / 2 + chrDim.d / 2 + 70;
+          if (perp) {
+            tryPlace('chair_line', tbl.x - offB, tbl.y - offA, 90, room.boundary, { itemGap: 20 });
+            tryPlace('chair_line', tbl.x - offB, tbl.y + offA, 90, room.boundary, { itemGap: 20 });
+            tryPlace('chair_line', tbl.x + offB, tbl.y - offA, -90, room.boundary, { itemGap: 20 });
+            tryPlace('chair_line', tbl.x + offB, tbl.y + offA, -90, room.boundary, { itemGap: 20 });
+          } else {
+            tryPlace('chair_line', tbl.x - offA, tbl.y + offB, 0, room.boundary, { itemGap: 20 });
+            tryPlace('chair_line', tbl.x + offA, tbl.y + offB, 0, room.boundary, { itemGap: 20 });
+            tryPlace('chair_line', tbl.x - offA, tbl.y - offB, 180, room.boundary, { itemGap: 20 });
+            tryPlace('chair_line', tbl.x + offA, tbl.y - offB, 180, room.boundary, { itemGap: 20 });
+          }
+        }
+      }
+    } else if (role === 'bedroom') {
+      const master = room.id === 'A';
+      const bedAsset = master || Math.min(w, h) >= 3150 ? 'bed_line' : 'bed_single_line';
+      const bedDim = dimensions({ id: '', asset: bedAsset, x: 0, y: 0, angle: 0, scale: 1 });
+      const ntDim = dimensions({ id: '', asset: 'night_line', x: 0, y: 0, angle: 0, scale: 1 });
+      const wrDim = dimensions({ id: '', asset: 'wardrobe_line', x: 0, y: 0, angle: 0, scale: 1 });
+
+      // Prefer headboard against solid interior wall (never blocking South/North main window!)
+      const candidates: { asset: string; x: number; y: number; angle: number }[] = [];
+      if (!win.east) candidates.push({ asset: bedAsset, x: x + w - bedDim.d / 2 - 70, y: cy, angle: -90 });
+      if (!win.west) candidates.push({ asset: bedAsset, x: x + bedDim.d / 2 + 70, y: cy, angle: 90 });
+      if (!win.north) candidates.push({ asset: bedAsset, x: cx, y: y + h - bedDim.d / 2 - 70, angle: 0 });
+      if (!win.south) candidates.push({ asset: bedAsset, x: cx, y: y + bedDim.d / 2 + 70, angle: 180 });
+      // Fallback with narrower single bed if tight
+      if (bedAsset === 'bed_line') {
+        const sDim = dimensions({ id: '', asset: 'bed_single_line', x: 0, y: 0, angle: 0, scale: 1 });
+        candidates.push({ asset: 'bed_single_line', x: x + w - sDim.d / 2 - 70, y: cy, angle: -90 });
+        candidates.push({ asset: 'bed_single_line', x: x + sDim.d / 2 + 70, y: cy, angle: 90 });
+      }
+      const bed = tryAny(candidates, room.boundary, { wallGap: 30, swingGap: 45 });
+      if (bed) {
+        const bDim = dimensions(bed);
+        if (bed.angle === -90 || bed.angle === 90) {
+          const nx = bed.angle === -90 ? x + w - ntDim.d / 2 - 70 : x + ntDim.d / 2 + 70;
+          const offY = bDim.w / 2 + ntDim.w / 2 + 70;
+          tryPlace('night_line', nx, bed.y - offY, bed.angle, room.boundary, { wallGap: 30 });
+          tryPlace('night_line', nx, bed.y + offY, bed.angle, room.boundary, { wallGap: 30 });
+        } else {
+          const ny = bed.angle === 0 ? y + h - ntDim.d / 2 - 70 : y + ntDim.d / 2 + 70;
+          const offX = bDim.w / 2 + ntDim.w / 2 + 70;
+          tryPlace('night_line', bed.x - offX, ny, bed.angle, room.boundary, { wallGap: 30 });
+          tryPlace('night_line', bed.x + offX, ny, bed.angle, room.boundary, { wallGap: 30 });
+        }
+        // Wardrobe (secondary bedrooms) or vanity/dresser (master bedroom if closet R exists)
+        if (master && plan.rooms.some((r) => r.id === 'R')) {
+          tryAny(
+            [
+              { asset: 'vanity_line', x: x + 320, y: y + h - 580, angle: 90 },
+              { asset: 'vanity_line', x: cx, y: y + h - 320, angle: 0 },
+              { asset: 'dresser_line', x: x + 310, y: cy, angle: 90 },
+            ],
+            room.boundary,
+          );
+        } else {
+          const wrCandidates: { asset: string; x: number; y: number; angle: number }[] = [];
+          if (!win.west) wrCandidates.push({ asset: 'wardrobe_line', x: x + wrDim.d / 2 + 65, y: cy, angle: 90 });
+          if (!win.east) wrCandidates.push({ asset: 'wardrobe_line', x: x + w - wrDim.d / 2 - 65, y: cy, angle: -90 });
+          if (!win.north) wrCandidates.push({ asset: 'wardrobe_line', x: cx, y: y + h - wrDim.d / 2 - 65, angle: 0 });
+          if (!win.south) wrCandidates.push({ asset: 'wardrobe_line', x: cx, y: y + wrDim.d / 2 + 65, angle: 180 });
+          tryAny(wrCandidates, room.boundary, { wallGap: 30 });
+        }
+      }
+    } else if (role === 'study') {
+      const dDim = dimensions({ id: '', asset: 'desk_line', x: 0, y: 0, angle: 0, scale: 1 });
+      const cDim = dimensions({ id: '', asset: 'chair_line', x: 0, y: 0, angle: 0, scale: 1 });
+      const sDim = dimensions({ id: '', asset: 'shelf_line', x: 0, y: 0, angle: 0, scale: 1 });
+      const desk = tryAny(
+        [
+          { asset: 'desk_line', x: cx, y: y + h - dDim.d / 2 - 90, angle: 0 },
+          { asset: 'desk_line', x: x + dDim.d / 2 + 90, y: cy, angle: 90 },
+          { asset: 'desk_line', x: x + w - dDim.d / 2 - 90, y: cy, angle: -90 },
+        ],
+        room.boundary,
+      );
+      if (desk) {
+        if (desk.angle === 0)
+          tryPlace('chair_line', desk.x, desk.y - dDim.d / 2 - cDim.d / 2 - 80, 180, room.boundary);
+        else if (desk.angle === 90)
+          tryPlace('chair_line', desk.x + dDim.d / 2 + cDim.d / 2 + 80, desk.y, -90, room.boundary);
+        else
+          tryPlace('chair_line', desk.x - dDim.d / 2 - cDim.d / 2 - 80, desk.y, 90, room.boundary);
+      }
+      tryAny(
+        [
+          { asset: 'shelf_line', x: x + sDim.d / 2 + 65, y: cy, angle: 90 },
+          { asset: 'shelf_line', x: x + w - sDim.d / 2 - 65, y: cy, angle: -90 },
+          { asset: 'shelf_line', x: cx, y: y + sDim.d / 2 + 65, angle: 180 },
+        ],
+        room.boundary,
+      );
+    } else if (role === 'utility' && (room.name ?? '').includes('衣帽')) {
+      const wrDim = dimensions({ id: '', asset: 'wardrobe_line', x: 0, y: 0, angle: 0, scale: 1 });
+      // Place wardrobes neatly along side walls keeping clear walking aisle between door & portal
+      tryPlace('wardrobe_line', x + wrDim.d / 2 + 60, cy, 90, room.boundary, { wallGap: 25, swingGap: 35 });
+      tryPlace('wardrobe_line', x + w - wrDim.d / 2 - 60, cy, -90, room.boundary, { wallGap: 25, swingGap: 35 });
+      if (w >= 3000) {
+        tryPlace('dresser_line', cx, y + h - 300, 0, room.boundary, { wallGap: 25, swingGap: 35 });
+      }
+    }
+  }
+
+  return items;
+}
+
+export function buildProposalScene(proposal: FloorPlanProposal, revision: string): SceneData {
+  const roles = Object.fromEntries(proposal.archetype.rooms.map((r) => [r.id, r.role]));
+  const items = furnishFloorPlan(proposal.plan, proposal.details, roles);
+  const focusRoom = proposal.plan.rooms.find((r) => r.id === 'L') ?? proposal.plan.rooms[0];
+  return {
+    id: 'ai-scene-' + revision,
+    variantId: 'ai-default',
+    variantName: 'AI 初始布置',
+    items,
+    views: [],
+    lens: overview(focusRoom),
+  };
+}

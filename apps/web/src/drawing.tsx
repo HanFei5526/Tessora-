@@ -3,6 +3,7 @@ import { inside, axis, bounds, center, holes, section, useGeometry, type Details
 import { polygonPath } from './svg-path';
 import { swings } from './layout-check';
 import { Projection } from './projection';
+import { PlanFixtures } from './plan-fixtures';
 import { footprint, type Item } from './lens';
 import { useMemo } from 'react';
 import './drawing.css';
@@ -63,6 +64,7 @@ export function Drawing({
       ) : (
         cuts.map((c, i) => <path key={i} className="cut" d={polygonPath(c)} fillRule="evenodd" />)
       )}
+      <PlanFixtures plan={p} details={d} />
       {items.map((i) => (
         <Projection key={i.id} item={i} />
       ))}

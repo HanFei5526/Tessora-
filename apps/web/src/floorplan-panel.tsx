@@ -13,6 +13,9 @@ import type {
 import { axis, bounds } from './building';
 import { workspaceVersion, type Workspace } from './workspace';
 import { StudioIcon } from './studio-icon';
+import { furnishFloorPlan } from './floorplan-furnish';
+import { PlanFixtures } from './plan-fixtures';
+import { Projection } from './projection';
 import './floorplan-panel.css';
 
 const permissions = new Set<ToolPermission>(['L1-read', 'L2-analyze', 'L3-propose']);
@@ -76,6 +79,8 @@ function PlanLabel({ boundary, name, garden }: { boundary: Polygon; name: string
 function MiniPlan({ plan, archetype, courtyards, details, audit }: FloorPlanProposal) {
   const shower = audit.showerReserve;
   const { w, h } = bounds([...plan.walls.flatMap((w) => w.axis), ...courtyards.flatMap((c) => c.boundary.outer)]);
+  const roles = Object.fromEntries(archetype.rooms.map((r) => [r.id, r.role]));
+  const items = furnishFloorPlan(plan, details, roles);
   return (
     <svg
       viewBox={[-300, -h - 300, w + 600, h + 600].join(' ')}
@@ -176,6 +181,12 @@ function MiniPlan({ plan, archetype, courtyards, details, audit }: FloorPlanProp
             </g>
           );
         })}
+      </g>
+      <g opacity={0.82}>
+        <PlanFixtures plan={plan} details={details} />
+        {items.map((item) => (
+          <Projection key={item.id} item={item} />
+        ))}
       </g>
       {plan.rooms.map((r) => (
         <PlanLabel key={r.id} name={r.name ?? r.id} boundary={r.boundary} />

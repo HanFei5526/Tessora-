@@ -109,7 +109,13 @@ it('drags every orthogonal partition including short T returns and minimum doubl
   for (const a of archetypes) {
     const areas = [
       (a.rangeM2[0] + a.rangeM2[1]) / 2,
-      a.id === 'apt-compact-home' ? 65 : a.id === 'detached-l-garden' ? 120 : a.rangeM2[0],
+      a.id === 'apt-compact-home'
+        ? 65
+        : a.id === 'detached-l-garden'
+          ? 120
+          : a.id === 'detached-compact-villa' || a.id === 'apt-balanced-through'
+            ? 92
+            : a.rangeM2[0],
     ];
     for (const [i, areaM2] of areas.entries()) {
       const { plan } = generatePlan(a, {
@@ -310,4 +316,53 @@ it('selects relevant precedents, ranks preferredStrategy first and validates des
       designReasoning: { ...designReasoning, roomBudgetsM2: { master: 80 } },
     }).ok,
   ).toBe(false);
+});
+
+it('parses rectangular footprint dimensions, preserves shape through gateway and enforces master closet privacy', async () => {
+  const prompt = '两个卧室，一个主卧一个次卧，不要客卧，100平方米，10m*10m的矩形户型';
+  const parsed = parseResidentialProgram(prompt);
+  expect(parsed.areaM2).toBe(100);
+  expect(parsed.bedrooms).toBe(2);
+  expect(parsed.planShape).toBe('rectangular');
+  expect(parsed.footprintM).toEqual({ widthM: 10, depthM: 10 });
+
+  // Gateway response omitting explicit shape/footprint still inherits user-stated shape & footprint.
+  const interpret = vi.fn(async () => ({
+    buildingType: 'apartment',
+    areaM2: 100,
+    bedrooms: 2,
+    bathrooms: 1,
+    traits: [],
+    assumptions: ['buildingType', 'bathrooms'],
+    preferredStrategy: 'apt-balanced-through',
+    designReasoning: {
+      spatialSimulation: [
+        '参考 Trübbach 与 JustK 的方正紧凑组织，在 10m×10m 矩形轮廓内零缺角布置公私两带。',
+        '门厅-餐区-客厅开放连通靠家具分区，主卧衣帽间只朝主卧内开，不面向走廊。',
+      ],
+      summary: '10m×10m 规整方正两居，公区连续开放，静区独立走廊分流。',
+      circulationPlan: '北门厅直入客餐厅；北厨紧邻玄关与餐区；静区走廊经无门哑口分流主卧、次卧与客卫。',
+      referencedPrecedents: ['Trübbach · 方正房间减少余角', 'JustK · 紧凑餐厨与收纳核心'],
+      roomBudgetsM2: { master: 18, living: 24, dining: 14, kitchen: 9, secondaryBedroom: 13, bathroom: 5 },
+    },
+  }));
+  const agent = createFloorPlanAgent({ version: () => version, allowed, interpret, apply: vi.fn() });
+  const run = await agent.run({ text: prompt, gateway: true });
+  expect(run.state).toBe('ready');
+  expect(run.program?.planShape).toBe('rectangular');
+  expect(run.program?.footprintM).toEqual({ widthM: 10, depthM: 10 });
+  expect(run.program?.designReasoning?.spatialSimulation).toHaveLength(2);
+  expect(run.candidates).toHaveLength(1);
+  const c = run.candidates[0];
+  const xs = c.plan.walls.flatMap((w) => w.axis.map(([x]) => x));
+  const ys = c.plan.walls.flatMap((w) => w.axis.map(([, y]) => y));
+  const footprintM2 = ((Math.max(...xs) - Math.min(...xs)) * (Math.max(...ys) - Math.min(...ys))) / 1e6;
+  expect(c.metrics.grossAreaM2).toBeCloseTo(footprintM2, 4);
+  const closet = c.metrics.rooms.find((r) => r.role === 'utility');
+  if (closet) {
+    const conns = c.plan.connections.filter((v) => v.rooms.includes(closet.id));
+    expect(conns).toHaveLength(1);
+    expect(conns[0].rooms).toContain('A');
+  }
+  expect(checkProgramFeasibility({ ...p, planShape: 'rectangular', traits: ['courtyard'] }).suggestions.length).toBeGreaterThan(0);
 });

@@ -50,10 +50,26 @@ export function parseResidentialProgram(text: string): Partial<ResidentialProgra
   const bath = normalized.match(/(\d+)[ -]*(?:个|间)?(?:卫|浴|bath)/);
   const buildingType = /公寓|平层|商品房|板楼|apartment|\bflat\b|condo/.test(preferences)
     ? 'apartment' : 'detached';
+  const dim =
+    normalized.match(/(\d+(?:\.\d+)?)\s*(?:m|米)?\s*[*×x乘]\s*(\d+(?:\.\d+)?)\s*(?:m|米)?/) ??
+    normalized.match(/面宽\s*(\d+(?:\.\d+)?)\s*(?:m|米)?[^\d]{0,6}进深\s*(\d+(?:\.\d+)?)\s*(?:m|米)?/);
+  const footprintM =
+    dim && Number(dim[1]) >= 5 && Number(dim[1]) <= 30 && Number(dim[2]) >= 5 && Number(dim[2]) <= 30
+      ? { widthM: Number(dim[1]), depthM: Number(dim[2]) }
+      : undefined;
+  const planShape = /u型|u形|围院|中庭|三合院|u-shape/i.test(preferences)
+    ? 'u-shape'
+    : /l型|l形|拐角院|l-shape/i.test(preferences)
+      ? 'l-shape'
+      : /矩形|长方形|正方形|方正|rectangular|square/i.test(preferences) || footprintM
+        ? 'rectangular'
+        : undefined;
   return {
     ...(area && { areaM2: Number(area[1]) }),
     ...(bed && { bedrooms: Number(bed[1]) }),
     ...(bath && { bathrooms: Number(bath[1]) }),
+    ...(planShape && { planShape }),
+    ...(footprintM && { footprintM }),
     buildingType,
     traits: (Object.keys(patterns) as LifestyleTrait[]).filter((t) => patterns[t].test(preferences)),
   };
@@ -64,6 +80,8 @@ export function decomposeResidentialProgram(input: ResidentialProgram | string):
   if (p.areaM2 === undefined || p.bedrooms === undefined || p.bathrooms === undefined)
     throw Error('请补充套内面积、卧室数和卫浴数。');
   const program: ResidentialProgram = {
+    ...(p.planShape && { planShape: p.planShape }),
+    ...(p.footprintM && { footprintM: { ...p.footprintM } }),
     ...(p.preferredStrategy && { preferredStrategy: p.preferredStrategy }),
     ...(p.designReasoning && { designReasoning: p.designReasoning }),
     buildingType: p.buildingType ?? 'detached', areaM2: p.areaM2, bedrooms: p.bedrooms,

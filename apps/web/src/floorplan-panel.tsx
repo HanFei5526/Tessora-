@@ -24,7 +24,7 @@ async function interpret(text: string) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ text }),
-    signal: AbortSignal.timeout(22000),
+    signal: AbortSignal.timeout(30000),
     redirect: 'error',
   }).catch((error) => {
     throw Error(error?.name === 'TimeoutError' ? 'timeout' : 'provider-unavailable');
@@ -244,8 +244,9 @@ function actualArea(c: FloorPlanProposal, key: RoomBudgetKey) {
   return areas.join(' / ') || '—';
 }
 
-function DesignReasoning({ design, candidates }: {
+function DesignReasoning({ design, program, candidates }: {
   design: NonNullable<ResidentialProgram['designReasoning']>;
+  program: ResidentialProgram;
   candidates: readonly FloorPlanProposal[];
 }) {
   const budgets = design.roomBudgetsM2;
@@ -253,10 +254,24 @@ function DesignReasoning({ design, candidates }: {
   const mergedKeys = new Set<RoomBudgetKey>(open ? ['living', 'dining', 'kitchen'] : ['living', 'dining']);
   const mergedTarget = (budgets.living ?? 0) + (budgets.dining ?? 0) + (open ? (budgets.kitchen ?? 0) : 0);
   const keys = (Object.keys(budgetNames) as RoomBudgetKey[]).filter(k => budgets[k] !== undefined);
+  const shapeText = program.planShape === 'rectangular' ? '规整矩形' : program.planShape === 'l-shape' ? 'L 型' : program.planShape === 'u-shape' ? 'U 型围院' : '';
   return (
-    <section className="fp-design" aria-label="DeepSeek 建筑设计推理">
+    <section className="fp-design" aria-label="DeepSeek 建筑设计推理与空间模拟">
       <div>
-        <h3>DeepSeek 建筑设计推理</h3>
+        <h3>
+          DeepSeek 建筑设计推理与空间模拟
+          {(shapeText || program.footprintM) && (
+            <small>
+              {[shapeText, program.footprintM && `${program.footprintM.widthM} × ${program.footprintM.depthM} m`].filter(Boolean).join(' · ')}
+            </small>
+          )}
+        </h3>
+        {!!design.spatialSimulation?.length && (
+          <>
+            <strong>空间组织与邻接模拟</strong>
+            <ul>{design.spatialSimulation.map(step => <li key={step}>{step}</li>)}</ul>
+          </>
+        )}
         <p><strong>功能布局</strong>　{design.summary}</p>
         <p><strong>生活流线</strong>　{design.circulationPlan}</p>
         <strong>参考案例</strong>
@@ -287,7 +302,7 @@ function DesignReasoning({ design, candidates }: {
             )}
           </tbody>
         </table>
-        <small>目标按单间估算。门厅、客厅与餐厅开放连通（靠家具分区），实算按合厅净面积列出。</small>
+        <small>目标按单间估算。门厅、客厅、餐厅与开放走廊段无墙连通（靠家具与动线分区），实算按连续开放区净面积列出。</small>
       </div>
     </section>
   );
@@ -524,6 +539,17 @@ export function FloorPlanPanel(props: { workspace: Workspace; apply: (proposal: 
                       bedrooms: run.program!.bedrooms + ' 间卧室',
                       bathrooms: run.program!.bathrooms + ' 间卫浴',
                       buildingType: types[run.program!.buildingType],
+                      planShape:
+                        run.program!.planShape === 'rectangular'
+                          ? '规整矩形'
+                          : run.program!.planShape === 'l-shape'
+                            ? 'L 型'
+                            : run.program!.planShape === 'u-shape'
+                              ? 'U 型围院'
+                              : '默认形态',
+                      footprintM: run.program!.footprintM
+                        ? `${run.program!.footprintM.widthM}×${run.program!.footprintM.depthM} m`
+                        : '自由比例',
                       traits: run.program!.traits.map((t) => traitLabels[t]).join('、') || '未设生活偏好',
                     })[k],
                 )
@@ -534,7 +560,7 @@ export function FloorPlanPanel(props: { workspace: Workspace; apply: (proposal: 
           {run?.state === 'ready' && (
             <>
               {run.program?.designReasoning && (
-                <DesignReasoning design={run.program.designReasoning} candidates={run.candidates} />
+                <DesignReasoning design={run.program.designReasoning} program={run.program} candidates={run.candidates} />
               )}
               <div className="fp-note">
                 共 {run.candidates.length} 套 ·

@@ -11,11 +11,15 @@ export type LifestyleTrait =
   | 'work-from-home'
   | 'frequent-hosting';
 export type BuildingType = 'detached' | 'apartment';
+export type PlanShape = 'rectangular' | 'l-shape' | 'u-shape';
 export type RoomBudgetKey = 'master' | 'living' | 'dining' | 'kitchen' | 'secondaryBedroom' | 'study' | 'bathroom';
 export interface ResidentialProgram {
+  readonly planShape?: PlanShape;
+  readonly footprintM?: { readonly widthM: number; readonly depthM: number };
   readonly preferredStrategy?: 'detached-l-garden' | 'detached-u-courtyard' | 'detached-compact-villa'
     | 'apt-balanced-through' | 'apt-compact-home';
   readonly designReasoning?: {
+    readonly spatialSimulation?: readonly string[];
     readonly summary: string;
     readonly circulationPlan: string;
     readonly referencedPrecedents: readonly string[];
@@ -59,6 +63,7 @@ export interface PlanArchetype {
   readonly rangeM2: readonly [number, number];
   readonly moduleMm: 50 | 100 | 300;
   readonly rooms: readonly ArchetypeRoom[];
+  readonly corridorBoxes?: readonly WingBox[];
   readonly partitions: readonly MutablePartition[];
   readonly openings: readonly ArchetypeOpening[];
   readonly affinity: readonly LifestyleTrait[];
@@ -82,7 +87,7 @@ export interface FloorPlanMetrics {
 }
 export type AxiomId = 'AX-1' | 'AX-2' | 'AX-3' | 'AX-4' | 'AX-5' | 'AX-6' | 'AX-7' | 'AX-8';
 export interface ProgramRequirement {
-  readonly key: Exclude<keyof ResidentialProgram, 'traits' | 'preferredStrategy' | 'designReasoning'> | LifestyleTrait;
+  readonly key: Exclude<keyof ResidentialProgram, 'traits' | 'preferredStrategy' | 'designReasoning' | 'planShape' | 'footprintM'> | LifestyleTrait;
   readonly label: string;
 }
 export interface ProgramDecomposition {

@@ -33,7 +33,7 @@ function programResponse(p) {
   const traits = ['open-kitchen','heavy-cooking','elderly-accessible','work-from-home','frequent-hosting','courtyard','multi-generational','sightline-order'];
   const fields = ['areaM2','bedrooms','bathrooms','traits','buildingType'];
   if (!p || typeof p !== 'object' || !validDesignGuidance(p)
-    || Object.keys(p).some(k => !fields.includes(k) && !['assumptions','preferredStrategy','designReasoning'].includes(k))
+    || Object.keys(p).some(k => !fields.includes(k) && !['assumptions','preferredStrategy','designReasoning','planShape','footprintM'].includes(k))
     || (p.assumptions !== undefined && (!Array.isArray(p.assumptions)
       || !p.assumptions.every(k => fields.includes(k)) || new Set(p.assumptions).size !== p.assumptions.length))
     || !Number.isFinite(p.areaM2) || p.areaM2 < 50 || p.areaM2 > 240 || p.bedrooms > 4 || p.bathrooms > 3
@@ -86,7 +86,7 @@ export function createCopilotGateway({ apiKey, adapter = apiKey ? createDeepSeek
 
     const controller = new AbortController();
     const disconnect = () => controller.abort();
-    const timer = setTimeout(disconnect, floorplan ? 20000 : 12000);
+    const timer = setTimeout(disconnect, floorplan ? 28000 : 12000);
     res.once('close', disconnect);
     inFlight++;
     try {

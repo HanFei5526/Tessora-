@@ -26,7 +26,7 @@ export function validateResidentialProgram(value: unknown): ValidationResult<Res
   if (!value || typeof value !== 'object' || Array.isArray(value)) return invalid('请提供住宅需求。');
   const p = value as ResidentialProgram;
   if (
-    Object.keys(p).some((k) => !['areaM2', 'bedrooms', 'bathrooms', 'traits', 'buildingType', 'preferredStrategy', 'designReasoning'].includes(k)) ||
+    Object.keys(p).some((k) => !['areaM2', 'bedrooms', 'bathrooms', 'traits', 'buildingType', 'preferredStrategy', 'designReasoning', 'planShape', 'footprintM'].includes(k)) ||
     !validDesignGuidance(p) ||
     !['detached', 'apartment'].includes(p.buildingType) ||
     !Array.isArray(p.traits) ||
@@ -54,6 +54,8 @@ export function validateResidentialProgram(value: unknown): ValidationResult<Res
       bathrooms: p.bathrooms,
       traits: [...p.traits],
       buildingType: p.buildingType,
+      ...(p.planShape && { planShape: p.planShape }),
+      ...(p.footprintM && { footprintM: { ...p.footprintM } }),
       ...(p.preferredStrategy && { preferredStrategy: p.preferredStrategy }),
       ...(p.designReasoning && { designReasoning: copy(p.designReasoning) }),
     },
@@ -246,6 +248,12 @@ export function createFloorPlanAgent(
               !assumptions.includes('buildingType')
             )
               assumptions.push('buildingType');
+            // Preserve explicit user shape/envelope constraints even if the provider omitted them.
+            if (raw && typeof raw === 'object') {
+              const obj = raw as Record<string, unknown>;
+              if (explicit.planShape && !('planShape' in obj)) obj.planShape = explicit.planShape;
+              if (explicit.footprintM && !('footprintM' in obj)) obj.footprintM = explicit.footprintM;
+            }
           } else raw = parseResidentialProgram(text);
         }
         const valid = validateResidentialProgram(raw);

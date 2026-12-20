@@ -7,6 +7,7 @@ import type {
   Room,
   Wall,
   WallWindow,
+  WingBox,
 } from '@tessora/contracts';
 import {
   deriveRoomBoundary,
@@ -82,6 +83,18 @@ export function mayCollide(a: ReturnType<typeof sweep>, b: ReturnType<typeof swe
     return s.double ? dist(s.hx, s.hy) || dist(s.hx2, s.hy2) : dist(s.hx, s.hy);
   };
   return hits(a) && hits(b);
+}
+
+export function onCorridorBoundary(wall: Wall, boxes: readonly WingBox[]) {
+  const [[x0, y0], [x1, y1]] = wall.axis;
+  const mx = (x0 + x1) / 2;
+  const my = (y0 + y1) / 2;
+  const vertical = x0 === x1;
+  return boxes.some(([bx, by, bu, bv]) =>
+    vertical
+      ? (x0 === bx || x0 === bu) && my > by && my < bv
+      : (y0 === by || y0 === bv) && mx > bx && mx < bu,
+  );
 }
 
 // For each supporting line, split at every box endpoint. An internal
@@ -184,15 +197,25 @@ export function compilePlan(a: PlanArchetype, wide: boolean) {
   const corner = new Set(
     a.rooms.filter((r) => ['bedroom', 'study', 'bathroom', 'kitchen'].includes(r.role)).map((r) => r.id),
   );
+  const privateRoom = new Set(
+    a.rooms.filter((r) => ['bedroom', 'study', 'bathroom', 'utility'].includes(r.role)).map((r) => r.id),
+  );
+  const corridorOnly = (from: string, to: string | null) =>
+    !!a.corridorBoxes?.length &&
+    ((from === 'L' && to !== null && privateRoom.has(to)) || (to === 'L' && privateRoom.has(from)));
   for (const {
     id,
     between: [from, to],
   } of a.openings) {
     const portal = id.startsWith('portal-');
     const min = portal ? (wide ? 1400 : 1350) : to ? width + (corner.has(from) || corner.has(to) ? 950 : 400) : 1450;
+    const needCorr = corridorOnly(from, to);
     if (
       !edges.some(
-        (e) => e.length >= min && ((e.left === from && e.right === to) || (e.left === to && e.right === from)),
+        (e) =>
+          e.length >= min &&
+          ((e.left === from && e.right === to) || (e.left === to && e.right === from)) &&
+          (!needCorr || onCorridorBoundary(e.wall, a.corridorBoxes!)),
       )
     )
       throw new RangeError('门洞共墙不足 ' + id);
@@ -208,7 +231,8 @@ export function compilePlan(a: PlanArchetype, wide: boolean) {
       alignAxisId,
     } = a.openings[index];
     const portal = id.startsWith('portal-');
-    // Portals (corridor-to-hall archways) have no swinging door leaf and keep >= 200 mm jambs on both sides.
+    const needCorr = corridorOnly(from, to);
+    // Portals (e.g. master closet archways) have no swinging door leaf and keep >= 200 mm jambs on both sides.
     const widths = portal
       ? wide
         ? [1250, 1150, 1050, 1000]
@@ -223,12 +247,12 @@ export function compilePlan(a: PlanArchetype, wide: boolean) {
           !occupied.has(wall.id) &&
           length >= widths[widths.length - 1] + clearance &&
           ((left === from && right === to) || (right === from && left === to)) &&
+          (!needCorr || onCorridorBoundary(wall, a.corridorBoxes!)) &&
           (to || (wall.axis[0][1] === wall.axis[1][1] && right === from)),
       )
       .sort((l, r) => {
-        // Place front entry door on the narrowest north entry alcove, not the kitchen window wall.
-        if (!to) return l.length - r.length || l.wall.axis[0][0] - r.wall.axis[0][0];
-        // For corridor portals, prefer the short corridor end wall (connecting cleanly into entry zone).
+        // Place front entry door on the northmost, narrowest entry alcove, not the kitchen window wall.
+        if (!to) return r.wall.axis[0][1] - l.wall.axis[0][1] || l.length - r.length || l.wall.axis[0][0] - r.wall.axis[0][0];
         if (portal) return l.length - r.length;
         return r.length - l.length;
       });

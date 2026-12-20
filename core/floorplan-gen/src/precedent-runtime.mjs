@@ -151,7 +151,7 @@ const interests = [
   [/围合|内院|中庭|天井|环廊|U型/i, '围合'], [/L型/i, 'L型'], [/分翼|双翼/, '双翼'],
   [/适老|老人|长辈|父母|轮椅|无障碍|accessible/i, '适老'],
   [/多代|[二三23]代|父母|长辈|同堂|parents/i, '多代'],
-  [/办公|书房|工作室|居办|office|study/i, '居办'], [/紧凑|小户|compact/i, '紧凑'],
+  [/办公|书房|工作室|居办|office|study/i, '居办'], [/紧凑|小户|方正|矩形|正方形|长方形|rectangular|square|compact/i, '紧凑'],
   [/聚餐|聚会|待客|宴|朋友|hosting/i, '聚餐'], [/做饭|餐厨|厨房|烹饪|爆炒|cook/i, '做饭'],
   [/采光缝|缝隙/, '缝隙'], [/框景|视线|对景/, '视线'], [/洄游|回游/, '洄游'],
   [/隐私|私密/, '私密'], [/弹性|灵活/, '弹性'], [/零走廊|少走廊/, '零走廊'], [/核心盒/, '核心盒'],
@@ -175,21 +175,36 @@ export function selectRelevantPrecedents(text, limit = 4) {
 
 const strategies = ['detached-l-garden', 'detached-u-courtyard', 'detached-compact-villa',
   'apt-balanced-through', 'apt-compact-home'];
+const shapes = ['rectangular', 'l-shape', 'u-shape'];
 const functions = ['master', 'living', 'dining', 'kitchen', 'secondaryBedroom', 'study', 'bathroom'];
 const record = v => v !== null && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype;
 const short = (v, max) => typeof v === 'string' && v.trim().length > 0 && v.length <= max;
 
 export function validDesignGuidance(p) {
+  if ('planShape' in p && !shapes.includes(p.planShape)) return false;
+  if ('footprintM' in p) {
+    const f = p.footprintM;
+    if (!record(f) || Object.keys(f).length !== 2 || !Object.hasOwn(f, 'widthM') || !Object.hasOwn(f, 'depthM')
+      || !Number.isFinite(f.widthM) || !Number.isFinite(f.depthM)
+      || f.widthM < 5 || f.widthM > 30 || f.depthM < 5 || f.depthM > 30
+      || Math.max(f.widthM / f.depthM, f.depthM / f.widthM) > 3) return false;
+  }
   if ('preferredStrategy' in p && !strategies.includes(p.preferredStrategy)) return false;
   if (!('designReasoning' in p)) return true;
   const d = p.designReasoning;
-  if (!record(d) || Object.keys(d).length !== 4 ||
-    !['summary', 'circulationPlan', 'referencedPrecedents', 'roomBudgetsM2'].every(k => Object.hasOwn(d, k)))
+  const required = ['summary', 'circulationPlan', 'referencedPrecedents', 'roomBudgetsM2'];
+  const allowed = [...required, 'spatialSimulation'];
+  if (!record(d) || !required.every(k => Object.hasOwn(d, k)) || Object.keys(d).some(k => !allowed.includes(k)))
     return false;
+  if ('spatialSimulation' in d) {
+    const sim = d.spatialSimulation;
+    if (!Array.isArray(sim) || sim.length < 1 || sim.length > 6 || !Array.from(sim).every(s => short(s, 220)))
+      return false;
+  }
   const { referencedPrecedents: refs, roomBudgetsM2: budgets } = d;
-  return short(d.summary, 180) && short(d.circulationPlan, 180)
+  return short(d.summary, 260) && short(d.circulationPlan, 260)
     && Array.isArray(refs) && refs.length >= 1 && refs.length <= 3
-    && Array.from(refs).every(r => short(r, 120)) && new Set(refs.map(r => r.trim())).size === refs.length
+    && Array.from(refs).every(r => short(r, 140)) && new Set(refs.map(r => r.trim())).size === refs.length
     && record(budgets) && Object.keys(budgets).length > 0
     && Object.entries(budgets).every(([k, n]) => functions.includes(k) && Number.isFinite(n) && n >= 3 && n <= 65);
 }

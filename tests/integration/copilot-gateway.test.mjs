@@ -120,19 +120,26 @@ it('injects matched public precedents into DeepSeek floorplan prompt and validat
     new AbortController().signal,
   );
   const request = JSON.parse(fetcher.mock.calls[0][1].body);
-  expect(request.max_tokens).toBe(1100);
+  expect(request.max_tokens).toBe(1500);
   expect(JSON.parse(request.messages[1].content)).toEqual({
     text: '一家四口带父母偶住，喜欢聚餐做饭，居家办公，155平带院独栋',
   });
   expect(request.messages[0].content).toContain('公共案例附录');
   expect(request.messages[0].content).toContain('planDiagram');
+  expect(request.messages[0].content).toContain('spatialSimulation');
 
   const valid = {
     buildingType: 'detached', areaM2: 155, bedrooms: 4, bathrooms: 2,
+    planShape: 'l-shape',
+    footprintM: { widthM: 14, depthM: 13 },
     traits: ['courtyard', 'frequent-hosting', 'work-from-home'],
     assumptions: ['bedrooms', 'bathrooms'],
     preferredStrategy: 'detached-l-garden',
     designReasoning: {
+      spatialSimulation: [
+        '参考 Villa Mairea 的 L 形围园组织，将公共客餐厅沿南侧庭院展开。',
+        '北侧门厅直连开放客餐厅，厨房贴邻门厅与餐厅，主卧套间衣帽间与主卫仅向主卧开放。',
+      ],
       summary: '公私分翼，南向起居餐厨连花园，主卧南向套间。',
       circulationPlan: '归家经北玄关入餐厨；家务北厨直连餐桌；私密卧室均单门进出。',
       referencedPrecedents: ['Villa Mairea · L形半围南园与连续客餐厅', '二分宅 (Split House) · 双翼隔院分流'],
@@ -140,19 +147,28 @@ it('injects matched public precedents into DeepSeek floorplan prompt and validat
     },
   };
   const floorplanProgram = vi.fn(async () => valid);
-  const base = await serve({ adapter: { floorplanProgram } });
+  let base = await serve({ adapter: { floorplanProgram } });
   const post = (text) => fetch(base + '/api/copilot/floorplan-program', {
     method: 'POST', headers: { Origin: base, 'Content-Type': 'application/json' }, body: JSON.stringify({ text }),
   });
   expect(await (await post('155平带院独栋')).json()).toEqual({ program: valid });
-  for (const patch of [
+  const invalidPatches = [
+    { planShape: 'triangle' },
+    { footprintM: { widthM: 100, depthM: 10 } },
+    { footprintM: { widthM: 25, depthM: 5 } },
     { preferredStrategy: 'unknown-seed' },
     { designReasoning: { ...valid.designReasoning, extra: 1 } },
+    { designReasoning: { ...valid.designReasoning, spatialSimulation: [] } },
     { designReasoning: { ...valid.designReasoning, referencedPrecedents: [] } },
     { designReasoning: { ...valid.designReasoning, roomBudgetsM2: {} } },
     { designReasoning: { ...valid.designReasoning, roomBudgetsM2: { master: 2 } } },
     { designReasoning: { ...valid.designReasoning, roomBudgetsM2: { garage: 20 } } },
-  ]) {
+  ];
+  for (const [i, patch] of invalidPatches.entries()) {
+    if (i === 5) {
+      await new Promise((resolve) => server.close(resolve));
+      base = await serve({ adapter: { floorplanProgram } });
+    }
     floorplanProgram.mockResolvedValueOnce({ ...valid, ...patch });
     expect(await (await post('155平带院独栋')).json()).toEqual({ code: 'invalid-response' });
   }

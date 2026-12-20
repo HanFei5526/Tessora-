@@ -42,12 +42,15 @@ export function measurePlan(plan: FloorPlan, a: PlanArchetype, grossAreaM2: numb
       )
       .map((e) => ({ openingIds: [d.id, e.id], lengthMm: Math.abs(d.pos - e.pos) })),
   );
+  const corridorAreaM2 = a.corridorBoxes?.length
+    ? (a.corridorBoxes.reduce((sum, [x, y, u, v]) => sum + (u - x) * (v - y), 0) / 1e6) * (netAreaM2 / grossAreaM2)
+    : area(rooms.filter((r) => r.role === 'hall'));
   return {
     grossAreaM2, courtyardAreaM2,
     netAreaM2,
     rooms,
     sightAxes,
-    corridorRatio: area(rooms.filter((r) => r.role === 'hall')) / netAreaM2,
+    corridorRatio: corridorAreaM2 / netAreaM2,
     daylightRatio: area(rooms.filter((r) => r.windowIds.length > 0)) / netAreaM2,
   };
 }

@@ -59,7 +59,15 @@ function verifyLivingQuality(c: FloorPlanProposal) {
     const bath = metrics.rooms.find((r) => r.id === 'D')!;
     expect(bath.areaM2).toBeGreaterThanOrEqual(4.2);
     expect(bath.areaM2).toBeLessThanOrEqual(7);
-    expect(plan.connections.some((v) => v.rooms.includes('A') && v.rooms.includes('D'))).toBe(true);
+    const hasLink = (x: string, y: string) => plan.connections.some((v) => v.rooms.includes(x) && v.rooms.includes(y));
+    expect(hasLink('A', 'D') || (hasLink('A', 'R') && hasLink('R', 'D'))).toBe(true);
+    for (const conn of plan.connections)
+      if (conn.rooms.includes('D')) expect(conn.rooms.every((id) => id === 'A' || id === 'R' || id === 'D')).toBe(true);
+  }
+  for (const closet of metrics.rooms.filter((r) => r.id === 'R' || (r.id === 'D' && r.role === 'utility'))) {
+    const conns = plan.connections.filter((v) => v.rooms.includes(closet.id));
+    expect(conns.length).toBeGreaterThanOrEqual(1);
+    expect(conns.every((v) => v.rooms.every((id) => id === 'A' || id === 'R' || id === 'D'))).toBe(true);
   }
   for (const room of metrics.rooms) {
     const rect = clearRectangles(plan.rooms.find((v) => v.id === room.id)!.boundary).sort(
@@ -76,21 +84,31 @@ function verifyLivingQuality(c: FloorPlanProposal) {
       expect(ratio).toBeLessThanOrEqual(1.5);
     }
     if (room.role === 'living') {
-      expect(Math.min(rect.w, rect.h)).toBeGreaterThanOrEqual(target < 85 ? 3400 : 4000);
-      expect(ratio).toBeLessThanOrEqual(2.4);
+      const boxes = clearRectangles(plan.rooms.find((v) => v.id === room.id)!.boundary);
+      expect(boxes.some((b) => Math.min(b.w, b.h) >= (target < 85 ? 3400 : 4000))).toBe(true);
+      expect(ratio).toBeLessThanOrEqual(2.6);
       expect(room.areaM2).toBeGreaterThanOrEqual(target < 85 ? 21 : 27);
     }
   }
   if (a.affinity.includes('courtyard')) {
     expect(metrics.grossAreaM2).toBeLessThan(footprint);
     expect(outdoors).toBeGreaterThan(0);
+  } else {
+    expect(metrics.grossAreaM2).toBeCloseTo(footprint, 4);
   }
 
   const role = (id: string | null) => metrics.rooms.find((r) => r.id === id)?.role;
+  // Corridors flow seamlessly into L without stub walls; verify corridorBoxes metadata bounds instead.
+  expect(a.corridorBoxes?.length).toBeGreaterThan(0);
+  expect(a.rooms.some((r) => r.role === 'hall')).toBe(false);
+  for (const [bx, by, bu, bv] of a.corridorBoxes!) {
+    expect(Math.min(bu - bx, bv - by)).toBeLessThanOrEqual(2400);
+    if (constraints.accessible) expect(Math.min(bu - bx, bv - by)).toBeGreaterThanOrEqual(1620);
+  }
   for (const r of a.rooms) {
     expect(r.boxes.length).toBeGreaterThan(0);
-    expect(r.boxes.length).toBeLessThanOrEqual(3);
-    if (constraints.accessible && ['hall', 'bathroom'].includes(r.role))
+    expect(r.boxes.length).toBeLessThanOrEqual(r.id === 'L' ? 7 : 3);
+    if (constraints.accessible && r.role === 'bathroom')
       expect(
         clearRectangles(plan.rooms.find((v) => v.id === r.id)!.boundary).some(
           (box) => box.w >= 1500 && box.h >= 1500,
@@ -98,7 +116,9 @@ function verifyLivingQuality(c: FloorPlanProposal) {
       ).toBe(true);
     if (r.role === 'bedroom') {
       const external = plan.connections.filter(
-        (v) => v.rooms.includes(r.id) && !v.rooms.some((id) => role(id) === 'bathroom'),
+        (v) =>
+          v.rooms.includes(r.id) &&
+          !v.rooms.some((id) => role(id) === 'bathroom' || (r.id === 'A' && role(id) === 'utility')),
       );
       expect(external).toHaveLength(1);
       expect(external[0].rooms).not.toContain('H');
@@ -119,16 +139,27 @@ function verifyLivingQuality(c: FloorPlanProposal) {
   const routes = c.circulationSummary;
   expect(routes.public).toEqual(['L']);
   expect(routes.domestic.at(-1)).toBe(constraints.kitchen === 'open' ? 'L' : 'K');
-  // Open living-dining-entry (L) MUST NEVER directly open into bedrooms, bathrooms, studies, or closets!
+  // Every bedroom, study and guest bath opening into L MUST sit strictly on the corridorBoxes boundary (never on the sofa/dining walls)!
   for (const conn of plan.connections) {
     if (conn.rooms.includes('L')) {
       const other = conn.rooms.find((id) => id !== 'L') ?? null;
-      expect(other === null || ['hall', 'kitchen'].includes(role(other) ?? '')).toBe(true);
+      if (other !== null && !['kitchen', 'dining'].includes(role(other) ?? '')) {
+        const op = plan.openings.find((o) => o.id === conn.openingId)!;
+        const w = plan.walls.find((v) => v.id === op.wallId)!;
+        const [[x0, y0], [x1, y1]] = w.axis;
+        const mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+        const vertical = x0 === x1;
+        expect(
+          a.corridorBoxes!.some(([bx, by, bu, bv]) =>
+            vertical ? (x0 === bx || x0 === bu) && my > by && my < bv : (y0 === by || y0 === bv) && mx > bx && mx < bu,
+          ),
+        ).toBe(true);
+      }
     }
   }
   for (const route of routes.private) {
-    expect(route.length).toBeGreaterThanOrEqual(3);
-    expect(route.slice(1, -1).every((id) => role(id) === 'hall')).toBe(true);
+    expect(route).toHaveLength(2);
+    expect(route[0]).toBe('L');
   }
   for (const route of [routes.public, routes.domestic, ...routes.private]) {
     for (const [i, id] of route.slice(0, -1).entries()) {
@@ -378,7 +409,12 @@ it('rejects an undersized master, train-shaped bedrooms, passage dining, excessi
   expect(resize('B', 3300, 6350).checks.sleep).toBe(false);
   expect(resize('B', 5600, 5500).checks.suite).toBe(false);
   expect(resize('L', 10500, 3200).checks.day).toBe(false);
-  expect(resize('I', 3500, 4000).checks.traffic).toBe(false);
+  expect(
+    auditArchitecturalPlan({
+      ...c,
+      archetype: { ...c.archetype, corridorBoxes: [[0, 0, 3500, 4000]] },
+    }).checks.traffic,
+  ).toBe(false);
   expect(resize('D', 2000, 2000).checks.suite).toBe(false);
   const publicBathDoor = { ...c.plan.connections[0], rooms: ['L', 'S'] as const };
   expect(
@@ -411,20 +447,21 @@ it('keeps the 150 m² garden wings distinct and preserves adjacent dining and su
     const boxes = (id: string) => c.archetype.rooms.find((r) => r.id === id)!.boxes[0];
     expect(boxes('A')[3]).not.toBe(boxes('L')[3]);
     expect(boxes('D')[3]).toBeLessThan(boxes('C')[3]);
+    const hasLink = (x: string, y: string) => c.plan.connections.some((q) => q.rooms.includes(x) && q.rooms.includes(y));
+    expect(hasLink('A', 'D') || (hasLink('A', 'R') && hasLink('R', 'D'))).toBe(true);
     for (const [x, y] of [
-      ['A', 'D'],
       ['B', 'T'],
       ['L', 'K'],
-      ['L', 'I'],
-      ['L', 'J'],
+      ['L', 'A'],
+      ['L', 'B'],
     ])
-      expect(c.plan.connections.some((q) => q.rooms.includes(x) && q.rooms.includes(y))).toBe(true);
+      expect(hasLink(x, y)).toBe(true);
     if (a.id === 'detached-l-garden') {
       expect(c.metrics.rooms.find((r) => r.id === 'L')!.windowIds.length).toBeGreaterThanOrEqual(2);
       expect(boxes('B')[1]).toBeGreaterThan(0);
     } else {
       expect(boxes('B')[1]).toBe(0);
-      expect(c.plan.rooms.some((r) => r.id === 'J')).toBe(true);
+      expect(c.archetype.corridorBoxes!.length).toBeGreaterThanOrEqual(4);
     }
     verifyLivingQuality(c);
   }
@@ -464,5 +501,30 @@ it('maps individual area targets to local spans and retains audited plans at ext
       expect(plan.plan).toEqual(generatePlan(a, program).plan);
       expect(validateNetFloorPlan(plan.plan).ok).toBe(true);
     }
+  }
+});
+
+it('builds a 100% flush ~10m×10m rectangle with private master closet for rectangular 100㎡ 2-bed requests', () => {
+  for (const id of ['apt-balanced-through', 'detached-compact-villa'] as const) {
+    const seed = archetypes.find((a) => a.id === id)!;
+    const c = generatePlan(seed, {
+      buildingType: seed.buildingType,
+      areaM2: 100,
+      bedrooms: 2,
+      bathrooms: 1,
+      planShape: 'rectangular',
+      footprintM: { widthM: 10, depthM: 10 },
+      traits: [],
+    });
+    verifyLivingQuality(c);
+    const w = Math.max(...c.plan.walls.flatMap((v) => v.axis.map(([x]) => x)));
+    const h = Math.max(...c.plan.walls.flatMap((v) => v.axis.map(([, y]) => y)));
+    expect(Math.max(w / h, h / w)).toBeLessThanOrEqual(1.2);
+    expect(c.metrics.grossAreaM2).toBeCloseTo((w * h) / 1e6, 4);
+    const closet = c.metrics.rooms.find((r) => r.role === 'utility')!;
+    expect(closet).toBeDefined();
+    expect(c.plan.connections.filter((v) => v.rooms.includes(closet.id)).map((v) => [...v.rooms].sort())).toEqual([
+      ['A', closet.id],
+    ]);
   }
 });

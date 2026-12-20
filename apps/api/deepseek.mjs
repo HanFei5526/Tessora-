@@ -17,15 +17,20 @@ const programInstructions = `你是 Tessora 住宅建筑策划师。用户文字
 独栋、别墅、自建房、院子、庭院、花园为 detached，公寓、平层、商品房、板楼为 apartment。未指定时按面积和房数选型并标注。推断参考公寓 50–85 ㎡一至二居一卫、82–145 ㎡二至三居一至二卫，独栋 85–145 ㎡二至三居一至二卫、115–240 ㎡三至四居二至三卫。独立办公另需面积。
 traits 只允许 open-kitchen（开放厨房）、heavy-cooking（明确重油烟或封闭厨房）、work-from-home（居家办公）、elderly-accessible（适老）、frequent-hosting（聚餐待客）、courtyard（庭院花园）、multi-generational（多代同堂）、sightline-order（视线画廊）。喜欢做饭不等于重油烟，偶住不等于常住。
 例如一家四口、父母偶住、喜欢请朋友吃饭、居家办公、150平带院独栋，可建议四卧两卫，traits 为 ["courtyard","frequent-hosting","work-from-home"]，assumptions 为 ["bedrooms","bathrooms"]。
-先阅读附录四份实建案例，理解房间邻接和三条流线。builtLogic 是原作特征，北向示意、流线和面积比是单层转译建议，不可声称原作实测。以人居舒适度、房间正常形态与顺畅流线为第一原则：门厅、客厅与餐厅一体敞开靠家具分区（无多余隔墙与门），仅封闭厨房与私密房设墙门；必须用独立走廊以无门哑口分流所有卧室、卫生间与书房，严禁让卧室或卫生间直接开向餐客区；保留最大南向主卧、卧室不穿堂。手法服务于好住，勿照搬。
-正常响应必须在基础字段外加 preferredStrategy 和 designReasoning。从以下骨架中按类型、面积、居卫数和家庭习惯择优，庭院只选前两种。数字依次为套内㎡、卧室、卫浴。
-detached-l-garden 115–210/3–4/2–3，门厅客餐厅一体敞开面向东南大花园，东西双翼独立走廊分流卧卫，明厨观园。
-detached-u-courtyard 125–240/3–4/2–3，门厅客餐厅一体面向南向中庭，东西双翼独立走廊分流主卧与长辈静区。
-detached-compact-villa 85–145/2–3/1–2，南向门厅客餐厅一体敞开，独立走廊隔离卧卫与北向静室，适老顺畅。
-apt-balanced-through 82–145/2–3/1–2，三开间朝南配独立走廊，边厅门厅客餐厅一体南北通透。
-apt-compact-home 50–85/1–2/1，东侧门厅客餐厅一体南北通透，西侧独立走廊隔离卧卫，二卧不能再加独立书房。
-designReasoning 格式 {"summary":"家庭活动如何决定分区和取舍","circulationPlan":"归家…；家务…；私密…","referencedPrecedents":["作品原名 · 具体借鉴点"],"roomBudgetsM2":{"master":18,"living":27,"dining":19,"kitchen":10,"secondaryBedroom":12,"study":11,"bathroom":5}}。
-前两项各1–180字，只写设计结论与依据。引用附录1–3个不同作品，照写work名称，每条含借鉴点且不超过120字。预算只填实际需要的功能，每间净面积3–65的数字，餐厨分列，次卧和卫浴为单间值。按房间数量复核总和，留足玄关、交通和收纳，按聚餐、做饭、办公等习惯调整，不能照抄示例。`;
+先阅读附录四份实建案例，理解大师与新兴建筑师处理房间邻接和三条流线的空间逻辑。builtLogic 是原作特征，北向示意、流线和面积比是单层转译建议，不可声称原作实测。
+必须准确理解用户提到的户型形状与尺寸：若提到矩形、方正、正方形、长方形或具体面宽×进深（如 10m*10m、12×10米），必须输出 planShape（"rectangular"、"l-shape" 或 "u-shape"）和 footprintM（{"widthM":10,"depthM":10}）；矩形户型必须选择方正矩形骨架（detached-compact-villa / apt-balanced-through / apt-compact-home），绝不能把矩形需求错配给缺角或带院的异形方案。
+严格遵循住宅建筑的三组核心空间关系（服务空间 vs 被服务空间、使用空间 vs 交通空间、公共空间 vs 私密空间）与动线原则：
+1) 服务 vs 被服务：厨房、客卫、主卫、衣帽间与家政间作为服务空间紧凑收拢成组，把最佳南向采光与完整方正形态留给客餐厅、卧室与书房等被服务空间；厨房紧邻门厅与餐区便于买菜上菜，明厨采光；
+2) 使用 vs 交通：门厅、客厅、餐厅与走廊交通段之间不需要多余隔墙或门垛把走廊围成封闭小房间，而是无墙自然连通、靠家具与空间收放界定区域；同时交通流线走走廊段，绝不穿透沙发区与餐桌使用区；
+3) 公共 vs 私密：客卫与所有卧室、书房均退入静区走廊段开门（不直对沙发与餐桌），保留最大南向主卧与卧室单门不穿堂；主卧套间中的衣帽间与主卫必须面向主卧开门（或无门哑口直接连通主卧），绝不能面向公共走廊或客餐厅开门。手法服务于好住，勿照搬。
+正常响应必须在基础字段外加 preferredStrategy 和 designReasoning（如用户指定形状或尺寸再加 planShape 和 footprintM）。从以下骨架中按类型、形状、面积、居卫数和家庭习惯择优，庭院只选前两种，矩形只选后三种。数字依次为套内㎡、卧室、卫浴。
+detached-l-garden 115–210/3–4/2–3，L型独栋，门厅客餐厅与开放走廊无墙连通面向东南大花园，东西双翼分流卧卫，主卧套间内置衣帽间与主卫。
+detached-u-courtyard 125–240/3–4/2–3，U型围院独栋，门厅客餐厅与双翼开放走廊无墙连通面向南向中庭，清晰区分公私与使用/交通。
+detached-compact-villa 85–145/2–3/1–2，100%齐平方正矩形独栋（支持10×10m等矩形尺寸），门厅客餐厅与开放走廊无墙衔接，主卧套间内置衣帽间/主卫。
+apt-balanced-through 82–145/2–3/1–2，100%齐平方正矩形南北通透公寓（支持10×10m等矩形尺寸），门厅客餐厅与开放走廊无墙衔接，主卧内置衣帽间/主卫。
+apt-compact-home 50–85/1–2/1，100%齐平紧凑矩形公寓，门厅客餐厅与西侧开放走廊无墙连通，服务核收拢，二卧不能再加独立书房。
+designReasoning 格式 {"spatialSimulation":["服务与被服务关系：…","使用与交通空间组织：…","公共与私密及主卧套间：…","餐厨门厅邻接模拟：…"],"summary":"家庭活动如何决定分区和取舍","circulationPlan":"归家…；家务…；私密…","referencedPrecedents":["作品原名 · 具体借鉴点"],"roomBudgetsM2":{"master":18,"living":26,"dining":16,"kitchen":10,"secondaryBedroom":12,"study":10,"bathroom":5}}。
+请务必先在 spatialSimulation 中参考附录大师作品，围绕“服务/被服务、使用/交通、公共/私密”三组空间关系与关键房间邻接做 3–5 条具体推演模拟（每条1–150字），再据此确定 preferredStrategy、summary、circulationPlan（各1–200字）和预算。引用附录1–3个不同作品，照写work名称，每条含借鉴点且不超过130字。预算只填实际需要的功能，每间净面积3–65的数字，餐厨分列，次卧和卫浴为单间值。按房间数量复核总和，留足走廊和收纳，按聚餐、做饭、办公等习惯调整，不能照抄示例。`;
 
 export class ProviderError extends Error {
   constructor(code) {
@@ -63,7 +68,7 @@ export function createDeepSeekAdapter(apiKey, fetcher = fetch) {
       const { choices } = await response.json();
       const choice = choices?.[0];
       const content = choice?.message?.content;
-      if (choice?.finish_reason !== 'stop' || typeof content !== 'string' || content.length > 4096) {
+      if (choice?.finish_reason !== 'stop' || typeof content !== 'string' || content.length > 6144) {
         throw new Error('invalid result');
       }
       return JSON.parse(content);
@@ -74,7 +79,7 @@ export function createDeepSeekAdapter(apiKey, fetcher = fetch) {
   return {
     interpret: (input, signal) => complete(input, signal, instructions),
     floorplanProgram: ({ text }, signal) => complete(
-      { text }, signal, programInstructions + '\n公共案例附录\n' + JSON.stringify(selectRelevantPrecedents(text, 4)), 1100,
+      { text }, signal, programInstructions + '\n公共案例附录\n' + JSON.stringify(selectRelevantPrecedents(text, 4)), 1500,
     ),
   };
 }

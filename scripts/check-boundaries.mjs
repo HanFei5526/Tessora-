@@ -10,7 +10,7 @@ const rules = {
   'floorplan-gen': ['contracts', 'spatial'],
   design: ['contracts', 'geometry'], ai: ['contracts', 'floorplan-gen'], fixtures: ['contracts'],
   web: ['contracts', 'geometry-adapter', 'spatial', 'geometry', 'design', 'ai', 'fixtures', 'floorplan-gen'],
-  api: ['contracts', 'ai'],
+  api: ['contracts', 'ai', 'floorplan-gen'],
 };
 const packages = new Map(paths.map(path => {
   const manifest = read(path + '/package.json');
@@ -53,7 +53,8 @@ for (const [name, pkg] of packages) {
       const segments = specifier.split('/');
       const dependency = segments.slice(0, specifier.startsWith('@') ? 2 : 1).join('/');
       if (isAbsolute(specifier) || !permitted.includes(dependency) || !dependencies.includes(dependency)
-        || (packages.has(dependency) && dependency !== specifier)) report('disallowed import ' + specifier);
+        || (packages.has(dependency) && dependency !== specifier
+          && !(name === '@tessora/api' && specifier === '@tessora/floorplan-gen/precedents'))) report('disallowed import ' + specifier);
     }
     function checkLiteral(node) {
       if (node && ts.isStringLiteralLike(node)) check(node.text);

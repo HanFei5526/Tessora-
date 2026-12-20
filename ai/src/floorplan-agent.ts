@@ -13,6 +13,7 @@ import {
   generatePlanCandidates,
   parseResidentialProgram,
   traitLabels,
+  validDesignGuidance,
 } from '@tessora/floorplan-gen';
 
 const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value));
@@ -25,7 +26,8 @@ export function validateResidentialProgram(value: unknown): ValidationResult<Res
   if (!value || typeof value !== 'object' || Array.isArray(value)) return invalid('请提供住宅需求。');
   const p = value as ResidentialProgram;
   if (
-    Object.keys(p).some((k) => !['areaM2', 'bedrooms', 'bathrooms', 'traits', 'buildingType'].includes(k)) ||
+    Object.keys(p).some((k) => !['areaM2', 'bedrooms', 'bathrooms', 'traits', 'buildingType', 'preferredStrategy', 'designReasoning'].includes(k)) ||
+    !validDesignGuidance(p) ||
     !['detached', 'apartment'].includes(p.buildingType) ||
     !Array.isArray(p.traits) ||
     new Set(p.traits).size !== p.traits.length ||
@@ -34,13 +36,16 @@ export function validateResidentialProgram(value: unknown): ValidationResult<Res
     return invalid('需求字段、生活习惯或住宅类型无效。');
   if (
     !Number.isFinite(p.areaM2) ||
-    p.areaM2 < 50 || p.areaM2 > 260 ||
+    p.areaM2 < 50 ||
+    p.areaM2 > 240 ||
     !Number.isSafeInteger(p.bedrooms) ||
     !Number.isSafeInteger(p.bathrooms) ||
-    p.bedrooms < 1 || p.bedrooms > 4 ||
-    p.bathrooms < 1 || p.bathrooms > 3
+    p.bedrooms < 1 ||
+    p.bedrooms > 4 ||
+    p.bathrooms < 1 ||
+    p.bathrooms > 3
   )
-    return invalid('请提供 50–260 ㎡ 套内面积、1–4 间卧室和 1–3 间卫浴。');
+    return invalid('请提供 50–240 ㎡ 套内面积、1–4 间卧室和 1–3 间卫浴。');
   return {
     ok: true,
     value: {
@@ -49,6 +54,8 @@ export function validateResidentialProgram(value: unknown): ValidationResult<Res
       bathrooms: p.bathrooms,
       traits: [...p.traits],
       buildingType: p.buildingType,
+      ...(p.preferredStrategy && { preferredStrategy: p.preferredStrategy }),
+      ...(p.designReasoning && { designReasoning: copy(p.designReasoning) }),
     },
   };
 }
@@ -92,7 +99,7 @@ export function createFloorPlanTools(ports: Ports) {
           const value = await execute(input.value);
           return guard() ?? { version, result: { ok: true, value } };
         } catch {
-          return reject('solve', '无法满足当前轴网和房间要求。');
+          return reject('solve', '无法满足分翼尺度和房间要求。');
         }
       },
     };
@@ -119,7 +126,20 @@ export function createFloorPlanTools(ports: Ports) {
   };
 }
 
+const gatewayErrors = new Map([
+  ['not-configured', '本地服务未配置 DeepSeek。'],
+  ['provider-auth', 'DeepSeek 密钥无效或无权访问。'],
+  ['provider-balance', 'DeepSeek 账户余额不足。'],
+  ['timeout', 'DeepSeek 响应超时。'],
+  ['rate-limited', 'DeepSeek 请求已限流，请稍后再试。'],
+  ['invalid-response', 'DeepSeek 返回的需求格式无效。'],
+  ['invalid-request', '请移除工程数据、坐标或密钥后再试。'],
+]);
+
+type InferredField = Exclude<keyof ResidentialProgram, 'preferredStrategy' | 'designReasoning'>;
 export interface FloorPlanRun {
+  readonly assumptions?: readonly InferredField[];
+  readonly gatewayFailed?: boolean;
   readonly state: 'ready' | 'clarification' | 'failed' | 'cancelled';
   readonly version: RequestVersion;
   readonly candidates: readonly FloorPlanProposal[];
@@ -163,8 +183,10 @@ export function createFloorPlanAgent(
         version = { ...ports.version() };
       const audit: Array<FloorPlanRun['audit'][number]> = [];
       const stale = () => job !== serial || !isCurrentResponse(version, ports.version());
+      let assumptions: InferredField[] = [];
       const result = (state: FloorPlanRun['state'], message?: string): FloorPlanRun => ({
         state,
+        assumptions,
         message,
         version,
         audit,
@@ -183,10 +205,47 @@ export function createFloorPlanAgent(
             if (!ports.interpret) throw Error();
             raw = await ports.interpret(text);
             if (stale()) throw Error();
-            if (raw && typeof raw === 'object' && 'status' in raw && raw.status === 'clarification') {
+            if (
+              raw &&
+              typeof raw === 'object' &&
+              'status' in raw &&
+              raw.status === 'clarification' &&
+              Object.keys(raw).length === 1
+            ) {
               audit.push({ tool: stage, state: 'completed', version });
-              return result('clarification', '请补充面积、卧室数和卫生间数，或使用快捷参数。');
+              return result('clarification', '请补充大致面积、家庭人数或居室需求，也可以使用快捷参数。');
             }
+            if (raw && typeof raw === 'object' && 'assumptions' in raw) {
+              const { assumptions: keys, ...fields } = raw;
+              if (
+                !Array.isArray(keys) ||
+                new Set(keys).size !== keys.length ||
+                !keys.every((k) => ['areaM2', 'bedrooms', 'bathrooms', 'buildingType', 'traits'].includes(k))
+              )
+                throw Error('invalid-response');
+              assumptions = [...keys];
+              raw = fields;
+            }
+            // Mark implicit quantities even if the provider omitted its annotations.
+            const explicit = parseResidentialProgram(text);
+            for (const key of ['areaM2', 'bedrooms', 'bathrooms'] as const) {
+              if (explicit[key] === undefined && !assumptions.includes(key)) assumptions.push(key);
+              if (
+                explicit[key] !== undefined &&
+                raw &&
+                typeof raw === 'object' &&
+                key in raw &&
+                (raw as Record<string, unknown>)[key] !== explicit[key]
+              )
+                throw Error('invalid-response');
+            }
+            if (
+              !/独栋|别墅|自建房|院子|庭院|花园|公寓|平层|商品房|板楼|apartment|flat|condo|detached|villa/i.test(
+                text,
+              ) &&
+              !assumptions.includes('buildingType')
+            )
+              assumptions.push('buildingType');
           } else raw = parseResidentialProgram(text);
         }
         const valid = validateResidentialProgram(raw);
@@ -205,20 +264,24 @@ export function createFloorPlanAgent(
           return { ...result('clarification', feasibility.suggestions.join(' ')), program };
         const candidates = await call(tools.generatePlanCandidates, program);
         if (stale()) return result('cancelled');
-        if (!candidates.length) return { ...result('clarification',
-          '当前面积下无法同时满足房间数、采光和净空。请增加面积或减少独立房间。'), program };
+        if (!candidates.length)
+          return {
+            ...result('clarification', '当前面积下无法同时满足房间数、采光和净空。请增加面积或减少独立房间。'),
+            program,
+          };
         pending = { version: { ...version }, candidates: copy(candidates), seen: new Set(), audit };
         return { ...result('ready'), program, candidates };
-      } catch {
+      } catch (error) {
         audit.push({ tool: stage, state: 'rejected', version });
-        return stale()
-          ? result('cancelled')
-          : result(
-              'failed',
-              stage === 'gateway.program'
-                ? '网关未配置或响应无效，请切换到离线模式。'
-                : '工具不可用，请检查权限和需求后重试。',
-            );
+        if (stale()) return result('cancelled');
+        if (stage === 'gateway.program') {
+          const reason = error instanceof Error ? error.message : '';
+          return {
+            ...result('failed', gatewayErrors.get(reason) ?? '无法连接 DeepSeek 网关。'),
+            gatewayFailed: true,
+          };
+        }
+        return result('failed', '工具不可用，请检查权限和需求后重试。');
       }
     },
     preview(version: RequestVersion, id: string) {

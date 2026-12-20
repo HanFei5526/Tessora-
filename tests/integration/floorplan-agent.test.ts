@@ -1,8 +1,18 @@
 import { expect, it, vi } from 'vitest';
 import { createFloorPlanAgent, createFloorPlanTools, validateResidentialProgram } from '@tessora/ai';
 import type { ResidentialProgram, ToolPermission } from '@tessora/contracts';
-import { archetypes, checkProgramFeasibility, decomposeResidentialProgram, expandAndSynthesizePlans,
-  generatePlan, generatePlanCandidates, matchDesignAxioms, parseResidentialProgram } from '@tessora/floorplan-gen';
+import {
+  archetypes,
+  checkProgramFeasibility,
+  decomposeResidentialProgram,
+  expandAndSynthesizePlans,
+  generatePlan,
+  generatePlanCandidates,
+  matchDesignAxioms,
+  parseResidentialProgram,
+  precedentCorpus,
+  selectRelevantPrecedents,
+} from '@tessora/floorplan-gen';
 import { fixtures } from '@tessora/fixtures';
 import { validateNetFloorPlan, deriveRoomBoundary } from '@tessora/spatial';
 import { dragSharedWall, generatedDraft } from '../../apps/web/src/floorplan-edit';
@@ -44,19 +54,21 @@ it('parses Chinese and English, rejects unsupported counts, area, incompatible t
   }
 });
 
-it('decomposes every requirement, matches the eight axioms and synthesizes reproducible evidence', () => {
+it('decomposes every requirement, matches optional architectural strategies and synthesizes reproducible evidence', () => {
   for (const word of ['别墅', '自建房', '独栋', '庭院', '花园', '院子'])
     expect(parseResidentialProgram(word).buildingType).toBe('detached');
   for (const word of ['平层', '公寓', '板楼', '商品房'])
     expect(parseResidentialProgram(word).buildingType).toBe('apartment');
-  const d = decomposeResidentialProgram('180㎡独栋四室三卫，花园，多代同堂，开放餐厨，适老，居家办公，常有访客，视线画廊');
+  const d = decomposeResidentialProgram(
+    '180㎡独栋四室三卫，花园，多代同堂，开放餐厨，适老，居家办公，常有访客，视线画廊',
+  );
   expect(d.requirements).toHaveLength(11);
   const match = matchDesignAxioms(d);
   expect(match.axioms).toHaveLength(8);
   for (const { key } of d.requirements) expect(match.axioms.some((a) => a.requirements.includes(key))).toBe(true);
-  expect(match.axioms.find((a) => a.id === 'AX-6')?.level).toBe('hard');
+  expect(match.axioms.find((a) => a.id === 'AX-6')?.level).toBe('priority');
   const candidates = expandAndSynthesizePlans(match);
-  expect(candidates).toHaveLength(3);
+  expect(candidates).toHaveLength(2);
   expect(candidates).toEqual(generatePlanCandidates(d.program));
   for (const c of candidates) {
     expect(c.requirements).toEqual(d.requirements);
@@ -72,8 +84,18 @@ it('decomposes every requirement, matches the eight axioms and synthesizes repro
 });
 
 it('covers the input limits and preserves a separate kitchen for heavy cooking', () => {
-  for (const [buildingType, areaM2] of [['apartment', 50], ['detached', 260]] as const) {
-    const input = { ...p, buildingType, areaM2, bedrooms: 1, bathrooms: 1, traits: ['heavy-cooking'] as const };
+  for (const [buildingType, areaM2] of [
+    ['apartment', 50],
+    ['detached', 240],
+  ] as const) {
+    const input = {
+      ...p,
+      buildingType,
+      areaM2,
+      bedrooms: areaM2 === 50 ? 1 : 4,
+      bathrooms: areaM2 === 50 ? 1 : 3,
+      traits: ['heavy-cooking'] as const,
+    };
     expect(validateResidentialProgram(input).ok).toBe(true);
     const [proposal] = generatePlanCandidates(input);
     expect(proposal.plan.rooms.some((r) => r.id === 'K')).toBe(true);
@@ -83,15 +105,31 @@ it('covers the input limits and preserves a separate kitchen for heavy cooking',
     expect(validateResidentialProgram({ ...p, ...patch }).ok).toBe(false);
 });
 
-it('drags shared walls on each courtyard topology without losing connections or creating rooms', () => {
-  for (const a of archetypes.filter((a) => a.voidCells.length)) {
-    const { plan } = generatePlan(a, { ...p, areaM2: 155, traits: ['open-kitchen'] });
-    for (const w of plan.walls.filter((w) => w.thickness === 120)) {
-      const moved = dragSharedWall(plan, w.id, [50, 50], 'moved') ?? dragSharedWall(plan, w.id, [-50, -50], 'moved');
-      expect(moved, a.id + w.id).toBeDefined();
-      expect(validateNetFloorPlan(moved!).ok).toBe(true);
-      expect(moved!.connections.map((v) => v.rooms)).toEqual(plan.connections.map((v) => v.rooms));
-      expect(moved!.rooms).toHaveLength(plan.rooms.length);
+it('drags every orthogonal partition including short T returns and minimum double jambs', () => {
+  for (const a of archetypes) {
+    const areas = [
+      (a.rangeM2[0] + a.rangeM2[1]) / 2,
+      a.id === 'apt-compact-home' ? 65 : a.id === 'detached-l-garden' ? 120 : a.rangeM2[0],
+    ];
+    for (const [i, areaM2] of areas.entries()) {
+      const { plan } = generatePlan(a, {
+        buildingType: a.buildingType,
+        areaM2,
+        bedrooms: a.bedroomRange[1],
+        bathrooms: a.bathroomRange[1],
+        traits: i ? ['elderly-accessible'] : ['open-kitchen'],
+      });
+      for (const w of plan.walls.filter((w) => w.thickness === 120)) {
+        const moved =
+          dragSharedWall(plan, w.id, [50, 50], 'moved') ?? dragSharedWall(plan, w.id, [-50, -50], 'moved');
+        expect(moved, a.id + w.id).toBeDefined();
+        expect(validateNetFloorPlan(moved!).ok).toBe(true);
+        expect(moved!.connections.map((v) => v.rooms)).toEqual(plan.connections.map((v) => v.rooms));
+        expect(moved!.rooms).toHaveLength(plan.rooms.length);
+        expect(moved!.windows?.map((v) => v.id)).toEqual(plan.windows?.map((v) => v.id));
+        for (const room of plan.rooms.filter((r) => r.wallBoundary!.wallIds.includes(w.id)))
+          expect(moved!.rooms.find((v) => v.id === room.id)!.boundary).not.toEqual(room.boundary);
+      }
     }
   }
 });
@@ -120,8 +158,10 @@ it('limits the gateway to user text, handles clarification, rejects stale and ma
   const agent = createFloorPlanAgent({ version: () => current, allowed, interpret, apply });
   expect((await agent.run({ text: '居家办公' })).state).toBe('clarification');
   expect((await agent.run({ program: { ...p, areaM2: 261 } })).state).toBe('clarification');
-  expect((await agent.run({ program: { ...p, areaM2: 55, bedrooms: 4, bathrooms: 3, buildingType: 'apartment' } })).state)
-    .toBe('clarification');
+  expect(
+    (await agent.run({ program: { ...p, areaM2: 55, bedrooms: 4, bathrooms: 3, buildingType: 'apartment' } }))
+      .state,
+  ).toBe('clarification');
   const input = { text: '100㎡ 三室两卫', gateway: true };
   const pending = agent.run(input);
   current = { ...version, designRevision: 'next' };
@@ -185,4 +225,89 @@ it('confirms a preview once, restores a saved project and edits both sides of a 
     state = workspaceReducer(state, { type });
     expect(state.draft).toEqual(want);
   }
+});
+
+it('keeps inferred values visible and separates gateway failures from clarification', async () => {
+  const interpret = vi.fn(
+    async (_text: string): Promise<unknown> => ({
+      ...p,
+      areaM2: 150,
+      bedrooms: 4,
+      traits: ['work-from-home', 'frequent-hosting', 'courtyard'],
+      assumptions: ['bedrooms', 'bathrooms'],
+    }),
+  );
+  const agent = createFloorPlanAgent({ version: () => version, allowed, interpret, apply: vi.fn() });
+  const input = {
+    text: '一家四口带父母偶尔来住，喜欢做饭请朋友聚餐，需要居家办公，想要个150平带院子的独栋',
+    gateway: true,
+  };
+  const run = await agent.run(input);
+  expect(run.state).toBe('ready');
+  expect(run.assumptions).toEqual(['bedrooms', 'bathrooms']);
+  expect(run.program).not.toHaveProperty('assumptions');
+  expect(run.candidates).toHaveLength(2);
+  interpret.mockResolvedValueOnce(p);
+  expect((await agent.run(input)).state).toBe('failed');
+  interpret.mockResolvedValueOnce({ ...p, areaM2: 150 });
+  expect((await agent.run(input)).assumptions).toEqual(['bedrooms', 'bathrooms']);
+  for (const [code, reason] of [
+    ['provider-auth', '密钥无效'],
+    ['not-configured', '未配置'],
+    ['timeout', '超时'],
+    ['rate-limited', '限流'],
+    ['invalid-response', '格式无效'],
+  ]) {
+    interpret.mockRejectedValueOnce(Error(code));
+    const failed = await agent.run(input);
+    expect(failed).toMatchObject({ state: 'failed', gatewayFailed: true, candidates: [] });
+    expect(failed.message).toContain(reason);
+    expect((await agent.run({ text: '100平三室两卫' })).state).toBe('ready');
+  }
+  interpret.mockResolvedValueOnce({ ...p, assumptions: ['walls'] });
+  expect((await agent.run(input)).state).toBe('failed');
+});
+
+it('selects relevant precedents, ranks preferredStrategy first and validates designReasoning', async () => {
+  expect(precedentCorpus.length).toBeGreaterThanOrEqual(15);
+  const detachedRefs = selectRelevantPrecedents('155平独栋带院子，多代同堂，居家办公', 4);
+  expect(detachedRefs).toHaveLength(4);
+  expect(detachedRefs.every((ref) => ref.category === 'detached')).toBe(true);
+  const aptRefs = selectRelevantPrecedents('95平商品房三室，不要庭院，喜欢聚餐', 4);
+  expect(aptRefs).toHaveLength(4);
+  expect(aptRefs.some((ref) => ref.category === 'apartment')).toBe(true);
+
+  const designReasoning = {
+    summary: '双翼隔院组织多代与居办，公私明确分区。',
+    circulationPlan: '归家由北玄关入餐厅；家务北厨直出餐桌；长辈与主卧分翼静区。',
+    referencedPrecedents: ['二分宅 (Split House) · 双翼隔院分流', 'Villa Mairea · 围园起居'],
+    roomBudgetsM2: { master: 20, living: 26, dining: 18, kitchen: 11, secondaryBedroom: 12, study: 11, bathroom: 5 },
+  };
+  const interpret = vi.fn(async () => ({
+    buildingType: 'detached',
+    areaM2: 155,
+    bedrooms: 4,
+    bathrooms: 2,
+    traits: ['courtyard', 'frequent-hosting', 'work-from-home'],
+    assumptions: ['bedrooms', 'bathrooms'],
+    preferredStrategy: 'detached-u-courtyard',
+    designReasoning,
+  }));
+  const agent = createFloorPlanAgent({ version: () => version, allowed, interpret, apply: vi.fn() });
+  const run = await agent.run({ text: '155平带院独栋，喜欢聚餐做饭居家办公', gateway: true });
+  expect(run.state).toBe('ready');
+  expect(run.program?.designReasoning).toEqual(designReasoning);
+  expect(run.candidates[0].archetype.id).toBe('detached-u-courtyard');
+  expect(
+    validateResidentialProgram({
+      ...p,
+      preferredStrategy: 'bad-id' as ResidentialProgram['preferredStrategy'],
+    }).ok,
+  ).toBe(false);
+  expect(
+    validateResidentialProgram({
+      ...p,
+      designReasoning: { ...designReasoning, roomBudgetsM2: { master: 80 } },
+    }).ok,
+  ).toBe(false);
 });

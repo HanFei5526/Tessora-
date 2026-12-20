@@ -8,67 +8,164 @@ import type {
   Wall,
   WallWindow,
 } from '@tessora/contracts';
-import { deriveRoomBoundary, recomputeConnections, validateNetFloorPlan } from '@tessora/spatial';
-import { exteriorMm, partitionMm, type solveGrid } from './solver';
+import {
+  deriveRoomBoundary,
+  recomputeConnections,
+  validateNetFloorPlan,
+  recognizeWallRooms,
+} from '@tessora/spatial';
+import { exteriorMm, partitionMm } from './solver';
 
 // A quarter disc is contained in both its axis-aligned box and its
-// hinge-centred disc. Only accept pairs proven disjoint, including the arc
-// between samples used by the workbench. Grid walls run east or north.
+// hinge-centred disc. Wide portals (>= 1600 mm) use symmetrical double leaves
+// (radius = half - frame) instead of an oversized single leaf.
 const frame = 45;
+export const doubleLeafMinMm = 1600;
 export function sweep(wall: Wall, center: number, half: number, flip: boolean, reverse: boolean) {
   const [[x, y], [u]] = wall.axis;
-  const radius = 2 * (half - frame);
+  const vertical = u === x;
   const sign = flip ? -1 : 1;
-  const hinge = center + (reverse ? 1 : -1) * radius / 2;
-  const normal = sign * wall.thickness / 2;
-  const hx = x + (u === x ? -normal : hinge);
-  const hy = y + (u === x ? hinge : normal);
+  const normal = (sign * wall.thickness) / 2;
+  if (2 * half >= doubleLeafMinMm) {
+    const radius = half - frame;
+    const h1 = center - radius;
+    const h2 = center + radius;
+    const hx1 = x + (vertical ? -normal : h1);
+    const hy1 = y + (vertical ? h1 : normal);
+    const hx2 = x + (vertical ? -normal : h2);
+    const hy2 = y + (vertical ? h2 : normal);
+    const tipX = hx1 + (vertical ? -sign * radius : 0);
+    const tipY = hy1 + (vertical ? 0 : sign * radius);
+    return {
+      hx: hx1,
+      hy: hy1,
+      hx2,
+      hy2,
+      radius,
+      double: true as const,
+      left: Math.min(hx1, hx2, tipX),
+      right: Math.max(hx1, hx2, tipX),
+      bottom: Math.min(hy1, hy2, tipY),
+      top: Math.max(hy1, hy2, tipY),
+    };
+  }
+  const radius = 2 * (half - frame);
+  const hinge = center + ((reverse ? 1 : -1) * radius) / 2;
+  const hx = x + (vertical ? -normal : hinge);
+  const hy = y + (vertical ? hinge : normal);
   const along = reverse ? -radius : radius;
-  const endX = hx + (u === x ? -sign * radius : along);
-  const endY = hy + (u === x ? along : sign * radius);
-  return { hx, hy, radius, left: Math.min(hx, endX), right: Math.max(hx, endX),
-    bottom: Math.min(hy, endY), top: Math.max(hy, endY) };
+  const endX = hx + (vertical ? -sign * radius : along);
+  const endY = hy + (vertical ? along : sign * radius);
+  return {
+    hx,
+    hy,
+    hx2: hx,
+    hy2: hy,
+    radius,
+    double: false as const,
+    left: Math.min(hx, endX),
+    right: Math.max(hx, endX),
+    bottom: Math.min(hy, endY),
+    top: Math.max(hy, endY),
+  };
 }
 
 export function mayCollide(a: ReturnType<typeof sweep>, b: ReturnType<typeof sweep>) {
-  const left = Math.max(a.left, b.left), right = Math.min(a.right, b.right);
-  const bottom = Math.max(a.bottom, b.bottom), top = Math.min(a.top, b.top);
+  const left = Math.max(a.left, b.left),
+    right = Math.min(a.right, b.right);
+  const bottom = Math.max(a.bottom, b.bottom),
+    top = Math.min(a.top, b.top);
   if (left >= right || bottom >= top) return false;
-  return [a, b].every(({ hx, hy, radius }) =>
-    Math.hypot(Math.max(left - hx, 0, hx - right), Math.max(bottom - hy, 0, hy - top)) < radius,
-  );
+  const hits = (s: ReturnType<typeof sweep>) => {
+    const dist = (hx: number, hy: number) =>
+      Math.hypot(Math.max(left - hx, 0, hx - right), Math.max(bottom - hy, 0, hy - top)) < s.radius;
+    return s.double ? dist(s.hx, s.hy) || dist(s.hx2, s.hy2) : dist(s.hx, s.hy);
+  };
+  return hits(a) && hits(b);
 }
 
-export function compilePlan(a: PlanArchetype, grid: ReturnType<typeof solveGrid>, wide: boolean) {
-  const { x, y } = grid;
-  const cells = new Map(a.rooms.flatMap((r) => r.cells.map((c) => [c.join(), r.id] as const)));
-  const owner = (i: number, j: number) => cells.get([i, j].join()) ?? null;
+// For each supporting line, split at every box endpoint. An internal
+// seam of a two-box room cancels. A change of owner preserves the T node.
+export function compilePlan(a: PlanArchetype, wide: boolean) {
+  type Segment = { lo: number; hi: number; id: string; left: boolean };
+  const lines = new Map<string, Segment[]>();
+  const boxes = a.rooms.flatMap((r) => r.boxes);
+  for (const [i, [x, y, u, v]] of boxes.entries()) {
+    if (
+      x >= u ||
+      y >= v ||
+      boxes.slice(i + 1).some(([l, b, r, t]) => Math.max(x, l) < Math.min(u, r) && Math.max(y, b) < Math.min(v, t))
+    )
+      throw new RangeError('分翼矩形退化或重叠');
+  }
+  for (const { id, boxes } of a.rooms)
+    for (const [x, y, u, v] of boxes) {
+      const side = (key: string, lo: number, hi: number, left: boolean) => {
+        if (!lines.has(key)) lines.set(key, []);
+        lines.get(key)!.push({ lo, hi, id, left });
+      };
+      side('h' + y, x, u, true);
+      side('h' + v, x, u, false);
+      side('v' + x, y, v, false);
+      side('v' + u, y, v, true);
+    }
   const edges: { wall: Wall; left: string | null; right: string | null; length: number }[] = [];
   // Extend only runs with identical owners on both faces. Changes of
   // ownership retain every T-junction and thickness transition.
   function add(start: Point, end: Point, left: string | null, right: string | null) {
     if (left === right) return;
-    const previous = edges.find((e) => e.left === left && e.right === right &&
-      e.wall.axis[1][0] === start[0] && e.wall.axis[1][1] === start[1] &&
-      (e.wall.axis[0][0] === start[0]) === (start[0] === end[0]));
+    const previous = edges.find(
+      (e) =>
+        e.left === left &&
+        e.right === right &&
+        e.wall.axis[1][0] === start[0] &&
+        e.wall.axis[1][1] === start[1] &&
+        (e.wall.axis[0][0] === start[0]) === (start[0] === end[0]),
+    );
     if (previous) {
       previous.wall = { ...previous.wall, axis: [previous.wall.axis[0], end] };
       previous.length += end[0] - start[0] + end[1] - start[1];
       return;
     }
-    const wall: Wall = { id: 'wall-' + edges.length, axis: [start, end], thickness: left && right ? partitionMm : exteriorMm };
+    const wall: Wall = {
+      id: 'wall-' + edges.length,
+      axis: [start, end],
+      thickness: left && right ? partitionMm : exteriorMm,
+    };
     edges.push({ wall, left, right, length: end[0] - start[0] + end[1] - start[1] });
   }
-  x.forEach((u, i) =>
-    y.forEach((v, j) => {
-      if (i + 1 < x.length) add([u, v], [x[i + 1], v], owner(i, j), owner(i, j - 1));
-      if (j + 1 < y.length) add([u, v], [u, y[j + 1]], owner(i - 1, j), owner(i, j));
-    }),
-  );
+  for (const [key, segments] of lines) {
+    const value = Number(key.slice(1));
+    const point = (n: number): Point => (key[0] === 'h' ? [n, value] : [value, n]);
+    const cuts = [...new Set(segments.flatMap((s) => [s.lo, s.hi]))].sort((a, b) => a - b);
+    for (let i = 1; i < cuts.length; i++) {
+      const lo = cuts[i - 1],
+        hi = cuts[i];
+      const owners = segments.filter((s) => s.lo <= lo && s.hi >= hi);
+      add(point(lo), point(hi), owners.find((s) => s.left)?.id ?? null, owners.find((s) => !s.left)?.id ?? null);
+    }
+  }
   const walls = edges.map((e) => e.wall);
   const details: Record<string, FloorPlanProposal['details'][string]> = {};
   const rooms = a.rooms.map(({ id, name }) => {
-    const wallIds = edges.filter((e) => e.left === id || e.right === id).map((e) => e.wall.id);
+    // Follow the directed edges with the interior on the left (CCW).
+    const loop = new Map<string, { id: string; next: string }>();
+    for (const { left, right, wall } of edges)
+      if (left === id || right === id) {
+        const i = left === id ? 0 : 1;
+        loop.set(wall.axis[i].join(), { id: wall.id, next: wall.axis[1 - i].join() });
+      }
+    const first = loop.keys().next().value!;
+    const wallIds: string[] = [];
+    let node = first;
+    do {
+      const edge = loop.get(node);
+      if (!edge) throw new RangeError('房间边界未闭合');
+      wallIds.push(edge.id);
+      loop.delete(node);
+      node = edge.next;
+    } while (node !== first);
+    if (loop.size) throw new RangeError('房间边界不连续');
     const room: Room = {
       id,
       name,
@@ -76,7 +173,7 @@ export function compilePlan(a: PlanArchetype, grid: ReturnType<typeof solveGrid>
       boundary: { outer: [], holes: [] },
     };
     const boundary = deriveRoomBoundary(room, walls);
-    if (!boundary.ok) throw Error(name + boundary.issues[0].message);
+    if (!boundary.ok) throw new RangeError(name + boundary.issues[0].message);
     details[id] = { height: 2800, base: 0 };
     return { ...room, boundary: boundary.value };
   });
@@ -84,23 +181,82 @@ export function compilePlan(a: PlanArchetype, grid: ReturnType<typeof solveGrid>
   const sweeps: ReturnType<typeof sweep>[] = [];
   const openings: Opening[] = [];
   const width = wide ? 1000 : 900;
-  const corner = new Set(a.rooms.filter((r) =>
-    ['bedroom', 'study', 'bathroom', 'kitchen', 'utility'].includes(r.role)).map((r) => r.id));
+  const corner = new Set(
+    a.rooms.filter((r) => ['bedroom', 'study', 'bathroom', 'kitchen'].includes(r.role)).map((r) => r.id),
+  );
+  for (const {
+    id,
+    between: [from, to],
+  } of a.openings) {
+    const portal = id.startsWith('portal-');
+    const min = portal ? (wide ? 1400 : 1350) : to ? width + (corner.has(from) || corner.has(to) ? 950 : 400) : 1450;
+    if (
+      !edges.some(
+        (e) => e.length >= min && ((e.left === from && e.right === to) || (e.left === to && e.right === from)),
+      )
+    )
+      throw new RangeError('门洞共墙不足 ' + id);
+  }
+  let deepest = 0;
   function place(index: number): boolean {
+    deepest = Math.max(deepest, index);
     if (index === a.openings.length) return true;
-    const { id, between: [from, to], anchor, alignAxisId } = a.openings[index];
-    const half = (to ? width : 1050) / 2;
-    const hosts = edges.filter(({ left, right, wall, length }) =>
-      !occupied.has(wall.id) && length >= 2 * half + (to && corner.has(to) ? 950 : 400) &&
-      ((left === from && right === to) || (right === from && left === to)) &&
-      (to || wall.axis[0][1] === y[y.length - 1] && wall.axis[1][1] === y[y.length - 1]))
-      .sort((l, r) => r.length - l.length);
-    for (const edge of hosts) {
+    const {
+      id,
+      between: [from, to],
+      anchor,
+      alignAxisId,
+    } = a.openings[index];
+    const portal = id.startsWith('portal-');
+    // Portals (corridor-to-hall archways) have no swinging door leaf and keep >= 200 mm jambs on both sides.
+    const widths = portal
+      ? wide
+        ? [1250, 1150, 1050, 1000]
+        : [1200, 1100, 1000, 950]
+      : id === 'door-ML'
+        ? [2200, 2000, 1800, 1600, 1200]
+        : [to ? width : 1050];
+    const clearance = portal ? 400 : to && (corner.has(to) || corner.has(from)) ? 950 : 400;
+    const hosts = edges
+      .filter(
+        ({ left, right, wall, length }) =>
+          !occupied.has(wall.id) &&
+          length >= widths[widths.length - 1] + clearance &&
+          ((left === from && right === to) || (right === from && left === to)) &&
+          (to || (wall.axis[0][1] === wall.axis[1][1] && right === from)),
+      )
+      .sort((l, r) => {
+        // Place front entry door on the narrowest north entry alcove, not the kitchen window wall.
+        if (!to) return l.length - r.length || l.wall.axis[0][0] - r.wall.axis[0][0];
+        // For corridor portals, prefer the short corridor end wall (connecting cleanly into entry zone).
+        if (portal) return l.length - r.length;
+        return r.length - l.length;
+      });
+    if (portal) {
+      // Prefer the corridor end wall (connecting cleanly into the entry zone) before wider side walls.
+      for (const edge of hosts)
+        for (const openingWidth of widths) {
+          if (edge.length < openingWidth + clearance) continue;
+          const half = openingWidth / 2;
+          const { wall, length } = edge;
+          const center = length / 2;
+          occupied.add(wall.id);
+          openings.push({ id, wallId: wall.id, spanMm: [center - half, center + half] });
+          details[id] = { height: 2400, frame };
+          if (place(index + 1)) return true;
+          occupied.delete(wall.id);
+          openings.pop();
+        }
+      return false;
+    }
+    for (const openingWidth of widths) for (const edge of hosts) {
+      if (edge.length < openingWidth + clearance) continue;
+      const half = openingWidth / 2;
       const { wall, length } = edge;
       const margin = half + 200;
       const centers = [margin, length - margin];
-      if (anchor === 'end') centers.reverse();
-      if (!to || (anchor === 'center' && !corner.has(to))) centers.unshift(length / 2);
+      if (anchor === 'end') centers.splice(0, 1);
+      if (!to || (anchor === 'center' && !corner.has(to) && !corner.has(from))) centers.unshift(length / 2);
       const preferred = edge.right === (to ?? from);
       for (const center of alignAxisId ? [length / 2] : centers)
         for (const flip of to ? [preferred, !preferred] : [preferred])
@@ -119,22 +275,28 @@ export function compilePlan(a: PlanArchetype, grid: ReturnType<typeof solveGrid>
     }
     return false;
   }
-  if (!place(0)) throw new RangeError('门洞净距或开启方向不可行');
+  if (!place(0)) throw new RangeError('门洞净距或开启方向不可行 ' + a.openings[deepest].id);
   const windows: WallWindow[] = [];
   for (const room of rooms) {
     const role = a.rooms.find((r) => r.id === room.id)!.role;
     // A deep corner studio may have a longer side wall. Preserve the
     // north light of the work bay before ranking continuous lengths.
-    const facadeRank = (edge: typeof edges[number]) => {
-      const north = edge.wall.axis.every((pt) => pt[1] === y[y.length - 1]);
-      const south = edge.wall.axis.every((pt) => pt[1] === 0);
+    const facadeRank = (edge: (typeof edges)[number]) => {
+      const north = edge.right === room.id && edge.wall.axis[0][1] === edge.wall.axis[1][1];
+      const south = edge.left === room.id && edge.wall.axis[0][1] === edge.wall.axis[1][1];
       if (role === 'study' && north) return 2;
       if (role === 'bedroom' && south) return 1;
       return 0;
     };
-    const facades = edges.filter((e) =>
-      e.wall.thickness === exteriorMm && room.wallBoundary!.wallIds.includes(e.wall.id) &&
-      !occupied.has(e.wall.id) && (a.buildingType === 'detached' || e.wall.axis[0][1] === e.wall.axis[1][1]))
+    const facades = edges
+      .filter(
+        (e) =>
+          e.length >= 1300 &&
+          e.wall.thickness === exteriorMm &&
+          room.wallBoundary!.wallIds.includes(e.wall.id) &&
+          !occupied.has(e.wall.id) &&
+          (a.buildingType === 'detached' || e.wall.axis[0][1] === e.wall.axis[1][1]),
+      )
       .sort((l, r) => facadeRank(r) - facadeRank(l) || r.length - l.length);
     const used = new Set<string>();
     for (const { wall, length, left } of facades) {
@@ -143,10 +305,16 @@ export function compilePlan(a: PlanArchetype, grid: ReturnType<typeof solveGrid>
       used.add(facing);
       const living = role === 'living' || role === 'dining';
       const wet = role === 'bathroom' || role === 'utility';
-      const half = Math.min(living ? 2100 : wet ? 450 : 1100, Math.floor(length * 0.36));
+      const half = Math.min(
+        living ? 2100 : wet ? 450 : 1100,
+        Math.min(length / 2 - 200, Math.floor(length * 0.36)),
+      );
       windows.push({
-        id: 'window-' + wall.id, wallId: wall.id, spanMm: [length / 2 - half, length / 2 + half],
-        sillMm: living ? 300 : wet ? 1400 : 900, heightMm: living ? 2100 : wet ? 900 : 1400,
+        id: 'window-' + wall.id,
+        wallId: wall.id,
+        spanMm: [length / 2 - half, length / 2 + half],
+        sillMm: living ? 300 : wet ? 1400 : 900,
+        heightMm: living ? 2100 : wet ? 900 : 1400,
       });
       if (!living) break;
     }
@@ -170,5 +338,14 @@ export function compilePlan(a: PlanArchetype, grid: ReturnType<typeof solveGrid>
     plan.connections.some((c, i) => !c.rooms.every((r) => a.openings[i].between.includes(r)))
   )
     throw Error('门洞连接不匹配');
+  const recognized = recognizeWallRooms(plan, plan.revision, () => {
+    throw new RangeError('出现额外房间或墙段');
+  });
+  if (
+    recognized.rooms.length !== rooms.length ||
+    recognized.connections.length !== plan.connections.length ||
+    rooms.some((r) => !recognized.rooms.some((v) => v.id === r.id))
+  )
+    throw new RangeError('房间重识别失败');
   return { plan, details };
 }

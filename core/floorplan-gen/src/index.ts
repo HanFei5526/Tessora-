@@ -1,13 +1,20 @@
-import type { AxiomMatchPlan, Courtyard, FloorPlanProposal, PlanArchetype, ResidentialProgram } from '@tessora/contracts';
+import type {
+  AxiomMatchPlan,
+  Courtyard,
+  FloorPlanProposal,
+  PlanArchetype,
+  ResidentialProgram,
+} from '@tessora/contracts';
 import { polygonArea } from '@tessora/spatial';
-import { adaptArchetype, rankSeeds } from './matcher';
-import { accessible, solveGrid } from './solver';
+import { rankSeeds } from './matcher';
+import { budgetFit, sizeWings } from './solver';
 import { compilePlan } from './compiler';
 import { measurePlan } from './metrics';
 import { auditArchitecturalPlan } from './audit';
 import { matchDesignAxioms } from './design-knowledge';
 import { decomposeResidentialProgram } from './program-parser';
 
+export * from './precedent-corpus';
 export { archetypes } from './archetypes';
 export { matchArchetypes } from './matcher';
 export { checkProgramFeasibility } from './feasibility';
@@ -15,54 +22,117 @@ export { parseResidentialProgram, traitLabels, decomposeResidentialProgram } fro
 export { matchDesignAxioms, designAxioms } from './design-knowledge';
 export { auditArchitecturalPlan, clearRectangles } from './audit';
 
-function gardens(a: PlanArchetype, { x, y }: ReturnType<typeof solveGrid>): Courtyard[] {
-  const pending = new Set(a.voidCells.map(([i, j]) => i + ',' + j));
-  const result: Courtyard[] = [];
-  // Tile contiguous voids into disjoint rectangles. Slits remain separate.
-  for (const [i, j] of a.voidCells) {
-    if (!pending.has(i + ',' + j)) continue;
-    let right = i, bottom = j;
-    while (pending.has(right + ',' + j)) right++;
-    const full = (row: number) => {
-      for (let k = i; k < right; k++) if (!pending.has(k + ',' + row)) return false;
-      return true;
-    };
-    while (full(bottom - 1)) bottom--;
-    for (let k = i; k < right; k++)
-      for (let l = bottom; l <= j; l++) pending.delete(k + ',' + l);
-    const boundary: Courtyard['boundary'] = {
-      outer: [[x[i], y[bottom]], [x[right], y[bottom]], [x[right], y[j + 1]], [x[i], y[j + 1]]], holes: [],
-    };
-    const name = a.id.endsWith('pavilion-core') ? '檐廊' : a.id.endsWith('l-courtyard') ? '花园' : '庭院';
-    result.push({ name, boundary, areaM2: polygonArea(boundary) / 1e6 });
+function synthesize(seed: PlanArchetype, axiomPlan: AxiomMatchPlan): FloorPlanProposal {
+  const baseline = solve(seed, axiomPlan, {});
+  if (!axiomPlan.program.designReasoning) return baseline;
+  const { bias, error } = budgetFit(baseline);
+  if (!error) return baseline;
+  // Never lose an otherwise viable seed to a budget. Compare only audited
+  // candidates, shrinking the offset if clearances or shared walls bind.
+  let best = baseline;
+  let residual = error;
+  for (const weight of [1, 0.5]) {
+    const offsets = Object.fromEntries(Object.entries(bias).map(([id, n]) => [id, n * weight]));
+    try {
+      const proposal = solve(seed, axiomPlan, offsets);
+      const fit = budgetFit(proposal);
+      if (fit.error < residual) {
+        best = proposal;
+        residual = fit.error;
+      }
+    } catch (e) {
+      if (!(e instanceof RangeError)) throw e;
+    }
   }
-  return result;
+  return { ...best, changes: [...best.changes, best === baseline
+    ? '房间预算受净空和共墙限制，保留原分翼尺度'
+    : '按功能预算微调分翼，复核套内净面积与门窗净空'] };
 }
 
-function synthesize(seed: PlanArchetype, axiomPlan: AxiomMatchPlan): FloorPlanProposal {
-  const { archetype, changes } = adaptArchetype(seed, axiomPlan);
-  const grid = solveGrid(archetype, axiomPlan);
-  const wide = accessible(archetype, axiomPlan.constraints);
-  const { plan, details } = compilePlan(archetype, grid, wide);
-  const courtyards = gardens(archetype, grid);
-  const metrics = measurePlan(plan, archetype, grid.grossAreaM2, courtyards.reduce((s, r) => s + r.areaM2, 0));
-  if (Math.abs(metrics.netAreaM2 - grid.netAreaM2) > 1e-6) throw Error('轴网与室内净面扣减不一致');
+function solve(seed: PlanArchetype, axiomPlan: AxiomMatchPlan, bias: Record<string, number>): FloorPlanProposal {
+  const sizeAt = (scale: number, dayScale = scale) => sizeWings(seed, axiomPlan, scale, dayScale, bias);
+  const target = axiomPlan.program.areaM2;
+  let low = 0.55,
+    high = 1.8;
+  for (let i = 0; i < 12; i++) {
+    const scale = (low + high) / 2;
+    if (sizeAt(scale).estimate < target) low = scale;
+    else high = scale;
+  }
+  // The cheap wall allowance only brackets a solution. Correct the day
+  // wing independently from actual net polygons, keeping both suites fixed.
+  let failure;
+  for (const delta of [0, 0.005, -0.005, 0.01, -0.01, 0.015, -0.015, 0.02, -0.02]) {
+    const size = sizeAt(high + delta);
+    if (Math.abs(size.estimate / target - 1) > 0.055) continue;
+    try {
+      const first = evaluate(size, axiomPlan);
+      const error = target - first.metrics.netAreaM2;
+      if (Math.abs(error) < 0.4) return first;
+      const day = first.metrics.rooms
+        .filter((r) => ['L', 'K'].includes(r.id))
+        .reduce((n, r) => n + r.areaM2, 0);
+      const adjusted = (high + delta) * Math.sqrt(1 + error / day);
+      try {
+        const next = evaluate(sizeAt(high + delta, adjusted), axiomPlan);
+        return Math.abs(target - next.metrics.netAreaM2) < Math.abs(error) ? next : first;
+      } catch (e) {
+        if (!(e instanceof RangeError)) throw e;
+        return first;
+      }
+    } catch (error) {
+      if (!(error instanceof RangeError)) throw error;
+      failure ??= error;
+    }
+  }
+  throw failure ?? new RangeError(seed.id + ' 无法满足净面积与房间尺度');
+}
+
+function evaluate(
+  { archetype, grossAreaM2 }: ReturnType<typeof sizeWings>,
+  axiomPlan: AxiomMatchPlan,
+): FloorPlanProposal {
+  const wide = axiomPlan.constraints.accessible;
+  const { plan, details } = compilePlan(archetype, wide);
+  const courtyards: Courtyard[] = archetype.gardens.map((boundary) => {
+    return { name: '花园', boundary, areaM2: polygonArea(boundary) / 1e6 };
+  });
+  const metrics = measurePlan(
+    plan,
+    archetype,
+    grossAreaM2,
+    courtyards.reduce((s, r) => s + r.areaM2, 0),
+  );
+  const changes = [
+    axiomPlan.constraints.kitchen === 'open' ? '客餐厨与门厅一体敞开，靠家具分区' : '门厅与客餐厅一体敞开，独立明厨紧邻用餐区',
+    '按 50 mm 模数调整各翼，扣除墙体 ' + (grossAreaM2 - metrics.netAreaM2).toFixed(1) + ' ㎡',
+  ];
   const evidence = { archetype, plan, details, metrics, courtyards, axiomPlan };
   const audit = auditArchitecturalPlan(evidence);
   const failed = Object.entries(audit.checks).filter(([, ok]) => !ok);
-  if (failed.length) throw new RangeError(seed.id + ' 未通过 ' + failed.map(([id]) => id).join('、'));
+  if (failed.length) throw new RangeError(archetype.id + ' 未通过 ' + failed.map(([id]) => id).join('、'));
   const { circulationSummary } = audit;
   const { strategy, precedents } = archetype;
   const { requirements } = axiomPlan;
+  for (const r of archetype.rooms.filter((r) => ['W', 'N', 'P', 'R'].includes(r.id)))
+    changes.push('分翼布置' + r.name);
+  if (audit.showerReserve) changes.push('客卫东侧预留 850 mm 无门槛淋浴带，与门扇错开。回转校核按空房净面计算');
   if (wide) changes.push('采用 1000 mm 门洞与 1500 mm 回转尺度');
-  changes.push('求解 ' + archetype.columns.length + ' 列 × ' + archetype.rows.length + ' 行轴网，墙体扣减 ' +
-    (grid.grossAreaM2 - metrics.netAreaM2).toFixed(1) + ' ㎡');
   const architecturalRationale = {
-    zoning: strategy, precedents, circulation: circulationSummary,
-    daylight: (seed.buildingType === 'apartment' ? '东西分户墙不开窗' :
-      courtyards.length ? '沿外缘与庭院择长墙开窗' : '沿外缘择长墙开窗') +
-      '，共设 ' + (plan.windows?.length ?? 0) + ' 扇整窗。',
-    furniture: '参考 DIN 18011 的布置思路，卧室净矩形至少 2.5 × 2.7 m，卧室和书房均留 1.8 m 实墙。' +
+    zoning: strategy,
+    precedents,
+    circulation: circulationSummary,
+    daylight:
+      (archetype.buildingType === 'apartment'
+        ? '东西分户墙不开窗'
+        : courtyards.length
+          ? '沿外缘与庭院择长墙开窗'
+          : '沿外缘择长墙开窗') +
+      '，共设 ' +
+      (plan.windows?.length ?? 0) +
+      ' 扇整窗。',
+    furniture:
+      '南向主卧为最大卧室，次卧净矩形至少 2.9 × 3.0 m，卧室和书房均留 1.8 m 实墙。' +
       (wide ? '前厅与卫浴校核 1.5 m 净空，未计洁具。' : ''),
   };
   return { ...evidence, requirements, audit, changes, strategy, circulationSummary, architecturalRationale };

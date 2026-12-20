@@ -112,6 +112,18 @@ export function Drawing({
                       )}
                       {o.pane ? (
                         <path d={`M${f} -30h${b} M${f} 0h${b} M${f} 30h${b} M${n / 2} -30v60`} />
+                      ) : o.id.startsWith('portal-') ? (
+                        <path stroke="#999" strokeDasharray="6 4" d={`M${f} ${-h}h${b} M${f} ${h}h${b}`} />
+                      ) : n >= 1600 ? (
+                        <>
+                          <rect x={f} y={-h - b / 2} width={36} height={b / 2} />
+                          <rect x={n - f - 36} y={-h - b / 2} width={36} height={b / 2} />
+                          <path
+                            stroke="#777"
+                            strokeDasharray="4 2"
+                            d={`M${f} ${-h - b / 2}a${b / 2} ${b / 2} 0 0 1 ${b / 2} ${b / 2}M${n - f} ${-h - b / 2}a${b / 2} ${b / 2} 0 0 0 ${-b / 2} ${b / 2}`}
+                          />
+                        </>
                       ) : (
                         <>
                           <rect x={f} y={-h - b} width={36} height={b} />

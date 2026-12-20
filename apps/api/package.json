@@ -2,5 +2,8 @@
   "name": "@tessora/api",
   "version": "0.1.0-alpha",
   "private": true,
-  "type": "module"
+  "type": "module",
+  "dependencies": {
+    "@tessora/floorplan-gen": "0.1.0-alpha"
+  }
 }

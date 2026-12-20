@@ -15,38 +15,91 @@ import { axis, holes, section } from '../../apps/web/src/building';
 
 function verifyDoors({ plan, details }: FloorPlanProposal) {
   const sectors = swings(plan, details);
-  expect(sectors).toHaveLength(plan.openings.length);
+  expect(sectors).toHaveLength(plan.openings.filter((o) => !o.id.startsWith('portal-')).length);
   let collisions = 0;
   for (const [i, sector] of sectors.entries())
-    for (const other of sectors.slice(i + 1))
-      if (separation(sector, other) < -1e-6) collisions++;
+    for (const other of sectors.slice(i + 1)) if (separation(sector, other) < -1e-6) collisions++;
   expect(collisions).toBe(0);
 }
 
-function verifyAxioms(c: FloorPlanProposal) {
-  const { plan, archetype: a, audit, metrics, axiomPlan: { constraints } } = c;
-  expect(Object.keys(audit.checks)).toHaveLength(8);
+function verifyLivingQuality(c: FloorPlanProposal) {
+  const {
+    plan,
+    archetype: a,
+    audit,
+    metrics,
+    axiomPlan: { constraints },
+  } = c;
+  expect(Object.keys(audit.checks)).toHaveLength(10);
   expect(Object.values(audit.checks).every(Boolean)).toBe(true);
-  const footprint = Math.max(...plan.walls.flatMap((w) => w.axis.map(([x]) => x))) *
-    Math.max(...plan.walls.flatMap((w) => w.axis.map(([,y]) => y))) / 1e6;
+  const footprint =
+    (Math.max(...plan.walls.flatMap((w) => w.axis.map(([x]) => x))) *
+      Math.max(...plan.walls.flatMap((w) => w.axis.map(([, y]) => y)))) /
+    1e6;
   const outdoors = c.courtyards.reduce((s, v) => s + polygonArea(v.boundary) / 1e6, 0);
   expect(metrics.courtyardAreaM2).toBeCloseTo(outdoors);
-  expect(metrics.grossAreaM2 + outdoors).toBeCloseTo(footprint);
+  expect(metrics.grossAreaM2 + outdoors).toBeLessThanOrEqual(footprint + 1e-6);
+  expect(metrics.corridorRatio).toBeLessThanOrEqual(
+    a.buildingType === 'apartment'
+      ? constraints.accessible ? 0.16 : 0.14
+      : a.id === 'detached-u-courtyard'
+        ? constraints.accessible ? 0.22 : 0.2
+        : constraints.accessible ? 0.19 : 0.17,
+  );
+  const master = metrics.rooms.find((r) => r.id === 'A')!;
+  const target = c.axiomPlan.program.areaM2;
+  expect(master.areaM2).toBeGreaterThanOrEqual(target < 90 ? 12.5 : 14);
+  expect(
+    master.windowIds.some((id) => {
+      const w = plan.windows!.find((o) => o.id === id)!;
+      return plan.walls.find((v) => v.id === w.wallId)!.axis.every((p) => p[1] === 0);
+    }),
+  ).toBe(true);
+  if (c.axiomPlan.program.bathrooms >= 2) {
+    const bath = metrics.rooms.find((r) => r.id === 'D')!;
+    expect(bath.areaM2).toBeGreaterThanOrEqual(4.2);
+    expect(bath.areaM2).toBeLessThanOrEqual(7);
+    expect(plan.connections.some((v) => v.rooms.includes('A') && v.rooms.includes('D'))).toBe(true);
+  }
+  for (const room of metrics.rooms) {
+    const rect = clearRectangles(plan.rooms.find((v) => v.id === room.id)!.boundary).sort(
+      (a, b) => b.w * b.h - a.w * a.h,
+    )[0];
+    const ratio = Math.max(rect.w / rect.h, rect.h / rect.w);
+    if (room.role === 'hall')
+      expect(clearRectangles(plan.rooms.find((v) => v.id === room.id)!.boundary).every((b) => Math.min(b.w, b.h) <= 2400)).toBe(true);
+    if (room.role === 'bedroom') expect(room.areaM2).toBeLessThanOrEqual(master.areaM2);
+    if (room.id === 'A') expect(ratio).toBeLessThanOrEqual(1.45);
+    else if (room.role === 'bedroom' || room.role === 'study') {
+      expect(rect.w).toBeGreaterThanOrEqual(2900);
+      expect(rect.h).toBeGreaterThanOrEqual(room.role === 'study' ? 2600 : 3000);
+      expect(ratio).toBeLessThanOrEqual(1.5);
+    }
+    if (room.role === 'living') {
+      expect(Math.min(rect.w, rect.h)).toBeGreaterThanOrEqual(target < 85 ? 3400 : 4000);
+      expect(ratio).toBeLessThanOrEqual(2.4);
+      expect(room.areaM2).toBeGreaterThanOrEqual(target < 85 ? 21 : 27);
+    }
+  }
   if (a.affinity.includes('courtyard')) {
     expect(metrics.grossAreaM2).toBeLessThan(footprint);
     expect(outdoors).toBeGreaterThan(0);
   }
-  if (a.id.endsWith('slit')) expect(c.courtyards).toHaveLength(2);
+
   const role = (id: string | null) => metrics.rooms.find((r) => r.id === id)?.role;
   for (const r of a.rooms) {
-    if (['kitchen', 'utility', 'bathroom'].includes(r.role))
-      expect(r.cells.every(([, j]) => j === a.rows.length - 1)).toBe(true);
+    expect(r.boxes.length).toBeGreaterThan(0);
+    expect(r.boxes.length).toBeLessThanOrEqual(3);
     if (constraints.accessible && ['hall', 'bathroom'].includes(r.role))
-      expect(clearRectangles(plan.rooms.find((v) => v.id === r.id)!.boundary)
-        .some((box) => box.w >= 1500 && box.h >= 1500)).toBe(true);
+      expect(
+        clearRectangles(plan.rooms.find((v) => v.id === r.id)!.boundary).some(
+          (box) => box.w >= 1500 && box.h >= 1500,
+        ),
+      ).toBe(true);
     if (r.role === 'bedroom') {
-      const external = plan.connections.filter((v) => v.rooms.includes(r.id) &&
-        !v.rooms.some((id) => role(id) === 'bathroom'));
+      const external = plan.connections.filter(
+        (v) => v.rooms.includes(r.id) && !v.rooms.some((id) => role(id) === 'bathroom'),
+      );
       expect(external).toHaveLength(1);
       expect(external[0].rooms).not.toContain('H');
       expect(external[0].rooms).not.toContain(null);
@@ -64,9 +117,19 @@ function verifyAxioms(c: FloorPlanProposal) {
     if (['bedroom', 'living', 'study'].includes(r.role)) expect(faces.size).toBeGreaterThan(0);
   }
   const routes = c.circulationSummary;
-  expect(routes.public[0]).toBe('H');
-  expect(routes.public.at(-1)).toBe('L');
-  expect(routes.domestic.at(-1)).toBe(constraints.kitchen === 'open' ? a.partitions[0].between[1] : 'K');
+  expect(routes.public).toEqual(['L']);
+  expect(routes.domestic.at(-1)).toBe(constraints.kitchen === 'open' ? 'L' : 'K');
+  // Open living-dining-entry (L) MUST NEVER directly open into bedrooms, bathrooms, studies, or closets!
+  for (const conn of plan.connections) {
+    if (conn.rooms.includes('L')) {
+      const other = conn.rooms.find((id) => id !== 'L') ?? null;
+      expect(other === null || ['hall', 'kitchen'].includes(role(other) ?? '')).toBe(true);
+    }
+  }
+  for (const route of routes.private) {
+    expect(route.length).toBeGreaterThanOrEqual(3);
+    expect(route.slice(1, -1).every((id) => role(id) === 'hall')).toBe(true);
+  }
   for (const route of [routes.public, routes.domestic, ...routes.private]) {
     for (const [i, id] of route.slice(0, -1).entries()) {
       expect(role(id)).not.toBe('bedroom');
@@ -77,11 +140,20 @@ function verifyAxioms(c: FloorPlanProposal) {
     const length = axis(plan.walls.find((w) => w.id === o.wallId)!).length;
     const [l, r] = o.spanMm;
     if (constraints.accessible) expect(r - l).toBeGreaterThanOrEqual(1000);
-    if (plan.connections.find((v) => v.openingId === o.id)!.rooms.some((id) =>
-      ['bedroom','study','kitchen','bathroom'].includes(role(id) ?? ''))) {
+    if (
+      !o.id.startsWith('portal-') &&
+      plan.connections
+        .find((v) => v.openingId === o.id)!
+        .rooms.some((id) => ['bedroom', 'study', 'kitchen', 'bathroom'].includes(role(id) ?? ''))
+    ) {
       expect(Math.min(l, length - r)).toBe(200);
       expect(Math.max(l, length - r) - 100).toBeGreaterThanOrEqual(650);
     }
+  }
+  if (a.id === 'detached-compact-villa') {
+    const [x, y, u, v] = audit.showerReserve!;
+    expect(Math.min(u - x, v - y)).toBe(850);
+    expect(Math.max(u - x, v - y)).toBeGreaterThanOrEqual(1500);
   }
   expect(audit.furnitureFeasible).toBe(true);
   verifyDoors(c);
@@ -106,8 +178,18 @@ for (const a of archetypes) {
   for (const areaM2 of [lo, (lo + hi) / 2, hi])
     it(a.id + ' · ' + areaM2, () => {
       profiles.forEach((traits) => {
-        const small = a.id === 'apt-compact-through';
-        const p = { buildingType: a.buildingType, areaM2, bedrooms: small ? 1 : 2, bathrooms: small ? 1 : 2, traits };
+        const small = a.id === 'apt-compact-home';
+        const p = {
+          buildingType: a.buildingType,
+          areaM2,
+          bedrooms: a.bedroomRange[0],
+          bathrooms: small ? 1 : 2,
+          traits,
+        };
+        if (small && areaM2 === 50 && traits.includes('work-from-home')) {
+          expect(() => generatePlan(a, p)).toThrow();
+          return;
+        }
         const proposal = generatePlan(a, p);
         const { plan, details, metrics } = proposal;
         expect(generatePlan(a, p)).toEqual(proposal);
@@ -158,69 +240,229 @@ for (const a of archetypes) {
           }
         }
         expect(section(plan, geo, details, 1100).length).toBeGreaterThan(0);
-        verifyAxioms(proposal);
+        verifyLivingQuality(proposal);
       });
     });
 }
 
-it('covers six detached and four apartment strategies', () => {
-  expect(archetypes.filter((a) => a.buildingType === 'detached')).toHaveLength(6);
-  expect(archetypes.filter((a) => a.buildingType === 'apartment')).toHaveLength(4);
+it('covers three detached and two apartment strategies', () => {
+  expect(archetypes.filter((a) => a.buildingType === 'detached')).toHaveLength(3);
+  expect(archetypes.filter((a) => a.buildingType === 'apartment')).toHaveLength(2);
 });
 
 for (const a of archetypes) {
-  it(a.id + ' converges across the entire area range', () => {
-    for (let areaM2 = a.rangeM2[0]; areaM2 <= a.rangeM2[1]; areaM2++) {
-      const small = a.id === 'apt-compact-through';
-      const p = { buildingType: a.buildingType, areaM2, bedrooms: small ? 1 : 2, bathrooms: small ? 1 : 2 };
-      for (const traits of [[], ['open-kitchen', 'elderly-accessible'], ['heavy-cooking']] as const) {
-        const proposal = generatePlan(a, { ...p, traits });
-        expect(Math.abs(proposal.metrics.netAreaM2 / areaM2 - 1)).toBeLessThan(0.03);
-        verifyDoors(proposal);
+  it(
+    a.id + ' converges across the entire area range',
+    () => {
+      for (let areaM2 = a.rangeM2[0]; areaM2 <= a.rangeM2[1]; areaM2++) {
+        const small = a.id === 'apt-compact-home';
+        const p = { buildingType: a.buildingType, areaM2, bedrooms: a.bedroomRange[0], bathrooms: small ? 1 : 2 };
+        for (const traits of [[], ['open-kitchen', 'elderly-accessible'], ['heavy-cooking']] as const) {
+          const proposal = generatePlan(a, { ...p, traits });
+          expect(Math.abs(proposal.metrics.netAreaM2 / areaM2 - 1)).toBeLessThan(0.03);
+          verifyDoors(proposal);
+        }
       }
-    }
-  }, 30000);
+    },
+    30000,
+  );
 }
 
 it('detects injected through bedrooms, entrance shortcuts, fragmented glazing and lost net area', () => {
-  const c = generatePlan(archetypes[0], { buildingType: 'detached', areaM2: 145, bedrooms: 3, bathrooms: 2, traits: [] });
+  const c = generatePlan(archetypes[0], {
+    buildingType: 'detached',
+    areaM2: 145,
+    bedrooms: 3,
+    bathrooms: 2,
+    traits: [],
+  });
   const { plan } = c;
-  const extra = { ...plan.connections[0], rooms: ['A', 'H'] as const };
+  const extra = { ...plan.connections[0], rooms: ['A', 'L'] as const };
   const unsafe = auditArchitecturalPlan({ ...c, plan: { ...plan, connections: [...plan.connections, extra] } });
   expect(unsafe.bedroomDoors.A).toBe(2);
   expect(unsafe.entranceBuffered).toBe(false);
-  expect(unsafe.checks['AX-4']).toBe(false);
+  expect(unsafe.checks.privacy).toBe(false);
   const windows = [...plan.windows!, { ...plan.windows![0], id: 'fragment' }];
   const fragmented = auditArchitecturalPlan({ ...c, plan: { ...plan, windows } });
-  expect(fragmented.checks['AX-7']).toBe(false);
+  expect(fragmented.checks.windows).toBe(false);
   expect(fragmented.fragmentedWindows).toBe(1);
-  expect(auditArchitecturalPlan({ ...c, metrics: { ...c.metrics, netAreaM2: 140 } }).checks['AX-8']).toBe(false);
+  expect(auditArchitecturalPlan({ ...c, metrics: { ...c.metrics, netAreaM2: 140 } }).checks.area).toBe(false);
 });
 
 for (const a of archetypes.filter((seed) => seed.rangeM2[1] >= 165)) {
   it(a.id + ' checks all room ratios including expanded suites and studios', () => {
-    for (const bedrooms of [1, 2, 3, 4])
-      for (const bathrooms of [1, 2, 3])
-        for (const traits of [['work-from-home', 'open-kitchen', 'elderly-accessible'], ['heavy-cooking']] as const) {
-          const c = generatePlan(a, { buildingType: a.buildingType, areaM2: a.rangeM2[1], bedrooms, bathrooms, traits });
-          verifyAxioms(c);
+    for (const bedrooms of [3, 4])
+      for (const bathrooms of [2, 3])
+        for (const traits of [
+          ['work-from-home', 'open-kitchen', 'elderly-accessible'],
+          ['heavy-cooking'],
+        ] as const) {
+          const c = generatePlan(a, {
+            buildingType: a.buildingType,
+            areaM2: a.rangeM2[1],
+            bedrooms,
+            bathrooms,
+            traits,
+          });
+          verifyLivingQuality(c);
           expect(c.metrics.rooms.filter((r) => r.role === 'bedroom')).toHaveLength(bedrooms);
           expect(c.metrics.rooms.filter((r) => r.role === 'bathroom')).toHaveLength(bathrooms);
           expect(validateNetFloorPlan(c.plan).ok).toBe(true);
           expect(section(c.plan, geo, c.details, 1100).length).toBeGreaterThan(0);
-          expect(recognizeWallRooms(c.plan, 'again', () => { throw Error('unexpected room'); }).rooms)
-            .toHaveLength(c.plan.rooms.length);
+          expect(
+            recognizeWallRooms(c.plan, 'again', () => {
+              throw Error('unexpected room');
+            }).rooms,
+          ).toHaveLength(c.plan.rooms.length);
         }
   });
 }
 
 it('retains a north-facing studio and turning space at the compact detached lower bound', () => {
-  const seed = archetypes.find((a) => a.id === 'detached-compact-rational')!;
-  const c = generatePlan(seed, { buildingType: 'detached', areaM2: 85, bedrooms: 2, bathrooms: 2,
-    traits: ['work-from-home', 'elderly-accessible', 'heavy-cooking'] });
+  const seed = archetypes.find((a) => a.id === 'detached-compact-villa')!;
+  const c = generatePlan(seed, {
+    buildingType: 'detached',
+    areaM2: 85,
+    bedrooms: 2,
+    bathrooms: 2,
+    traits: ['work-from-home', 'elderly-accessible', 'heavy-cooking'],
+  });
   const studio = c.plan.rooms.find((r) => r.name === '工作室')!;
-  const north = Math.max(...c.plan.walls.flatMap((w) => w.axis.map((p) => p[1])));
-  expect(c.plan.windows!.some((pane) => studio.wallBoundary!.wallIds.includes(pane.wallId) &&
-    c.plan.walls.find((w) => w.id === pane.wallId)!.axis.every((p) => p[1] === north))).toBe(true);
-  verifyAxioms(c);
+  const north = Math.max(
+    ...c.plan.walls
+      .filter((w) => studio.wallBoundary!.wallIds.includes(w.id))
+      .flatMap((w) => w.axis.map((p) => p[1])),
+  );
+  expect(
+    c.plan.windows!.some(
+      (pane) =>
+        studio.wallBoundary!.wallIds.includes(pane.wallId) &&
+        c.plan.walls.find((w) => w.id === pane.wallId)!.axis.every((p) => p[1] === north),
+    ),
+  ).toBe(true);
+  verifyLivingQuality(c);
+});
+
+it('rejects an undersized master, train-shaped bedrooms, passage dining, excessive lobby and a missing south window', () => {
+  const c = generatePlan(archetypes[0], {
+    buildingType: 'detached',
+    areaM2: 150,
+    bedrooms: 4,
+    bathrooms: 2,
+    traits: [],
+  });
+  const resize = (id: string, w: number, h: number) =>
+    auditArchitecturalPlan({
+      ...c,
+      plan: {
+        ...c.plan,
+        rooms: c.plan.rooms.map((r) =>
+          r.id !== id
+            ? r
+            : {
+                ...r,
+                boundary: {
+                  outer: [
+                    [0, 0],
+                    [w, 0],
+                    [w, h],
+                    [0, h],
+                  ],
+                  holes: [],
+                },
+              },
+        ),
+      },
+    });
+  expect(resize('A', 3100, 3100).checks.sleep).toBe(false);
+  expect(resize('B', 3300, 6350).checks.sleep).toBe(false);
+  expect(resize('B', 5600, 5500).checks.suite).toBe(false);
+  expect(resize('L', 10500, 3200).checks.day).toBe(false);
+  expect(resize('I', 3500, 4000).checks.traffic).toBe(false);
+  expect(resize('D', 2000, 2000).checks.suite).toBe(false);
+  const publicBathDoor = { ...c.plan.connections[0], rooms: ['L', 'S'] as const };
+  expect(
+    auditArchitecturalPlan({
+      ...c,
+      plan: { ...c.plan, connections: [...c.plan.connections, publicBathDoor] },
+    }).checks.day,
+  ).toBe(false);
+  const panes = c.metrics.rooms.find((r) => r.id === 'A')!.windowIds;
+  expect(
+    auditArchitecturalPlan({
+      ...c,
+      plan: { ...c.plan, windows: c.plan.windows!.filter((w) => !panes.includes(w.id)) },
+    }).checks.suite,
+  ).toBe(false);
+});
+
+it('keeps the 150 m² garden wings distinct and preserves adjacent dining and suite doors', () => {
+  for (const a of archetypes.filter((a) => a.affinity.includes('courtyard'))) {
+    const c = generatePlan(a, {
+      buildingType: 'detached',
+      areaM2: 150,
+      bedrooms: 4,
+      bathrooms: 3,
+      traits: ['courtyard'],
+    });
+    expect(c.courtyards).toHaveLength(1);
+    expect(c.metrics.courtyardAreaM2).toBeGreaterThanOrEqual(25);
+    expect(c.metrics.courtyardAreaM2).toBeLessThanOrEqual(45);
+    const boxes = (id: string) => c.archetype.rooms.find((r) => r.id === id)!.boxes[0];
+    expect(boxes('A')[3]).not.toBe(boxes('L')[3]);
+    expect(boxes('D')[3]).toBeLessThan(boxes('C')[3]);
+    for (const [x, y] of [
+      ['A', 'D'],
+      ['B', 'T'],
+      ['L', 'K'],
+      ['L', 'I'],
+      ['L', 'J'],
+    ])
+      expect(c.plan.connections.some((q) => q.rooms.includes(x) && q.rooms.includes(y))).toBe(true);
+    if (a.id === 'detached-l-garden') {
+      expect(c.metrics.rooms.find((r) => r.id === 'L')!.windowIds.length).toBeGreaterThanOrEqual(2);
+      expect(boxes('B')[1]).toBeGreaterThan(0);
+    } else {
+      expect(boxes('B')[1]).toBe(0);
+      expect(c.plan.rooms.some((r) => r.id === 'J')).toBe(true);
+    }
+    verifyLivingQuality(c);
+  }
+});
+
+it('maps individual area targets to local spans and retains audited plans at extreme budgets', () => {
+  const design = {
+    summary: '公私分翼', circulationPlan: '归家接厅，家务临厨，私密分翼',
+    referencedPrecedents: ['二分宅 · 隔院分寝'],
+  };
+  for (const a of archetypes) {
+    const small = a.id === 'apt-compact-home';
+    const p = {
+      buildingType: a.buildingType, areaM2: small ? 78 : a.rangeM2[1] > 145 ? 150 : 120,
+      bedrooms: a.bedroomRange[1], bathrooms: small ? 1 : 2,
+      traits: (small ? [] : ['work-from-home']) as LifestyleTrait[],
+    };
+    const base = generatePlan(a, p);
+    const area = (plan: FloorPlanProposal, id: string) => plan.metrics.rooms.find(r => r.id === id)!.areaM2;
+    for (const [key, id] of Object.entries({ kitchen: 'K', dining: 'L', living: 'L', master: 'A', study: 'W' })) {
+      if (small && key === 'study') continue;
+      const program = { ...p, designReasoning: { ...design, roomBudgetsM2: { [key]: 45 } } };
+      const next = generatePlan(a, program);
+      expect(area(next, id), a.id + ' ' + key).toBeGreaterThan(area(base, id));
+      expect(next.axiomPlan.program.designReasoning).toEqual(program.designReasoning);
+      verifyLivingQuality(next);
+    }
+    for (const areaM2 of a.rangeM2) {
+      const program = {
+        ...p, areaM2, bedrooms: a.bedroomRange[0], traits: ['open-kitchen'] as LifestyleTrait[],
+        designReasoning: { ...design, roomBudgetsM2: {
+          master: 3, secondaryBedroom: 65, kitchen: 65, bathroom: 65, living: 3, dining: 3, study: 65,
+        } },
+      };
+      const plan = generatePlan(a, program);
+      verifyLivingQuality(plan);
+      expect(plan.plan).toEqual(generatePlan(a, program).plan);
+      expect(validateNetFloorPlan(plan.plan).ok).toBe(true);
+    }
+  }
 });

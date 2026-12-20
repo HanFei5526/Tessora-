@@ -2,7 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { createFloorPlanAgent, type FloorPlanRun } from '@tessora/ai';
 import { clearRectangles, traitLabels } from '@tessora/floorplan-gen';
-import type { FloorPlanProposal, Polygon, LifestyleTrait, ResidentialProgram, ToolPermission } from '@tessora/contracts';
+import type {
+  FloorPlanProposal,
+  Polygon,
+  LifestyleTrait,
+  ResidentialProgram,
+  RoomBudgetKey,
+  ToolPermission,
+} from '@tessora/contracts';
 import { axis, bounds } from './building';
 import { workspaceVersion, type Workspace } from './workspace';
 import { StudioIcon } from './studio-icon';
@@ -17,11 +24,15 @@ async function interpret(text: string) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ text }),
-    signal: AbortSignal.timeout(14000),
+    signal: AbortSignal.timeout(22000),
     redirect: 'error',
+  }).catch((error) => {
+    throw Error(error?.name === 'TimeoutError' ? 'timeout' : 'provider-unavailable');
   });
-  if (!response.ok) throw Error();
-  return (await response.json()).program;
+  const data = await response.json().catch(() => undefined);
+  if (!response.ok) throw Error(data?.code);
+  if (!data?.program) throw Error('invalid-response');
+  return data.program;
 }
 
 function compare(candidates: readonly FloorPlanProposal[]) {
@@ -45,18 +56,25 @@ function compare(candidates: readonly FloorPlanProposal[]) {
 function PlanLabel({ boundary, name, garden }: { boundary: Polygon; name: string; garden?: boolean }) {
   // Fit the entire label rectangle, including its height, inside a net polygon.
   const boxes = clearRectangles(boundary);
-  const size = (b: typeof boxes[number]) => Math.min((b.w - 240) / (name.length * 1.1), (b.h - 240) / 1.3);
+  const size = (b: (typeof boxes)[number]) => Math.min((b.w - 240) / (name.length * 1.1), (b.h - 240) / 1.3);
   const box = boxes.sort((a, b) => size(b) - size(a) || b.w * b.h - a.w * a.h)[0];
   if (!box || size(box) <= 0) return null;
   return (
-    <text x={box.x + box.w / 2} y={-box.y - box.h / 2} textAnchor="middle" dominantBaseline="central"
-      fill={garden ? '#305b3e' : 'currentColor'} fontSize={Math.min(535, size(box))}>
+    <text
+      x={box.x + box.w / 2}
+      y={-box.y - box.h / 2}
+      textAnchor="middle"
+      dominantBaseline="central"
+      fill={garden ? '#305b3e' : 'currentColor'}
+      fontSize={Math.min(535, size(box))}
+    >
       {name}
     </text>
   );
 }
 
-function MiniPlan({ plan, archetype, courtyards, details }: FloorPlanProposal) {
+function MiniPlan({ plan, archetype, courtyards, details, audit }: FloorPlanProposal) {
+  const shower = audit.showerReserve;
   const { w, h } = bounds([...plan.walls.flatMap((w) => w.axis), ...courtyards.flatMap((c) => c.boundary.outer)]);
   return (
     <svg
@@ -72,9 +90,27 @@ function MiniPlan({ plan, archetype, courtyards, details }: FloorPlanProposal) {
           <polygon
             key={r.id}
             points={r.boundary.outer.join(' ')}
-            fill={r.id === 'L' ? 'var(--accent-soft)' : archetype.rooms.find((v) => v.id === r.id)?.role === 'bathroom' ? '#e2eeeb' : '#f5f4f0'}
+            fill={
+              r.id === 'L'
+                ? 'var(--accent-soft)'
+                : archetype.rooms.find((v) => v.id === r.id)?.role === 'bathroom'
+                  ? '#e2eeeb'
+                  : '#f5f4f0'
+            }
           />
         ))}
+        {shower && (
+          <rect
+            x={shower[0]}
+            y={shower[1]}
+            width={shower[2] - shower[0]}
+            height={shower[3] - shower[1]}
+            fill="#c4e1dc"
+            stroke="#508e85"
+            strokeWidth="32"
+            strokeDasharray="100 65"
+          />
+        )}
         {plan.walls.map(({ id, axis: [a, b], thickness }) => (
           <line
             key={id}
@@ -95,20 +131,45 @@ function MiniPlan({ plan, archetype, courtyards, details }: FloorPlanProposal) {
           const d = details[o.id];
           const sign = d?.flip ? -1 : 1;
           const f = d?.frame ?? 45;
-          const radius = o.spanMm[1] - o.spanMm[0] - 2 * f;
+          const width = o.spanMm[1] - o.spanMm[0];
+          const isPortal = !('sillMm' in o) && o.id.startsWith('portal-');
+          const doubleLeaf = !('sillMm' in o) && !isPortal && width >= 1600;
+          const radius = width - 2 * f;
+          const leaf = radius / 2;
           const hinge = d?.reverse ? o.spanMm[1] - f : o.spanMm[0] + f;
-          const normal = sign * host.thickness / 2;
+          const normal = (sign * host.thickness) / 2;
           const pivot = point(hinge, normal);
           const tip = point(hinge, normal + sign * radius);
           const closed = point(hinge + (d?.reverse ? -radius : radius), normal);
+          const leftPivot = point(o.spanMm[0] + f, normal);
+          const leftTip = point(o.spanMm[0] + f, normal + sign * leaf);
+          const rightPivot = point(o.spanMm[1] - f, normal);
+          const rightTip = point(o.spanMm[1] - f, normal + sign * leaf);
+          const midClosed = point((o.spanMm[0] + o.spanMm[1]) / 2, normal);
           return (
             <g key={o.id} stroke="white" strokeWidth={host.thickness + 20}>
               <line x1={x} y1={y} x2={u} y2={v} />
-              {!('sillMm' in o) && (
+              {!('sillMm' in o) && !isPortal && !doubleLeaf && (
                 <g fill="none" stroke="currentColor">
                   <path d={['M', pivot, 'L', tip].join(' ')} strokeWidth={55} />
-                  <path d={['M', tip, 'A', radius, radius, 0, 0, !!d.reverse !== !!d.flip ? 1 : 0, closed].join(' ')}
-                    strokeWidth={28} opacity={0.65} />
+                  <path
+                    d={['M', tip, 'A', radius, radius, 0, 0, !!d?.reverse !== !!d?.flip ? 1 : 0, closed].join(' ')}
+                    strokeWidth={28}
+                    opacity={0.65}
+                  />
+                </g>
+              )}
+              {doubleLeaf && (
+                <g fill="none" stroke="currentColor">
+                  <path d={['M', leftPivot, 'L', leftTip, 'M', rightPivot, 'L', rightTip].join(' ')} strokeWidth={55} />
+                  <path
+                    d={[
+                      'M', leftTip, 'A', leaf, leaf, 0, 0, d?.flip ? 1 : 0, midClosed,
+                      'M', rightTip, 'A', leaf, leaf, 0, 0, d?.flip ? 0 : 1, midClosed,
+                    ].join(' ')}
+                    strokeWidth={28}
+                    opacity={0.65}
+                  />
                 </g>
               )}
               {'sillMm' in o && <line x1={x} y1={y} x2={u} y2={v} stroke="var(--accent)" strokeWidth={85} />}
@@ -116,40 +177,119 @@ function MiniPlan({ plan, archetype, courtyards, details }: FloorPlanProposal) {
           );
         })}
       </g>
-      {plan.rooms.map((r) => <PlanLabel key={r.id} name={r.name ?? r.id} boundary={r.boundary} />)}
-      {courtyards.map((c, i) => <PlanLabel key={i} name={c.name} boundary={c.boundary} garden />)}
+      {plan.rooms.map((r) => (
+        <PlanLabel key={r.id} name={r.name ?? r.id} boundary={r.boundary} />
+      ))}
+      {courtyards.map((c, i) => (
+        <PlanLabel key={i} name={c.name} boundary={c.boundary} garden />
+      ))}
     </svg>
   );
 }
 
 function Reasoning({ proposal: p }: { proposal: FloorPlanProposal }) {
   const { circulationSummary: paths, architecturalRationale: rationale } = p;
-  const route = (ids: readonly string[]) => ids.map((id) => p.plan.rooms.find((r) => r.id === id)?.name).join(' → ');
-  const levels = { hard: '硬约束', priority: '优先', standard: '常规' };
+  const route = (ids: readonly string[]) =>
+    ids.map((id) => p.plan.rooms.find((r) => r.id === id)?.name).join(' → ');
+  const levels = { priority: '优先参考', standard: '参考' };
   return (
     <details className="fp-reasoning">
-      <summary>查看需求、公理与生成过程</summary>
+      <summary>需求拆解 · 流线策略 · 算法推演</summary>
       <h4>1 · 需求拆解</h4>
       {p.requirements.map((r) => (
-        <div key={r.key}>{r.label} → {p.axiomPlan.axioms.filter((a) => a.requirements.includes(r.key)).map((a) => a.id).join('、')}</div>
+        <div key={r.key}>{r.label}</div>
       ))}
-      <h4>2 · 公理匹配与回检</h4>
-      {p.axiomPlan.axioms.map((a) => (
-        <div className="fp-rule" key={a.id}>
-          <strong>{a.id} {a.name}</strong> · {levels[a.level]} · {p.audit.checks[a.id] ? '通过' : '未通过'}
-          <div>{a.directives.join('。')}</div>
-          <small>{a.precedents.join(' / ')}</small>
-        </div>
-      ))}
-      <h4>3 · 空间推演</h4>
-      <ul>{p.changes.map((change, i) => <li key={i}>{change}</li>)}</ul>
+      <h4>2 · 空间与流线策略匹配</h4>
+      <div>{p.strategy}</div>
       <div>公共动线 · {route(paths.public)}</div>
       <div>家务动线 · {route(paths.domestic)}</div>
-      {paths.private.map((ids) => <div key={ids.join()}>私密动线 · {route(ids)}</div>)}
+      {paths.private.map((ids) => (
+        <div key={ids.join()}>私密动线 · {route(ids)}</div>
+      ))}
+      <details>
+        <summary>建筑手法参考</summary>
+        {p.axiomPlan.axioms.map((a) => (
+          <div className="fp-rule" key={a.id}>
+            <strong>{a.name}</strong> · {levels[a.level]}
+            <div>{a.directives.join('。')}</div>
+            <small>{a.precedents.join(' / ')}</small>
+          </div>
+        ))}
+      </details>
+      <h4>3 · 算法推演</h4>
+      <ul>
+        {p.changes.map((change, i) => (
+          <li key={i}>{change}</li>
+        ))}
+      </ul>
       <div>{rationale.daylight}</div>
       <div>{rationale.furniture}</div>
-      <small>门扇干涉 {p.audit.swingCollisions} 处 · 碎窗 {p.audit.fragmentedWindows} 处 · 共轴门对 {p.metrics.sightAxes.length} 组</small>
+      <small>
+        门扇干涉 {p.audit.swingCollisions} 处 · 碎窗 {p.audit.fragmentedWindows} 处 · 共轴门对{' '}
+        {p.metrics.sightAxes.length} 组
+      </small>
     </details>
+  );
+}
+
+const budgetNames: Record<RoomBudgetKey, string> = {
+  master: '主卧', living: '起居厅', dining: '餐厅', kitchen: '厨房',
+  secondaryBedroom: '次卧', study: '书房', bathroom: '卫浴',
+};
+
+function actualArea(c: FloorPlanProposal, key: RoomBudgetKey) {
+  const areas = c.metrics.rooms.filter(({ id, role }) =>
+    key === 'master' ? id === 'A' : key === 'secondaryBedroom' ? role === 'bedroom' && id !== 'A' : role === key,
+  ).map(r => r.areaM2.toFixed(1));
+  return areas.join(' / ') || '—';
+}
+
+function DesignReasoning({ design, candidates }: {
+  design: NonNullable<ResidentialProgram['designReasoning']>;
+  candidates: readonly FloorPlanProposal[];
+}) {
+  const budgets = design.roomBudgetsM2;
+  const open = candidates[0].axiomPlan.constraints.kitchen === 'open';
+  const mergedKeys = new Set<RoomBudgetKey>(open ? ['living', 'dining', 'kitchen'] : ['living', 'dining']);
+  const mergedTarget = (budgets.living ?? 0) + (budgets.dining ?? 0) + (open ? (budgets.kitchen ?? 0) : 0);
+  const keys = (Object.keys(budgetNames) as RoomBudgetKey[]).filter(k => budgets[k] !== undefined);
+  return (
+    <section className="fp-design" aria-label="DeepSeek 建筑设计推理">
+      <div>
+        <h3>DeepSeek 建筑设计推理</h3>
+        <p><strong>功能布局</strong>　{design.summary}</p>
+        <p><strong>生活流线</strong>　{design.circulationPlan}</p>
+        <strong>参考案例</strong>
+        <ul>{design.referencedPrecedents.map(ref => <li key={ref}>{ref}</li>)}</ul>
+      </div>
+      <div>
+        <table>
+          <caption>功能面积预算与实算净面积（㎡）</caption>
+          <thead><tr>
+            <th scope="col">房间</th><th scope="col">目标</th>
+            {candidates.map((c, i) => <th key={c.plan.id} scope="col">方案 {i + 1}</th>)}
+          </tr></thead>
+          <tbody>
+            {keys.map(k => (
+              <tr key={k}>
+                <th scope="row">{budgetNames[k]}</th><td>{budgets[k]}</td>
+                {candidates.map(c => <td key={c.plan.id}>
+                  {mergedKeys.has(k) ? '开放合厅' : actualArea(c, k)}
+                </td>)}
+              </tr>
+            ))}
+            {mergedTarget > 0 && (
+              <tr>
+                <th scope="row">{open ? '客餐厨厅' : '客餐厅'}</th>
+                <td>{mergedTarget.toFixed(1)}</td>
+                {candidates.map(c => <td key={c.plan.id}>{actualArea(c, 'living')}</td>)}
+              </tr>
+            )}
+          </tbody>
+        </table>
+        <small>目标按单间估算。门厅、客厅与餐厅开放连通（靠家具分区），实算按合厅净面积列出。</small>
+      </div>
+    </section>
   );
 }
 
@@ -168,6 +308,31 @@ export function FloorPlanPanel(props: { workspace: Workspace; apply: (proposal: 
   const dialog = useRef<HTMLDialogElement>(null);
   const [text, setText] = useState('');
   const [gateway, setGateway] = useState(false);
+  const [connection, setConnection] = useState('');
+  const [checking, setChecking] = useState(false);
+  const probe = useRef(0);
+  async function openPanel() {
+    dialog.current?.showModal();
+    const id = ++probe.current;
+    setGateway(false);
+    setChecking(true);
+    setConnection('正在检测本地网关…');
+    try {
+      const response = await fetch('/api/copilot/status', {
+        signal: AbortSignal.timeout(3000),
+        redirect: 'error',
+      });
+      const data = await response.json();
+      if (!response.ok || typeof data?.configured !== 'boolean') throw Error();
+      if (id !== probe.current) return;
+      setGateway(data.configured);
+      setConnection(data.configured ? 'DeepSeek 已连接' : 'DeepSeek 未配置');
+    } catch {
+      if (id === probe.current) setConnection('网关离线');
+    } finally {
+      if (id === probe.current) setChecking(false);
+    }
+  }
   const [program, setProgram] = useState<ResidentialProgram>({
     buildingType: 'detached',
     areaM2: 145,
@@ -201,12 +366,18 @@ export function FloorPlanPanel(props: { workspace: Workspace; apply: (proposal: 
     if (id !== request.current) return;
     setBusy(false);
     setRun(response);
-    if (response.program && response.state === 'ready') setProgram(response.program);
+    if (response.program) {
+      // Manual regeneration only uses editable fields, never stale model guidance.
+      const { buildingType, areaM2, bedrooms, bathrooms, traits } = response.program;
+      setProgram({ buildingType, areaM2, bedrooms, bathrooms, traits });
+    }
+    if (response.gatewayFailed) setConnection('网关请求失败');
+    else if (fromText && gateway && response.state !== 'cancelled') setConnection('DeepSeek 已连接');
     setMessage(response.message ?? (response.state === 'cancelled' ? '工程已变化，请重新生成。' : ''));
   }
   return (
     <>
-      <button className="fp-launch" onClick={() => dialog.current?.showModal()}>
+      <button className="fp-launch" onClick={() => void openPanel()}>
         <StudioIcon name="sparkle" />
         AI 户型生成
       </button>
@@ -215,7 +386,10 @@ export function FloorPlanPanel(props: { workspace: Workspace; apply: (proposal: 
           ref={dialog}
           className="fp-dialog"
           aria-labelledby="fp-title"
-          onClose={reset}
+          onClose={() => {
+            probe.current++;
+            reset();
+          }}
           onKeyDown={(event) => event.stopPropagation()}
         >
           <header>
@@ -231,7 +405,11 @@ export function FloorPlanPanel(props: { workspace: Workspace; apply: (proposal: 
                 <textarea
                   maxLength={1800}
                   value={text}
-                  placeholder="例如，145 平米独栋，三室两卫，有庭院，居家办公"
+                  placeholder={
+                    gateway
+                      ? '例如，一家四口，父母偶住，常聚餐、在家办公，想要 150 平带院独栋'
+                      : '例如，145 平米独栋，三室两卫，有庭院，居家办公'
+                  }
                   onChange={(e) => {
                     reset();
                     setText(e.target.value);
@@ -244,19 +422,23 @@ export function FloorPlanPanel(props: { workspace: Workspace; apply: (proposal: 
                   value={gateway ? 'gateway' : 'local'}
                   onChange={(e) => {
                     reset();
+                    probe.current++;
+                    setChecking(false);
+                    setConnection('');
                     setGateway(e.target.value === 'gateway');
                   }}
                 >
                   <option value="local">离线解析</option>
                   <option value="gateway">DeepSeek 网关</option>
                 </select>
-                <button disabled={!text.trim() || busy} onClick={() => void generate(true)}>
+                <button disabled={!text.trim() || busy || checking} onClick={() => void generate(true)}>
                   按描述生成
                 </button>
               </div>
               <small>
+                {connection && <strong>{connection} · </strong>}
                 {gateway
-                  ? '仅向模型发送上方文字，请勿填写隐私或工程数据。'
+                  ? '模型将收到上方文字和公共住宅案例，请勿填写隐私或工程数据。'
                   : '离线识别中英文面积、卧室数、卫浴数及生活习惯。'}
               </small>
             </div>
@@ -267,7 +449,7 @@ export function FloorPlanPanel(props: { workspace: Workspace; apply: (proposal: 
                   <input
                     type="number"
                     min="50"
-                    max="260"
+                    max="240"
                     value={program.areaM2 || ''}
                     onChange={(e) => change({ areaM2: Number(e.target.value) })}
                   />
@@ -284,8 +466,12 @@ export function FloorPlanPanel(props: { workspace: Workspace; apply: (proposal: 
                 ))}
                 <label>
                   住宅类型
-                  <select value={program.buildingType}
-                    onChange={(e) => change({ buildingType: e.target.value as ResidentialProgram['buildingType'] })}>
+                  <select
+                    value={program.buildingType}
+                    onChange={(e) =>
+                      change({ buildingType: e.target.value as ResidentialProgram['buildingType'] })
+                    }
+                  >
                     {Object.entries(types).map(([k, v]) => (
                       <option key={k} value={k}>
                         {v}
@@ -315,28 +501,62 @@ export function FloorPlanPanel(props: { workspace: Workspace; apply: (proposal: 
               </button>
             </div>
           </div>
-          <div role="status">{busy ? '正在解析需求并求解轴网…' : message}</div>
+          <div role="status">{busy ? '正在拆解需求并校验房间尺度…' : message}</div>
+          {run?.gatewayFailed && (
+            <button
+              onClick={() => {
+                reset();
+                setGateway(false);
+                setConnection('');
+              }}
+            >
+              切换到离线解析
+            </button>
+          )}
+          {run?.program && !!run.assumptions?.length && (
+            <p className="fp-inference">
+              <strong>请核对推断项</strong> ·{' '}
+              {run.assumptions
+                .map(
+                  (k) =>
+                    ({
+                      areaM2: run.program!.areaM2 + ' ㎡',
+                      bedrooms: run.program!.bedrooms + ' 间卧室',
+                      bathrooms: run.program!.bathrooms + ' 间卫浴',
+                      buildingType: types[run.program!.buildingType],
+                      traits: run.program!.traits.map((t) => traitLabels[t]).join('、') || '未设生活偏好',
+                    })[k],
+                )
+                .join('、')}
+              。可修改上方参数后重新生成。
+            </p>
+          )}
           {run?.state === 'ready' && (
             <>
+              {run.program?.designReasoning && (
+                <DesignReasoning design={run.program.designReasoning} candidates={run.candidates} />
+              )}
               <div className="fp-note">
-                共 {run.candidates.length} 套 · 北向上，蓝线为窗，浅绿为室外空间。应用会替换当前户型、铺贴区与家具场景，可撤销。
+                共 {run.candidates.length} 套 ·
+                北向上，蓝线为窗，浅绿为室外空间。应用会替换当前户型、铺贴区与家具场景，可撤销。
               </div>
               <div className="fp-comparison">{compare(run.candidates)}</div>
               <div className="fp-results">
-                {run.candidates.map((c) => {
+                {run.candidates.map((c, i) => {
                   const { archetype: a, metrics: m } = c;
                   return (
                     <article key={c.plan.id}>
-                      <h3>
-                        {a.name}
-                      </h3>
+                      <h3>{run.program?.designReasoning && '方案 ' + (i + 1) + ' · '}{a.name}</h3>
                       <MiniPlan {...c} />
                       <dl>
                         {[
                           ['净面积', m.netAreaM2.toFixed(1) + ' ㎡'],
                           ['走廊率', percent(m.corridorRatio)],
                           ['采光率', percent(m.daylightRatio)],
-                          [c.courtyards[0]?.name === '檐廊' ? '檐廊' : '庭院', m.courtyardAreaM2.toFixed(1) + ' ㎡'],
+                          [
+                            c.courtyards[0]?.name === '檐廊' ? '檐廊' : '庭院',
+                            m.courtyardAreaM2.toFixed(1) + ' ㎡',
+                          ],
                         ].map(([label, value]) => (
                           <div key={label}>
                             <dt>{label}</dt>
@@ -344,7 +564,10 @@ export function FloorPlanPanel(props: { workspace: Workspace; apply: (proposal: 
                           </div>
                         ))}
                       </dl>
-                      <p>{c.strategy}</p>
+                      <p>
+                        {c.strategy}
+                        {c.audit.showerReserve && ' 客卫虚线区为淋浴预留。'}
+                      </p>
                       <small className="fp-source">{c.architecturalRationale.precedents.join(' / ')}</small>
                       <button
                         className="fp-primary"
@@ -376,7 +599,8 @@ export function FloorPlanPanel(props: { workspace: Workspace; apply: (proposal: 
                 })}
               </div>
               <small>
-                目标面积按套内净面积计算（误差 ±3% 内）。走廊率和采光率分别为过厅与玄关、有外窗房间占总净面积的比例。视线轴按共用房间的共轴门对计。
+                目标面积按套内净面积计算（误差 ±3%
+                内）。门厅、客厅与餐厅开放连通（靠家具分区），无门哑口接入独立走廊，所有卧室与客卫均由走廊进出。
               </small>
             </>
           )}

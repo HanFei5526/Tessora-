@@ -62,8 +62,13 @@ export function dragSharedWall(
       if (a[axis] !== b[axis]) {
         if (a[1 - axis] !== b[1 - axis] || Math.sign(v[axis] - u[axis]) !== Math.sign(b[axis] - a[axis])) return;
         const length = Math.abs(u[axis] - v[axis]);
-        if (length < 400) return;
         const previous = Math.abs(a[axis] - b[axis]);
+        // A segment between two T nodes is only part of a continuous
+        // wall. Protect the joint rather than imposing a whole-wall minimum.
+        const internal = w.axis.every(p => plan.walls.some(other =>
+          other.id !== w.id && other.axis.some(q => q.join() === p.join()) &&
+          other.axis[0][1-axis] === other.axis[1][1-axis]));
+        if (length < Math.min(previous, internal ? 200 : 400)) return;
         for (const o of [...plan.openings, ...(plan.windows ?? [])]) {
           if (o.wallId !== w.id) continue;
           const [l, r] = o.spanMm;

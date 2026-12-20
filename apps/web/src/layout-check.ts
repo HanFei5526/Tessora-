@@ -21,20 +21,31 @@ export function separation(a: Ring, b: Ring) {
 export function swings(p: FloorPlan, d: Details) {
   return p.walls.flatMap((w) =>
     holes(p, w, d)
-      .filter((o) => !o.pane)
+      .filter((o) => !o.pane && !o.id.startsWith('portal-'))
       .map((o) => {
         const [l, r] = o.spanMm,
           f = o.frame,
-          radius = r - l - 2 * f,
-          x = o.reverse ? r - f : l + f,
-          y = ((o.flip ? -1 : 1) * w.thickness) / 2;
+          width = r - l,
+          y = ((o.flip ? -1 : 1) * w.thickness) / 2,
+          sign = o.flip ? -1 : 1;
         const { point } = axis(w);
+        if (width >= 1600) {
+          const leaf = (width - 2 * f) / 2;
+          return [
+            point(l + f, y),
+            point(r - f, y),
+            point(r - f, y + sign * leaf),
+            point(l + f, y + sign * leaf),
+          ];
+        }
+        const radius = width - 2 * f,
+          x = o.reverse ? r - f : l + f;
         return [
           point(x, y),
           ...Array.from({ length: 19 }, (_, i) =>
             point(
               x + (o.reverse ? -1 : 1) * radius * Math.cos((i * Math.PI) / 36),
-              y + (o.flip ? -1 : 1) * radius * Math.sin((i * Math.PI) / 36),
+              y + sign * radius * Math.sin((i * Math.PI) / 36),
             ),
           ),
         ];

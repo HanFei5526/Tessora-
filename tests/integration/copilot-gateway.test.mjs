@@ -90,3 +90,70 @@ it('sends only the requirements in the floorplan provider user message', async (
   expect(JSON.parse(request.messages[1].content)).toEqual({text:'三居'});
   expect(request.messages[0].content).toContain('bedrooms');
 });
+
+it('accepts only known inference keys and rejects arbitrary provider notes or sensitive source text', async () => {
+  const program = {buildingType:'detached',areaM2:150,bedrooms:4,bathrooms:2,
+    traits:['work-from-home','courtyard'],assumptions:['bedrooms','bathrooms']};
+  const floorplanProgram = vi.fn(async () => program);
+  const base = await serve({adapter:{floorplanProgram}});
+  const post = text => fetch(base+'/api/copilot/floorplan-program',{
+    method:'POST',headers:{Origin:base,'Content-Type':'application/json'},body:JSON.stringify({text}),
+  });
+  for (const text of ['DEEPSEEK_API_KEY=local','项目编号 123','底图','(45,22)'])
+    expect((await post(text)).status).toBe(400);
+  expect(floorplanProgram).not.toHaveBeenCalled();
+  const text = '一家四口在家办公，150平带院';
+  expect(await (await post(text)).json()).toEqual({program});
+  for (const assumptions of [null,{},['walls'],['bedrooms','bedrooms'],['<script>'],[42]]) {
+    floorplanProgram.mockResolvedValueOnce({...program,assumptions});
+    expect(await (await post(text)).json()).toEqual({code:'invalid-response'});
+  }
+});
+
+it('injects matched public precedents into DeepSeek floorplan prompt and validates design guidance', async () => {
+  const fetcher = vi.fn(async () => Response.json({
+    choices: [{ finish_reason: 'stop', message: { content: '{"status":"clarification"}' } }],
+  }));
+  const adapter = createDeepSeekAdapter('key', fetcher);
+  await adapter.floorplanProgram(
+    { text: '一家四口带父母偶住，喜欢聚餐做饭，居家办公，155平带院独栋' },
+    new AbortController().signal,
+  );
+  const request = JSON.parse(fetcher.mock.calls[0][1].body);
+  expect(request.max_tokens).toBe(1100);
+  expect(JSON.parse(request.messages[1].content)).toEqual({
+    text: '一家四口带父母偶住，喜欢聚餐做饭，居家办公，155平带院独栋',
+  });
+  expect(request.messages[0].content).toContain('公共案例附录');
+  expect(request.messages[0].content).toContain('planDiagram');
+
+  const valid = {
+    buildingType: 'detached', areaM2: 155, bedrooms: 4, bathrooms: 2,
+    traits: ['courtyard', 'frequent-hosting', 'work-from-home'],
+    assumptions: ['bedrooms', 'bathrooms'],
+    preferredStrategy: 'detached-l-garden',
+    designReasoning: {
+      summary: '公私分翼，南向起居餐厨连花园，主卧南向套间。',
+      circulationPlan: '归家经北玄关入餐厨；家务北厨直连餐桌；私密卧室均单门进出。',
+      referencedPrecedents: ['Villa Mairea · L形半围南园与连续客餐厅', '二分宅 (Split House) · 双翼隔院分流'],
+      roomBudgetsM2: { master: 19, living: 28, dining: 20, kitchen: 11, secondaryBedroom: 12, study: 11, bathroom: 5 },
+    },
+  };
+  const floorplanProgram = vi.fn(async () => valid);
+  const base = await serve({ adapter: { floorplanProgram } });
+  const post = (text) => fetch(base + '/api/copilot/floorplan-program', {
+    method: 'POST', headers: { Origin: base, 'Content-Type': 'application/json' }, body: JSON.stringify({ text }),
+  });
+  expect(await (await post('155平带院独栋')).json()).toEqual({ program: valid });
+  for (const patch of [
+    { preferredStrategy: 'unknown-seed' },
+    { designReasoning: { ...valid.designReasoning, extra: 1 } },
+    { designReasoning: { ...valid.designReasoning, referencedPrecedents: [] } },
+    { designReasoning: { ...valid.designReasoning, roomBudgetsM2: {} } },
+    { designReasoning: { ...valid.designReasoning, roomBudgetsM2: { master: 2 } } },
+    { designReasoning: { ...valid.designReasoning, roomBudgetsM2: { garage: 20 } } },
+  ]) {
+    floorplanProgram.mockResolvedValueOnce({ ...valid, ...patch });
+    expect(await (await post('155平带院独栋')).json()).toEqual({ code: 'invalid-response' });
+  }
+});

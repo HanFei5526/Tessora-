@@ -64,6 +64,8 @@ export function decomposeResidentialProgram(input: ResidentialProgram | string):
   if (p.areaM2 === undefined || p.bedrooms === undefined || p.bathrooms === undefined)
     throw Error('请补充套内面积、卧室数和卫浴数。');
   const program: ResidentialProgram = {
+    ...(p.preferredStrategy && { preferredStrategy: p.preferredStrategy }),
+    ...(p.designReasoning && { designReasoning: p.designReasoning }),
     buildingType: p.buildingType ?? 'detached', areaM2: p.areaM2, bedrooms: p.bedrooms,
     bathrooms: p.bathrooms, traits: [...(p.traits ?? [])],
   };

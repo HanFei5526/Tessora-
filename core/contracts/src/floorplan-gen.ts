@@ -1,4 +1,4 @@
-import type { FloorPlan, Point, Polygon } from './model';
+import type { FloorPlan, Polygon } from './model';
 
 export type RoomRole = 'living' | 'bedroom' | 'bathroom' | 'study' | 'kitchen' | 'hall' | 'utility' | 'dining';
 export type LifestyleTrait =
@@ -11,7 +11,17 @@ export type LifestyleTrait =
   | 'work-from-home'
   | 'frequent-hosting';
 export type BuildingType = 'detached' | 'apartment';
+export type RoomBudgetKey = 'master' | 'living' | 'dining' | 'kitchen' | 'secondaryBedroom' | 'study' | 'bathroom';
 export interface ResidentialProgram {
+  readonly preferredStrategy?: 'detached-l-garden' | 'detached-u-courtyard' | 'detached-compact-villa'
+    | 'apt-balanced-through' | 'apt-compact-home';
+  readonly designReasoning?: {
+    readonly summary: string;
+    readonly circulationPlan: string;
+    readonly referencedPrecedents: readonly string[];
+    /** Net targets per room, not totals across repeated rooms. */
+    readonly roomBudgetsM2: Partial<Record<RoomBudgetKey, number>>;
+  };
   /** Target sum of interior room areas, excluding wall thickness. */
   readonly areaM2: number;
   readonly bedrooms: number;
@@ -19,17 +29,13 @@ export interface ResidentialProgram {
   readonly traits: readonly LifestyleTrait[];
   readonly buildingType: BuildingType;
 }
-export interface GridTrack {
-  readonly minMm: number;
-  readonly preferredMm: number;
-  readonly maxMm: number;
-}
+export type WingBox = readonly [x0: number, y0: number, x1: number, y1: number];
 export interface ArchetypeRoom {
   readonly id: string;
   readonly role: RoomRole;
   readonly name: string;
-  /** Zero-based grid cells, starting in the south-west. */
-  readonly cells: readonly Point[];
+  /** Non-overlapping wall-axis boxes in mm, south-west origin. */
+  readonly boxes: readonly WingBox[];
 }
 export interface MutablePartition {
   readonly between: readonly [string, string];
@@ -47,11 +53,11 @@ export interface PlanArchetype {
   readonly buildingType: BuildingType;
   readonly strategy: string;
   readonly precedents: readonly string[];
-  readonly voidCells: readonly Point[];
+  readonly bedroomRange: readonly [number, number];
+  readonly bathroomRange: readonly [number, number];
+  readonly gardens: readonly Polygon[];
   readonly rangeM2: readonly [number, number];
   readonly moduleMm: 50 | 100 | 300;
-  readonly columns: readonly GridTrack[];
-  readonly rows: readonly GridTrack[];
   readonly rooms: readonly ArchetypeRoom[];
   readonly partitions: readonly MutablePartition[];
   readonly openings: readonly ArchetypeOpening[];
@@ -76,7 +82,7 @@ export interface FloorPlanMetrics {
 }
 export type AxiomId = 'AX-1' | 'AX-2' | 'AX-3' | 'AX-4' | 'AX-5' | 'AX-6' | 'AX-7' | 'AX-8';
 export interface ProgramRequirement {
-  readonly key: Exclude<keyof ResidentialProgram, 'traits'> | LifestyleTrait;
+  readonly key: Exclude<keyof ResidentialProgram, 'traits' | 'preferredStrategy' | 'designReasoning'> | LifestyleTrait;
   readonly label: string;
 }
 export interface ProgramDecomposition {
@@ -87,7 +93,7 @@ export interface AxiomMatchPlan extends ProgramDecomposition {
   readonly axioms: readonly {
     readonly id: AxiomId;
     readonly name: string;
-    readonly level: 'hard' | 'priority' | 'standard';
+    readonly level: 'priority' | 'standard';
     readonly requirements: readonly ProgramRequirement['key'][];
     readonly directives: readonly string[];
     readonly precedents: readonly string[];
@@ -114,9 +120,11 @@ export interface CirculationSummary {
   readonly connected: boolean;
 }
 export interface ArchitecturalAudit {
-  readonly checks: Readonly<Record<AxiomId, boolean>>;
+  readonly checks: Readonly<Record<'site' | 'suite' | 'sleep' | 'day' | 'traffic' | 'privacy' | 'doors' | 'windows' | 'area' | 'routes', boolean>>;
   readonly bedroomDoors: Readonly<Record<string, number>>;
   readonly entranceBuffered: boolean;
+  /** Planning allowance only. No fixture or new wall is committed. */
+  readonly showerReserve?: WingBox;
   readonly swingCollisions: number;
   readonly fragmentedWindows: number;
   readonly furnitureFeasible: boolean;

@@ -164,12 +164,18 @@ export function joints(layers: readonly ZoneTileLayer[], p: FloorPlan, d: Detail
   );
 }
 export function release(root: T.Object3D) {
+  const owned = new Set<T.Texture>();
   root.traverse((o) => {
     if (o instanceof T.Mesh || o instanceof T.Line) {
       o.geometry.dispose();
-      o.userData.original?.map?.dispose();
+      const original = o.userData.original as T.MeshStandardMaterial | undefined;
+      if (original) {
+        for (const map of [original.map, original.normalMap, original.roughnessMap, original.metalnessMap, original.aoMap])
+          if (map) owned.add(map);
+      }
       o.userData.original?.dispose();
       for (const m of [o.material].flat()) m.dispose();
     }
   });
+  owned.forEach((texture) => texture.dispose());
 }

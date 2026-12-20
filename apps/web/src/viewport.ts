@@ -309,7 +309,10 @@ export function viewport(
                           body: '主体',
                           pillow: '枕头',
                           mattress: '床垫',
-                          blanket: '被褥',
+                          blanket: '搭毯',
+                          curtain: '床幔',
+                          wood: '木饰件',
+                          cane: '藤编',
                         } as Record<string, string>
                       )[m.material.name.split('__').at(-1)!] ??
                       '区域 ' + idx,

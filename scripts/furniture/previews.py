@@ -1,5 +1,6 @@
 """Run in Blender 4.5 with --background --factory-startup --python scripts/furniture/previews.py."""
 import bpy, json, math, sys
+import numpy as np
 from mathutils import Vector
 from pathlib import Path
 
@@ -20,11 +21,14 @@ try:
             scene.cycles.device = 'GPU'
 except TypeError:
     pass
+assert scene.cycles.device == 'GPU', 'OptiX device required'
+print('OptiX', [d.name for d in prefs.devices if d.use], flush=True)
 scene.cycles.samples = 8
 scene.render.use_persistent_data = True
-scene.view_settings.exposure = -0.83
+scene.view_settings.exposure = -0.91
 scene.cycles.max_bounces = 4
 scene.cycles.use_denoising = True
+scene.cycles.denoiser = 'OPTIX'
 scene.render.resolution_percentage = 100
 scene.render.resolution_x = 560
 scene.render.resolution_y = 420
@@ -32,13 +36,13 @@ scene.render.image_settings.file_format = 'JPEG'
 scene.render.image_settings.quality = 91
 scene.view_settings.view_transform = 'Khronos PBR Neutral'
 scene.world = bpy.data.worlds.new('Studio')
-scene.world.color = (.30,.30,.30)
+scene.world.color = (.19,.19,.19)
 bpy.ops.mesh.primitive_plane_add(size=200, location=(0,0,-.001))
 floor = bpy.context.object
 mat = bpy.data.materials.new('Porcelain')
 mat.diffuse_color=(.68,.67,.65,1)
 floor.data.materials.append(mat)
-for x,y,z,size,power in [(-3,-4,6,4,670),(4,-1,4,3,280),(1,3,5,3,490)]:
+for x,y,z,size,power in [(-4,-3,5,3.5,715),(4,-1,4,3,180),(1,3,5,3,530)]:
     bpy.ops.object.light_add(type='AREA',location=(x,y,z))
     light=bpy.context.object
     light.data.energy=power
@@ -51,7 +55,7 @@ camera.data.type='ORTHO'
 models = {}
 def load(key):
     if key not in models:
-        bpy.ops.import_scene.gltf(filepath=str(root / f'public/furniture/{key}.glb'), import_pack_images=True)
+        bpy.ops.import_scene.gltf(filepath=str(source / f'{key}.glb'), import_pack_images=True)
         meshes=[o.data for o in bpy.context.selected_objects if o.type=='MESH']
         for o in list(bpy.context.selected_objects):
             bpy.data.objects.remove(o,do_unlink=True)
@@ -59,7 +63,20 @@ def load(key):
     return models[key]
 
 only = sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else []
-for row in read('sets')+read('pieces'):
+work = Path('dist/atelier').resolve()
+detail = 'detail' in only
+source = work if detail or 'pilot' in only else root / 'public/furniture'
+focus = {
+    'sofa_bau':(-.57,-.06,.50,1.31), 'sofa_creme':(.51,-.03,.54,1.22),
+    'bed_creme':(.38,-.39,.55,1.55), 'sofa_line':(-.49,-.07,.48,1.32),
+    'sofa_ming':(.56,-.01,.48,1.39), 'bed_ming':(.08,-.13,1.03,2.74),
+    'club_creme':(0,0,.44,1.21), 'club_ming':(0,0,.52,1.01)
+}
+if detail:
+    scene.cycles.samples = 20
+    scene.render.resolution_x,scene.render.resolution_y = 1280,960
+    scene.render.image_settings.quality = 96
+for row in read('pieces')+read('sets'):
     if only and row['id'] not in only:
         continue
     group = 'items' in row
@@ -75,12 +92,23 @@ for row in read('sets')+read('pieces'):
             ob.rotation_euler.z=math.radians(item['angle'])
             objects.append(ob)
     bpy.context.view_layer.update()
-    pts=[rot.inverted()@(ob.matrix_world@v.co) for ob in objects for v in ob.data.vertices]
-    left,right=min(p.x for p in pts),max(p.x for p in pts)
-    lo,hi=min(p.y for p in pts),max(p.y for p in pts)
+    projected = []
+    for ob in objects:
+        vertices = np.empty(len(ob.data.vertices)*3,'f')
+        ob.data.vertices.foreach_get('co',vertices)
+        m = np.asarray(rot.inverted().to_matrix().to_4x4() @ ob.matrix_world)
+        projected.append(vertices.reshape(-1,3) @ m[:2,:3].T + m[:2,3])
+    points = np.vstack(projected)
+    left,lo = points.min(axis=0)
+    right,hi = points.max(axis=0)
     camera.data.ortho_scale=max(right-left,(hi-lo)*4/3)*1.17
     camera.location=rot@Vector(((left+right)/2,(lo+hi)/2,10))
-    scene.render.filepath=str(root/'public'/row['preview'][1:])
+    if detail:
+        x,y,z,camera.data.ortho_scale = focus[row['id']]
+        camera.location = Vector((x,y,z))+direction*10
+        scene.render.filepath = str(work/('detail-'+row['id']+'.jpg'))
+    else:
+        scene.render.filepath=str(source/(row['id']+'.jpg'))
     bpy.ops.render.render(write_still=True)
     for o in objects:
         bpy.data.objects.remove(o,do_unlink=True)

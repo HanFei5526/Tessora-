@@ -169,15 +169,22 @@ export function editor(
         mat = m.material as T.MeshStandardMaterial;
       mat.userData.appearance = binding;
       const white = whiteModel && m.userData.authored;
-      const map = white || binding !== undefined ? null : base.map;
-      if (mat.map !== map) {
-        mat.map = map;
-        mat.needsUpdate = true;
+      const overridden = white || binding !== undefined;
+      for (const channel of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap'] as const) {
+        if (channel !== 'map' && !m.userData.authored) continue;
+        const texture = overridden ? null : base[channel];
+        if (mat[channel] !== texture) {
+          mat[channel] = texture;
+          mat.needsUpdate = true;
+        }
+      }
+      if (m.userData.authored && mat instanceof T.MeshPhysicalMaterial && base instanceof T.MeshPhysicalMaterial) {
+        mat.sheen = overridden ? 0 : base.sheen;
       }
       if (white) mat.color.setHex(0xfcfcfc);
+      else if (typeof binding === 'object') mat.color.set(binding.baseColor);
+      else if (sample) mat.color.set(sample[1]);
       else mat.color.copy(base.color);
-      if (typeof binding === 'object') mat.color.set(binding.baseColor);
-      if (sample) mat.color.set(sample[1]);
       mat.roughness = white ? 1 : sample?.[2] ?? base.roughness;
       mat.metalness = white ? 0 : sample?.[3] ?? base.metalness;
       const chosen = selected.includes(slot.key);

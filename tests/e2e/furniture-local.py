@@ -92,24 +92,37 @@ with sync_playwright() as p:
           const result=[];
           for(const a of [...pieces,...sets]){
             const img=new Image();img.src=a.preview;await img.decode();
-            if(img.naturalWidth!==560) throw Error(a.id);
+            if(img.naturalWidth!==560||img.naturalHeight!==420) throw Error(a.id);
             if(!a.url)continue;
-            const {scene}=await new GLTFLoader().loadAsync(a.url);
+            const {scene,parser}=await new GLTFLoader().loadAsync(a.url);
+            const slots=parser.json.materials.map(m=>m.name);
+            if(JSON.stringify(slots)!==JSON.stringify(a.slots))throw Error(a.id+' slot order');
             const bounds=new T.Box3().setFromObject(scene,true);
             const size=bounds.getSize(new T.Vector3()).multiplyScalar(1000);
             const center=bounds.getCenter(new T.Vector3()).multiplyScalar(1000);
             const deviation=Math.max(...[size.x-a.w,size.z-a.d,size.y-a.h,center.x,center.z,bounds.min.y*1000].map(Math.abs));
-            let count=0;
+            let count=0, sheen=0, textured=0;
+            const textures=new Set();
             scene.traverse(m=>{
               if(!m.isMesh)return;
               const g=m.geometry;
               count+=g.index.count/3;
               if(!g.attributes.uv||!g.attributes.normal||!a.slots.includes(m.material.name))throw Error(a.id);
               for(const attr of Object.values(g.attributes))if(!attr.array.every(Number.isFinite))throw Error(a.id);
-              g.dispose();m.material.map?.dispose();m.material.dispose();
+              const mat=m.material;
+              if(mat.map) {
+                if(!mat.normalMap||!mat.roughnessMap)throw Error(a.id+' missing PBR channel');
+                textured++;
+              }
+              if(mat.sheen>0 && mat.sheenRoughness>0 && mat.sheenColor.getHex()>0)sheen++;
+              for(const v of Object.values(mat))if(v?.isTexture)textures.add(v);
+              g.dispose();mat.dispose();
             });
             if(!(deviation<0.02)||count!==a.triangles)throw Error(a.id+': '+deviation+' '+count);
-            result.push({id:a.id,deviation,count});
+            for(const t of textures)t.dispose();
+            if(/^(sofa|bed|chair|club|chaise|stool|bench).*_(line|creme|ming)$/.test(a.id)&&!sheen)
+              throw Error(a.id+' missing fabric sheen');
+            result.push({id:a.id,deviation,count,sheen,textured});
           }
           return result;
         }""")

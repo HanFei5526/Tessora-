@@ -1,18 +1,18 @@
 /* Tessora Design System — Frosted Architectural Daylight Glass */
 :root {
-  --bg: #fbfbfd;
-  --canvas: #f3f4f7;
-  --canvas-dot: rgb(15 23 42 / 9%);
+  --bg: #ffffff;
+  --canvas: #ffffff;
+  --canvas-dot: transparent;
   --surface: #ffffff;
-  --surface-glass: rgb(255 255 255 / 66%);
-  --surface-glass-strong: rgb(255 255 255 / 80%);
-  --surface-card: rgb(255 255 255 / 54%);
-  --surface-control: rgb(255 255 255 / 74%);
-  --surface-subtle: rgb(15 23 42 / 4%);
-  --border: rgb(15 23 42 / 6%);
-  --border-strong: rgb(15 23 42 / 11%);
-  --border-glass: rgb(255 255 255 / 76%);
-  --glass-highlight: inset 0 1px 0 rgb(255 255 255 / 85%), inset 0 0 0 0.5px rgb(255 255 255 / 48%);
+  --surface-glass: linear-gradient(165deg, rgb(255 255 255 / 80%) 0%, rgb(244 247 251 / 72%) 100%);
+  --surface-glass-strong: linear-gradient(165deg, rgb(255 255 255 / 88%) 0%, rgb(245 248 252 / 82%) 100%);
+  --surface-card: rgb(255 255 255 / 62%);
+  --surface-control: rgb(255 255 255 / 82%);
+  --surface-subtle: rgb(15 23 42 / 4.5%);
+  --border: rgb(15 23 42 / 8%);
+  --border-strong: rgb(15 23 42 / 14%);
+  --border-glass: rgb(15 23 42 / 9%);
+  --glass-highlight: inset 0 1px 0 rgb(255 255 255 / 95%), inset 0 0 0 1px rgb(255 255 255 / 55%);
 
   --text-primary: #26292e;
   --text-secondary: #585d66;
@@ -35,9 +35,9 @@
   --radius-md: 12px;
   --radius-lg: 18px;
 
-  --shadow-sm: 0 1px 3px rgb(15 23 42 / 4%);
-  --shadow-float: 0 12px 32px rgb(15 23 42 / 6%), 0 2px 6px rgb(15 23 42 / 3%), var(--glass-highlight);
-  --shadow-menu: 0 18px 44px rgb(15 23 42 / 10%), 0 4px 10px rgb(15 23 42 / 4%), var(--glass-highlight);
+  --shadow-sm: 0 2px 6px rgb(15 23 42 / 5%);
+  --shadow-float: 0 14px 36px rgb(15 23 42 / 9%), 0 3px 10px rgb(15 23 42 / 5%), var(--glass-highlight);
+  --shadow-menu: 0 18px 44px rgb(15 23 42 / 12%), 0 4px 12px rgb(15 23 42 / 5%), var(--glass-highlight);
 
   --ease-out-expo: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-in-exit: cubic-bezier(0.4, 0, 1, 1);
@@ -47,10 +47,10 @@
   --transition-fast: var(--dur-micro) var(--ease-out-expo);
 
   --drawing-paper: #ffffff;
-  --drawing-edge: #7c8594;
-  --drawing-wall: #3a424e;
-  --drawing-element: #e3e7ee;
-  --drawing-threshold: #eef2f6;
+  --drawing-edge: #60646b;
+  --drawing-wall: #5c6066;
+  --drawing-element: #e5e8ed;
+  --drawing-threshold: #f4f6f8;
   --drawing-tile: #e5ebf2;
   --drawing-joint: #7c8798;
   --drawing-diagnostic: #b85c28;
@@ -333,12 +333,8 @@ input[type="number"], .space-facts dd, .material-totals dd, .candidate-kpis dd, 
   position: absolute;
   inset: 0;
   overflow: hidden;
-  background-color: var(--canvas);
-  background-image:
-    radial-gradient(var(--canvas-dot) 1px, transparent 1px),
-    radial-gradient(circle at 18% 16%, rgb(219 231 244 / 45%), transparent 46%),
-    radial-gradient(circle at 82% 84%, rgb(228 232 240 / 48%), transparent 48%);
-  background-size: 20px 20px, 100% 100%, 100% 100%;
+  background-color: #ffffff;
+  background-image: none;
 }
 .plan { width: 100%; height: 100%; touch-action: none; display: block; }
 .plan.drawing { cursor: crosshair; }

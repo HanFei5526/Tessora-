@@ -91,8 +91,8 @@ function renderStair(room: Room, plan: FloorPlan) {
     const turnY = enterFromSouth ? ly + lh - turnLandH / 2 : ly + turnLandH / 2;
     const arrowTipY = enterFromSouth ? runY1 - 120 : runY0 + 120;
     return (
-      <g key={'fix-' + room.id} stroke="#7c7e82" fill="none">
-        <rect x={lx} y={-(ly + lh)} width={lw} height={lh} fill="#faf9f6" />
+      <g key={'fix-' + room.id} stroke="#9aa0a8" fill="none">
+        <rect x={lx} y={-(ly + lh)} width={lw} height={lh} fill="#ffffff" />
         <line x1={midX - gap / 2} y1={-runY0} x2={midX - gap / 2} y2={-runY1} />
         <line x1={midX + gap / 2} y1={-runY0} x2={midX + gap / 2} y2={-runY1} />
         {treads.map((ty, i) => (
@@ -151,8 +151,8 @@ function renderStair(room: Room, plan: FloorPlan) {
   const turnX = enterFromWest ? lx + lw - turnLandW / 2 : lx + turnLandW / 2;
   const arrowTipX = enterFromWest ? runX1 - 120 : runX0 + 120;
   return (
-    <g key={'fix-' + room.id} stroke="#7c7e82" fill="none">
-      <rect x={lx} y={-(ly + lh)} width={lw} height={lh} fill="#faf9f6" />
+    <g key={'fix-' + room.id} stroke="#9aa0a8" fill="none">
+      <rect x={lx} y={-(ly + lh)} width={lw} height={lh} fill="#ffffff" />
       <line x1={runX0} y1={-(midY - gap / 2)} x2={runX1} y2={-(midY - gap / 2)} />
       <line x1={runX0} y1={-(midY + gap / 2)} x2={runX1} y2={-(midY + gap / 2)} />
       {treads.map((tx, i) => (
@@ -218,32 +218,36 @@ function renderKitchen(room: Room, plan: FloorPlan, doorSwings: ReturnType<typeo
     cy = (by0 + by1) / 2;
 
   return (
-    <g key={'fix-' + room.id} stroke="#7c7e82" fill="none">
+    <g key={'fix-' + room.id} stroke="#9aa0a8" fill="none">
       {/* Main kitchen counter */}
-      <rect x={bx0} y={-by1} width={bw} height={bh} fill="#faf9f6" />
+      <rect x={bx0} y={-by1} width={bw} height={bh} fill="#ffffff" />
       {vertical ? (
         <>
           {/* Double-bowl sink near top */}
-          <rect x={bx0 + 70} y={-(by1 - 220)} width={bw - 140} height={680} rx={36} fill="white" />
+          <rect x={bx0 + 70} y={-(by1 - 220)} width={bw - 140} height={680} rx={36} fill="#ffffff" />
           <rect x={bx0 + 115} y={-(by1 - 265)} width={bw - 230} height={270} rx={24} />
           <rect x={bx0 + 115} y={-(by1 - 575)} width={bw - 230} height={270} rx={24} />
           <circle cx={cx} cy={-(by1 - 400)} r={24} />
           <circle cx={cx} cy={-(by1 - 710)} r={24} />
-          {/* 2-burner stove near lower half */}
-          <rect x={bx0 + 85} y={-(by0 + 960)} width={bw - 170} height={680} rx={28} fill="white" />
-          <circle cx={cx} cy={-(by0 + 780)} r={115} />
-          <circle cx={cx} cy={-(by0 + 780)} r={55} />
-          <circle cx={cx} cy={-(by0 + 460)} r={100} />
-          <circle cx={cx} cy={-(by0 + 460)} r={48} />
+          {/* 4-burner stove near lower half */}
+          <rect x={bx0 + 85} y={-(by0 + 960)} width={bw - 170} height={680} rx={28} fill="#ffffff" />
+          <circle cx={cx - 95} cy={-(by0 + 780)} r={74} />
+          <circle cx={cx + 95} cy={-(by0 + 780)} r={60} />
+          <circle cx={cx - 95} cy={-(by0 + 460)} r={60} />
+          <circle cx={cx + 95} cy={-(by0 + 460)} r={74} />
         </>
       ) : (
         <>
-          <rect x={bx0 + 220} y={-(by1 - 70)} width={680} height={bh - 140} rx={36} fill="white" />
+          <rect x={bx0 + 220} y={-(by1 - 70)} width={680} height={bh - 140} rx={36} fill="#ffffff" />
+          <rect x={bx0 + 265} y={-(by1 - 115)} width={270} height={bh - 230} rx={24} />
+          <rect x={bx0 + 575} y={-(by1 - 115)} width={270} height={bh - 230} rx={24} />
           <circle cx={bx0 + 400} cy={-cy} r={24} />
-          <circle cx={bx0 + 720} cy={-cy} r={24} />
-          <rect x={bx1 - 900} y={-(by1 - 85)} width={680} height={bh - 170} rx={28} fill="white" />
-          <circle cx={bx1 - 720} cy={-cy} r={105} />
-          <circle cx={bx1 - 400} cy={-cy} r={95} />
+          <circle cx={bx0 + 710} cy={-cy} r={24} />
+          <rect x={bx1 - 900} y={-(by1 - 85)} width={680} height={bh - 170} rx={28} fill="#ffffff" />
+          <circle cx={bx1 - 710} cy={-(cy + 95)} r={72} />
+          <circle cx={bx1 - 410} cy={-(cy + 95)} r={58} />
+          <circle cx={bx1 - 710} cy={-(cy - 95)} r={58} />
+          <circle cx={bx1 - 410} cy={-(cy - 95)} r={72} />
         </>
       )}
     </g>
@@ -329,12 +333,20 @@ function renderBathroom(room: Room, plan: FloorPlan, doorSwings: ReturnType<type
   );
 
   return (
-    <g key={'fix-' + room.id} stroke="#7c7e82" fill="none">
-      {/* Glass shower enclosure */}
-      <rect x={sx0} y={-sy1} width={sx1 - sx0} height={sy1 - sy0} fill="#edf6f4" />
-      <line x1={sx0} y1={-sy0} x2={sx1} y2={-sy1} strokeDasharray="65 45" stroke="#99b3ae" />
-      <line x1={sx0} y1={-sy1} x2={sx1} y2={-sy0} strokeDasharray="65 45" stroke="#99b3ae" />
-      <circle cx={(sx0 + sx1) / 2} cy={-(sy0 + sy1) / 2} r={34} fill="white" />
+    <g key={'fix-' + room.id} stroke="#9aa0a8" fill="none">
+      {/* Crisp monochrome architectural shower tray (pure white fill) */}
+      <rect x={sx0} y={-sy1} width={sx1 - sx0} height={sy1 - sy0} fill="#ffffff" />
+      <rect
+        x={sx0 + 55}
+        y={-(sy1 - 55)}
+        width={Math.max(100, sx1 - sx0 - 110)}
+        height={Math.max(100, sy1 - sy0 - 110)}
+        rx={28}
+        fill="#ffffff"
+        stroke="#b4bac2"
+      />
+      <line x1={sx0 + 60} y1={-(sy0 + 60)} x2={sx0 + 210} y2={-(sy0 + 210)} stroke="#c2c7cf" />
+      <circle cx={sx0 + 210} cy={-(sy0 + 210)} r={34} fill="#ffffff" stroke="#9aa0a8" />
       {/* Vanity & basin */}
       {vanity && (
         <g>

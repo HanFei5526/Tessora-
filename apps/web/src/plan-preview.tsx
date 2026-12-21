@@ -176,13 +176,15 @@ export function PlanPreview({
     ...underlayPoly,
   ]);
   const [baseX, baseY, baseWidth, baseHeight] = parseViewBox(autoBoxStr);
-  const activeBox = customBox ?? [baseX - baseWidth * .28, baseY - baseHeight * .25,
-    baseWidth * 1.56, baseHeight * 1.5] as [number, number, number, number];
+  const padX = paper ? 0.44 : 0.28;
+  const padY = paper ? 0.30 : 0.25;
+  const activeBox = customBox ?? [baseX - baseWidth * padX, baseY - baseHeight * padY,
+    baseWidth * (1 + 2 * padX), baseHeight * (1 + 2 * padY)] as [number, number, number, number];
   useEffect(() => {
     if (!zoomStep || zoomStep.id === 0) return;
     setCustomBox(current => {
-      const [vx, vy, vw, vh] = current ?? [baseX - baseWidth * .28, baseY - baseHeight * .25,
-        baseWidth * 1.56, baseHeight * 1.5];
+      const [vx, vy, vw, vh] = current ?? [baseX - baseWidth * padX, baseY - baseHeight * padY,
+        baseWidth * (1 + 2 * padX), baseHeight * (1 + 2 * padY)];
       const nextW = Math.max(200, Math.min(200000, vw * zoomStep.factor));
       const nextH = Math.max(200, Math.min(200000, vh * zoomStep.factor));
       return [vx + (vw - nextW) / 2, vy + (vh - nextH) / 2, nextW, nextH];

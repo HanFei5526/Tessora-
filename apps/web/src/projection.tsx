@@ -21,8 +21,8 @@ export function Projection({
       transform={`translate(${i.x} ${-i.y}) rotate(${-i.angle}) scale(${i.scale*(i.factors?.[0]??1)} ${i.scale*(i.factors?.[1]??1)}) translate(${-w / 2} ${-d / 2})`}
       onPointerDown={onStart}
       className="furnish" data-item={i.id}
-      stroke={active ? '#1675ad' : '#858688'}
-      fill="white"
+      stroke={active ? '#1675ad' : '#9ca2aa'}
+      fill="#ffffff"
       pointerEvents={onStart ? 'auto' : 'none'}
     >
       {['lamp', 'stool'].includes(a) ? (
@@ -53,11 +53,12 @@ export function Projection({
       )}
       {a === 'bed' && (
         <>
-          {rect(0, 0, w, d * 0.07)}
-          {rect(w * 0.04, d * 0.08, w * 0.45, d * 0.22, 88)}
-          {rect(w * 0.51, d * 0.08, w * 0.45, d * 0.22, 88)}
-          {rect(0, d * 0.31, w, d * 0.69, 55)}
-          {rect(0, d * 0.31, w, d * 0.11, 34)}
+          {rect(0, 0, w, d * 0.06, 12)}
+          {rect(w * 0.05, d * 0.08, w * 0.43, d * 0.21, 70)}
+          {rect(w * 0.52, d * 0.08, w * 0.43, d * 0.21, 70)}
+          {rect(0, d * 0.31, w, d * 0.69, 32)}
+          <path d={`M0 ${d * 0.43} H${w * 0.68} L${w} ${d * 0.31}`} />
+          <path d={`M${w * 0.68} ${d * 0.43} L${w * 0.72} ${d * 0.31}`} />
         </>
       )}
       {chair && (
@@ -65,7 +66,28 @@ export function Projection({
           d={`M0 ${d * 0.23} Q${w / 2} ${-d * 0.15} ${w} ${d * 0.23}V${d * 0.34} Q${w / 2} ${-d * 0.04} 0 ${d * 0.34}Z`}
         />
       )}
-      {['case', 'night', 'nightstand', 'desk', 'cabinet', 'tvunit', 'wardrobe', 'console', 'shelf'].includes(a)
+      {['wardrobe', 'cabinet'].includes(a) && (() => {
+        const count = Math.max(3, Math.min(10, Math.floor(w / 220)));
+        return (
+          <>
+            <line x1={w * 0.08} y1={d * 0.5} x2={w * 0.92} y2={d * 0.5} />
+            {Array.from({ length: count }, (_, idx) => {
+              const hx = w * (0.14 + (0.72 * idx) / Math.max(1, count - 1));
+              return (
+                <line
+                  key={idx}
+                  x1={hx - w * 0.03}
+                  y1={d * 0.22}
+                  x2={hx + w * 0.03}
+                  y2={d * 0.78}
+                  stroke="#bcc1c9"
+                />
+              );
+            })}
+          </>
+        );
+      })()}
+      {['case', 'night', 'nightstand', 'desk', 'tvunit', 'console', 'shelf'].includes(a)
         && rect(w * .08, d * .84, w * .84, d * .12)}
       {['coffee', 'dining', 'table', 'tray', 'rug'].includes(a)
         && rect(w * .08, d * .08, w * .84, d * .84)}

@@ -163,6 +163,11 @@
   width: 100%;
   height: clamp(165px, 24vh, 250px);
   margin: 10px 0;
+  background: #ffffff;
+  border-radius: 6px;
+}
+.fp-results svg .furniture-facing {
+  display: none;
 }
 .fp-results dl {
   margin: 0;

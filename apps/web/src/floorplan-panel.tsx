@@ -56,66 +56,74 @@ function compare(candidates: readonly FloorPlanProposal[]) {
   );
 }
 
-function PlanLabel({ boundary, name, garden }: { boundary: Polygon; name: string; garden?: boolean }) {
-  // Fit the entire label rectangle, including its height, inside a net polygon.
-  const boxes = clearRectangles(boundary);
-  const size = (b: (typeof boxes)[number]) => Math.min((b.w - 240) / (name.length * 1.1), (b.h - 240) / 1.3);
-  const box = boxes.sort((a, b) => size(b) - size(a) || b.w * b.h - a.w * a.h)[0];
-  if (!box || size(box) <= 0) return null;
+function ringAreaM2(outer: Polygon['outer']) {
   return (
-    <text
-      x={box.x + box.w / 2}
-      y={-box.y - box.h / 2}
-      textAnchor="middle"
-      dominantBaseline="central"
-      fill={garden ? '#305b3e' : 'currentColor'}
-      fontSize={Math.min(535, size(box))}
-    >
-      {name}
-    </text>
+    Math.abs(
+      outer.reduce((s, [x, y], i) => {
+        const [a, b] = outer[(i + 1) % outer.length];
+        return s + x * b - y * a;
+      }, 0) / 2,
+    ) / 1e6
   );
 }
 
-function MiniPlan({ plan, archetype, courtyards, details, audit }: FloorPlanProposal) {
-  const shower = audit.showerReserve;
+function PlanLabel({ boundary, name, garden }: { boundary: Polygon; name: string; garden?: boolean }) {
+  // Fit the entire label rectangle, including its height, inside a net polygon.
+  const boxes = clearRectangles(boundary);
+  const size = (b: (typeof boxes)[number]) => Math.min((b.w - 220) / (name.length * 1.12), (b.h - 220) / 2.2);
+  const box = boxes.sort((a, b) => size(b) - size(a) || b.w * b.h - a.w * a.h)[0];
+  if (!box || size(box) <= 0) return null;
+  const fs = Math.min(460, Math.max(220, size(box)));
+  const cx = box.x + box.w / 2;
+  const cy = -box.y - box.h / 2;
+  const m2 = ringAreaM2(boundary.outer);
+  return (
+    <g
+      textAnchor="middle"
+      dominantBaseline="central"
+      paintOrder="stroke"
+      stroke="#ffffff"
+      strokeWidth={Math.round(fs * 0.28)}
+      strokeLinejoin="round"
+    >
+      <text x={cx} y={garden ? cy : cy - fs * 0.56} fill={garden ? '#305b3e' : '#1f2329'} fontWeight={600} fontSize={fs}>
+        {name}
+      </text>
+      {!garden && (
+        <text x={cx} y={cy + fs * 0.56} fill="#3a4048" fontSize={fs * 0.84}>
+          {m2.toFixed(1)} m²
+        </text>
+      )}
+    </g>
+  );
+}
+
+function MiniPlan({ plan, archetype, courtyards, details }: FloorPlanProposal) {
   const { w, h } = bounds([...plan.walls.flatMap((w) => w.axis), ...courtyards.flatMap((c) => c.boundary.outer)]);
   const roles = Object.fromEntries(archetype.rooms.map((r) => [r.id, r.role]));
   const items = furnishFloorPlan(plan, details, roles);
   return (
     <svg
-      viewBox={[-300, -h - 300, w + 600, h + 600].join(' ')}
+      viewBox={[-340, -h - 340, w + 680, h + 680].join(' ')}
       role="img"
       aria-label={archetype.name + '平面图，北向上'}
+      style={{ background: '#ffffff' }}
     >
       <g transform="scale(1,-1)">
         {courtyards.map((c, i) => (
-          <polygon key={i} points={c.boundary.outer.join(' ')} fill="#ddefd9" />
+          <polygon key={i} points={c.boundary.outer.join(' ')} fill="#f3f6f1" stroke="#b9c3b6" strokeWidth={30} />
         ))}
         {plan.rooms.map((r) => (
-          <polygon
-            key={r.id}
-            points={r.boundary.outer.join(' ')}
-            fill={
-              r.id === 'L'
-                ? 'var(--accent-soft)'
-                : archetype.rooms.find((v) => v.id === r.id)?.role === 'bathroom'
-                  ? '#e2eeeb'
-                  : '#f5f4f0'
-            }
-          />
+          <polygon key={r.id} points={r.boundary.outer.join(' ')} fill="#ffffff" />
         ))}
-        {shower && (
-          <rect
-            x={shower[0]}
-            y={shower[1]}
-            width={shower[2] - shower[0]}
-            height={shower[3] - shower[1]}
-            fill="#c4e1dc"
-            stroke="#508e85"
-            strokeWidth="32"
-            strokeDasharray="100 65"
-          />
-        )}
+      </g>
+      <g>
+        <PlanFixtures plan={plan} details={details} />
+        {items.map((item) => (
+          <Projection key={item.id} item={item} />
+        ))}
+      </g>
+      <g transform="scale(1,-1)">
         {plan.walls.map(({ id, axis: [a, b], thickness }) => (
           <line
             key={id}
@@ -123,7 +131,7 @@ function MiniPlan({ plan, archetype, courtyards, details, audit }: FloorPlanProp
             y1={a[1]}
             x2={b[0]}
             y2={b[1]}
-            stroke="currentColor"
+            stroke="#5c6066"
             strokeWidth={thickness}
             strokeLinecap="square"
           />
@@ -152,41 +160,45 @@ function MiniPlan({ plan, archetype, courtyards, details, audit }: FloorPlanProp
           const rightTip = point(o.spanMm[1] - f, normal + sign * leaf);
           const midClosed = point((o.spanMm[0] + o.spanMm[1]) / 2, normal);
           return (
-            <g key={o.id} stroke="white" strokeWidth={host.thickness + 20}>
+            <g key={o.id} stroke="#ffffff" strokeWidth={host.thickness + 24}>
               <line x1={x} y1={y} x2={u} y2={v} />
               {!('sillMm' in o) && !isPortal && !doubleLeaf && (
-                <g fill="none" stroke="currentColor">
-                  <path d={['M', pivot, 'L', tip].join(' ')} strokeWidth={55} />
+                <g fill="none">
+                  <path d={['M', pivot, 'L', tip].join(' ')} stroke="#7d838b" strokeWidth={46} />
                   <path
                     d={['M', tip, 'A', radius, radius, 0, 0, !!d?.reverse !== !!d?.flip ? 1 : 0, closed].join(' ')}
-                    strokeWidth={28}
-                    opacity={0.65}
+                    stroke="#a0a6af"
+                    strokeWidth={26}
                   />
                 </g>
               )}
               {doubleLeaf && (
-                <g fill="none" stroke="currentColor">
-                  <path d={['M', leftPivot, 'L', leftTip, 'M', rightPivot, 'L', rightTip].join(' ')} strokeWidth={55} />
+                <g fill="none">
+                  <path
+                    d={['M', leftPivot, 'L', leftTip, 'M', rightPivot, 'L', rightTip].join(' ')}
+                    stroke="#7d838b"
+                    strokeWidth={46}
+                  />
                   <path
                     d={[
                       'M', leftTip, 'A', leaf, leaf, 0, 0, d?.flip ? 1 : 0, midClosed,
                       'M', rightTip, 'A', leaf, leaf, 0, 0, d?.flip ? 0 : 1, midClosed,
                     ].join(' ')}
-                    strokeWidth={28}
-                    opacity={0.65}
+                    stroke="#a0a6af"
+                    strokeWidth={26}
                   />
                 </g>
               )}
-              {'sillMm' in o && <line x1={x} y1={y} x2={u} y2={v} stroke="var(--accent)" strokeWidth={85} />}
+              {'sillMm' in o && (
+                <g>
+                  <line x1={x} y1={y} x2={u} y2={v} stroke="#737880" strokeWidth={host.thickness + 34} />
+                  <line x1={x} y1={y} x2={u} y2={v} stroke="#ffffff" strokeWidth={host.thickness - 24} />
+                  <line x1={x} y1={y} x2={u} y2={v} stroke="#7b8088" strokeWidth={28} />
+                </g>
+              )}
             </g>
           );
         })}
-      </g>
-      <g opacity={0.82}>
-        <PlanFixtures plan={plan} details={details} />
-        {items.map((item) => (
-          <Projection key={item.id} item={item} />
-        ))}
       </g>
       {plan.rooms.map((r) => (
         <PlanLabel key={r.id} name={r.name ?? r.id} boundary={r.boundary} />
@@ -575,7 +587,7 @@ export function FloorPlanPanel(props: { workspace: Workspace; apply: (proposal: 
               )}
               <div className="fp-note">
                 共 {run.candidates.length} 套 ·
-                北向上，蓝线为窗，浅绿为室外空间。应用会替换当前户型、铺贴区与家具场景，可撤销。
+                北向上，双线白框为窗，浅绿为室外空间。应用会替换当前户型、铺贴区与家具场景，可撤销。
               </div>
               <div className="fp-comparison">{compare(run.candidates)}</div>
               <div className="fp-results">

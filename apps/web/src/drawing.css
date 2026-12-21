@@ -1,10 +1,15 @@
 .plan.paper {
-  background: white !important;
+  background: #ffffff !important;
 }
 .plan.paper .room:not(.selected) {
-  fill: transparent !important;
-  stroke: #777 !important;
-  stroke-width: 0.8px;
+  fill: #ffffff !important;
+  stroke: transparent !important;
+  stroke-width: 0;
+}
+.plan.paper .room.selected {
+  fill: rgb(72 105 180 / 4.5%) !important;
+  stroke: var(--accent) !important;
+  stroke-width: 1.6px;
 }
 .plan.paper .wall.selected,
 .plan.paper .wall.hovered {
@@ -16,8 +21,8 @@
   stroke: transparent !important;
 }
 .plan.paper .element:not(.selected) {
-  fill: #555;
-  stroke: #222;
+  fill: #5e6268;
+  stroke: #484b50;
 }
 .plan.paper .tiles,
 .plan.paper .zone-boundary {
@@ -27,6 +32,9 @@
 .plan-fixtures * {
   vector-effect: non-scaling-stroke;
   stroke-width: 0.65px;
+}
+.plan:not(.layout-mode) .furnish .furniture-facing {
+  display: none;
 }
 .furnish .furniture-facing {
   stroke-width: 0.55px;
@@ -38,27 +46,54 @@
 .paper-lines * {
   vector-effect: non-scaling-stroke;
 }
-.paper-lines path {
-  stroke-width: 0.8px;
+.paper-lines path,
+.paper-lines rect,
+.paper-lines line {
+  stroke-width: 0.78px;
 }
 .paper-lines .cut {
-  stroke: #222;
-  fill: #56585b;
-  stroke-width: 1.55px;
+  stroke: #4a4e54;
+  fill: #5e6268;
+  stroke-width: 0.95px;
+  stroke-linejoin: miter;
+}
+.paper-lines .dim-line,
+.paper-lines .dim-ext {
+  stroke: #5b616a;
+  stroke-width: 0.68px;
+}
+.paper-lines .dim-arrow {
+  fill: #3d424a;
+  stroke: none;
 }
 .paper-lines text {
-  fill: #353638;
-  stroke: white;
-  stroke-width: 3px;
+  fill: #1f2329;
+  stroke: #ffffff;
+  stroke-width: 3.5px;
   paint-order: stroke;
+  stroke-linejoin: round;
   font-variant-numeric: tabular-nums;
+}
+.paper-lines .room-label-name {
+  fill: #1b1f24;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.paper-lines .room-label-area {
+  fill: #353a42;
+  font-weight: 400;
+}
+.paper-lines .dim-text {
+  fill: #242930;
+  font-weight: 400;
+  stroke-width: 3px;
 }
 @media print {
   .paper-lines .cut {
-    stroke-width: 0.45mm;
+    stroke-width: 0.35mm;
   }
   .paper-lines path {
-    stroke-width: 0.18mm;
+    stroke-width: 0.16mm;
   }
   .plan .snap-overlay,
   .plan .vertex,

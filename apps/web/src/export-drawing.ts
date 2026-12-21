@@ -7,7 +7,7 @@ export function exportDrawing() {
   const svg = document.createElementNS(ns, 'svg');
   const style = document.createElementNS(ns, 'style');
   style.textContent =
-    'svg{background:white;font-family:sans-serif}path,rect,circle,text{vector-effect:non-scaling-stroke;stroke-width:.18mm}.cut,.element{fill:#56585b;stroke:#222;stroke-width:.45mm}.room{fill:none;stroke:#888}.furnish *{stroke-width:.2mm}text{fill:#333;stroke:white;stroke-width:.65mm;paint-order:stroke}';
+    'svg{background:white;font-family:sans-serif}path,rect,circle,line,text{vector-effect:non-scaling-stroke;stroke-width:.16mm}.cut,.element{fill:#5e6268;stroke:#4a4e54;stroke-width:.32mm}.room{fill:#ffffff;stroke:none}.furnish *,.plan-fixtures *{stroke-width:.16mm}.dim-arrow{fill:#3d424a;stroke:none}text{fill:#1f2329;stroke:white;stroke-width:.65mm;paint-order:stroke}.room-label-name{font-weight:600}';
   svg.append(style);
   const boxes = [sheet.getBBox()];
   for (const path of Array.from(source.querySelectorAll<SVGPathElement>('path.room,path.element'))) {

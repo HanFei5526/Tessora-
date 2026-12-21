@@ -120,7 +120,9 @@ it('injects matched public precedents into DeepSeek floorplan prompt and validat
     new AbortController().signal,
   );
   const request = JSON.parse(fetcher.mock.calls[0][1].body);
-  expect(request.max_tokens).toBe(2000);
+  expect(request.model).toBe('deepseek-chat');
+  expect(request.thinking).toEqual({ type: 'enabled' });
+  expect(request.max_tokens).toBe(16000);
   expect(JSON.parse(request.messages[1].content)).toEqual({
     text: '一家四口带父母偶住，喜欢聚餐做饭，居家办公，155平带院独栋',
   });

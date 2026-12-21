@@ -13,8 +13,8 @@ import { recommend } from '../../apps/web/src/composition';
 
 const base: ResidentialProgram = { buildingType: 'detached', areaM2: 100, bedrooms: 2, bathrooms: 2, traits: [] };
 const sides = ['north', 'south', 'east', 'west'] as const;
-it('validates all 18 normalized precedents and matches renamed, permuted graphs exactly', () => {
-  expect(precedentCorpus).toHaveLength(18);
+it('validates all 20 normalized precedents and matches renamed, permuted graphs exactly', () => {
+  expect(precedentCorpus).toHaveLength(20);
   for (const { topology: g, id, category } of precedentCorpus) {
     const count = (role: string) => g.nodes.filter(n => n.role === role).length;
     const p = { ...base, buildingType: category, bedrooms: count('bedroom'), bathrooms: count('bathroom') };
@@ -73,6 +73,12 @@ for (const entryFacade of sides) {
       expect(q.topologyGraph).toEqual(extractPlanTopology(q));
       expect(q.topologyGraph?.entryFacade).toBe(entryFacade);
       expect(q.topologyAudit?.metrics.ringLoopCount).toBe(1);
+      if (widthM === 6 && depthM === 15 && entryFacade === 'south') {
+        // South-entry narrow-deep detached house MUST put full-width Living on South entry & quiet Master Suite on North rear (zero entry-beside-master tunnel!)
+        const livingSouth = q.archetype.rooms.find(r => r.id === 'L')!.boxes.some(([x, y, u]) => y === 0 && x === 0 && u >= 6000);
+        expect(livingSouth).toBe(true);
+        expect(q.metrics.corridorRatio).toBeLessThan(0.11);
+      }
       const { plan, details, metrics, archetype: a } = q;
       const pts = plan.walls.flatMap(w => w.axis);
       const w = Math.max(...pts.map(pt => pt[0])), h = Math.max(...pts.map(pt => pt[1]));

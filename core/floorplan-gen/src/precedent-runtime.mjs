@@ -147,6 +147,20 @@ export const precedentCorpus = Object.freeze([
     [10, 11, 16, 20, 21, 6, '折角小院'],
     ['入户绕盒到厅', '厨房经餐桌回起居收纳', '卧室停在公区环线外'],
     '紧凑居办可围核心盒组织家务洄游，净宽不足时取消次路，不能挤成狭长房。'),
+  precedent('azuma', '安藤忠雄 (Tadao Ando)', '住吉的长屋 (Azuma House)', house, '窄深 紧凑 庭院 围合 私密 视线',
+    'https://www.archdaily.com/617090/ad-classics-azuma-house-tadao-ando',
+    '窄面宽大进深三段式混凝土住宅，以中段光井/核心区彻底隔离临街公区与深处静区。',
+    ['[主卧套间(静)]-[衣帽/主卫]', '       | (双面采光)', '[次卧]--[明廊]--[客卫]', '[纵向楼梯]--[通廊]--[双口厨]', '[南向满面宽客餐厅 + 入户]'],
+    [6, 15, 16, 24, 18, 8, '窄深三段式：前公—中核—后静'],
+    ['临街满面宽直入客餐厅，绝不贴主卧门', '中段厨卫与纵向楼梯收拢成服务核，双口厨房360°洄游', '私密卧区退守最深安静端，占角获双面采光'],
+    '窄深地块（如6×15m）严禁把卧室贴在入户大门旁切出长暗廊；南入户采用前公—中核—后静，北入户采用北公—中核—南静。'),
+  precedent('bow-wow', '犬吠工作室 (Atelier Bow-Wow)', 'House & Atelier Bow-Wow', house, '窄深 紧凑 核心盒 洄游 居办 零走廊',
+    'https://www.archdaily.com/157098/house-atelier-bow-wow-atelier-bow-wow',
+    '东京狭长地块住宅，将楼梯与厨卫服务带沿纵向单侧收拢，释放完整无柱的被服务起居空间。',
+    ['[静区卧房]   | [主卫/衣帽]', '   +-[短明廊]-+ [客卫]', '[纵向楼梯]--[中厅]--[厨房]', '[满面宽起居/办公 + 入户]'],
+    [6, 15, 15, 25, 18, 7, '单侧服务厚墙解放完整面宽'],
+    ['入口直接展开满面宽公区，零狭长玄关暗道', '厨卫沿同侧外墙排成一字给排水服务厚墙', '楼梯纵向贴侧墙布置，绝不横占6m面宽'],
+    '遵循路易·康服务/被服务分离：6m窄面宽必须纵向排布双跑楼梯并与厨卫成带，让沙发电视与餐桌完整贴实墙落地。'),
 ]);
 
 const interests = [
@@ -158,6 +172,7 @@ const interests = [
   [/聚餐|聚会|待客|宴|朋友|hosting/i, '聚餐'], [/做饭|餐厨|厨房|烹饪|爆炒|cook/i, '做饭'],
   [/采光缝|缝隙/, '缝隙'], [/框景|视线|对景/, '视线'], [/洄游|回游/, '洄游'],
   [/隐私|私密/, '私密'], [/弹性|灵活/, '弹性'], [/零走廊|少走廊/, '零走廊'], [/核心盒/, '核心盒'],
+  [/窄|细长|条形|长条|面宽入|南(?:向|侧|边)?入户|(?:5|6|7)\s*(?:m|米)?\s*[*×x乘]\s*1[2-9]/i, '窄深'],
 ];
 
 export function selectRelevantPrecedents(text, limit = 4) {
@@ -167,11 +182,14 @@ export function selectRelevantPrecedents(text, limit = 4) {
     : /独栋|自建|别墅|带院|院子|庭院|花园|villa|detached/i.test(query) ? house
     : area < 85 ? flat : area > 145 ? house : undefined;
   const tags = interests.filter(([re]) => re.test(query)).map(([, tag]) => tag);
+  const dim = query.match(/(\d+(?:\.\d+)?)\s*(?:m|米)?\s*[*×x乘]\s*(\d+(?:\.\d+)?)\s*(?:m|米)?/);
+  const narrowPlot = dim ? Number(dim[1]) / Number(dim[2]) < 0.78 : false;
   const score = (p) => {
     const { frontageM, depthM } = p.spatialMetrics;
     const fit = area ? Math.min(3, Math.abs(area - frontageM * depthM * 0.8) / 30) : 0;
+    const aspectBonus = narrowPlot && frontageM / depthM < 0.65 ? 10 : 0;
     return (p.category === category ? 12 : 0) + tags.filter(t => p.tags.includes(t)).length * 4
-      + (query.toLowerCase().includes(p.work.toLowerCase()) ? 20 : 0) - fit;
+      + aspectBonus + (query.toLowerCase().includes(p.work.toLowerCase()) ? 20 : 0) - fit;
   };
   return precedentCorpus.slice().sort((a, b) => score(b) - score(a)).slice(0, Math.max(0, Math.min(4, limit)))
     .map(({topology: g,...reference}) => ({...reference,topology: {
@@ -206,13 +224,13 @@ export function validDesignGuidance(p) {
     return false;
   if ('spatialSimulation' in d) {
     const sim = d.spatialSimulation;
-    if (!Array.isArray(sim) || sim.length < 1 || sim.length > 6 || !Array.from(sim).every(s => short(s, 220)))
+    if (!Array.isArray(sim) || sim.length < 1 || sim.length > 6 || !Array.from(sim).every(s => short(s, 260)))
       return false;
   }
   const { referencedPrecedents: refs, roomBudgetsM2: budgets } = d;
-  return short(d.summary, 260) && short(d.circulationPlan, 260)
+  return short(d.summary, 280) && short(d.circulationPlan, 280)
     && Array.isArray(refs) && refs.length >= 1 && refs.length <= 3
-    && Array.from(refs).every(r => short(r, 140)) && new Set(refs.map(r => r.trim())).size === refs.length
+    && Array.from(refs).every(r => short(r, 160)) && new Set(refs.map(r => r.trim())).size === refs.length
     && record(budgets) && Object.keys(budgets).length > 0
     && Object.entries(budgets).every(([k, n]) => functions.includes(k) && Number.isFinite(n) && n >= 3 && n <= 65);
 }

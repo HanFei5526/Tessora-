@@ -30,6 +30,21 @@ function inputData(body, floorplan) {
 
 function programResponse(p) {
   if (p?.status === 'clarification' && Object.keys(p).length === 1) return p;
+  if (p && typeof p === 'object' && p.designReasoning && typeof p.designReasoning === 'object'
+    && p.designReasoning.roomBudgetsM2 && typeof p.designReasoning.roomBudgetsM2 === 'object'
+    && Object.getPrototypeOf(p.designReasoning.roomBudgetsM2) === Object.prototype) {
+    const auxKeys = new Set(['utility', 'stair', 'hall', 'closet', 'corridor']);
+    const entries = Object.entries(p.designReasoning.roomBudgetsM2);
+    if (entries.some(([k]) => auxKeys.has(k))) {
+      p = {
+        ...p,
+        designReasoning: {
+          ...p.designReasoning,
+          roomBudgetsM2: Object.fromEntries(entries.filter(([k]) => !auxKeys.has(k))),
+        },
+      };
+    }
+  }
   const traits = ['open-kitchen','heavy-cooking','elderly-accessible','work-from-home','frequent-hosting','courtyard','multi-generational','sightline-order'];
   const fields = ['areaM2','bedrooms','bathrooms','traits','buildingType'];
   if (!p || typeof p !== 'object' || !validDesignGuidance(p) || ('entryFacade' in p && !validFacade(p.entryFacade))
@@ -90,7 +105,7 @@ export function createCopilotGateway({ apiKey, adapter = apiKey ? createDeepSeek
 
     const controller = new AbortController();
     const disconnect = () => controller.abort();
-    const timer = setTimeout(disconnect, floorplan ? 28000 : 12000);
+    const timer = setTimeout(disconnect, floorplan ? 55000 : 12000);
     res.once('close', disconnect);
     inFlight++;
     try {

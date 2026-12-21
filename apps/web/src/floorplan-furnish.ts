@@ -353,9 +353,16 @@ export function furnishFloorPlan(
       );
     } else if (role === 'utility' && (room.name ?? '').includes('衣帽')) {
       const wrDim = dimensions({ id: '', asset: 'wardrobe_line', x: 0, y: 0, angle: 0, scale: 1 });
-      // Place wardrobes neatly along side walls keeping clear walking aisle between door & portal
-      tryPlace('wardrobe_line', x + wrDim.d / 2 + 60, cy, 90, room.boundary, { wallGap: 25, swingGap: 35 });
-      tryPlace('wardrobe_line', x + w - wrDim.d / 2 - 60, cy, -90, room.boundary, { wallGap: 25, swingGap: 35 });
+      // Place wardrobes neatly along solid walls keeping clear walking aisle between door & portal
+      const placedA = tryPlace('wardrobe_line', x + wrDim.d / 2 + 60, cy, 90, room.boundary, { wallGap: 25, swingGap: 35 });
+      const placedB = tryPlace('wardrobe_line', x + w - wrDim.d / 2 - 60, cy, -90, room.boundary, { wallGap: 25, swingGap: 35 });
+      if (!placedA && !placedB) {
+        tryPlace('wardrobe_line', cx, y + h - wrDim.d / 2 - 60, 0, room.boundary, { wallGap: 25, swingGap: 35 })
+          ?? tryPlace('wardrobe_line', cx, y + wrDim.d / 2 + 60, 180, room.boundary, { wallGap: 25, swingGap: 35 })
+          ?? tryPlace('cabinet_line', cx, y + h - 260, 0, room.boundary, { wallGap: 25, swingGap: 35 })
+          ?? tryPlace('cabinet_line', x + w - 260, cy, -90, room.boundary, { wallGap: 25, swingGap: 35 })
+          ?? tryPlace('cabinet_line', x + 260, cy, 90, room.boundary, { wallGap: 25, swingGap: 35 });
+      }
       if (w >= 3000) {
         tryPlace('dresser_line', cx, y + h - 300, 0, room.boundary, { wallGap: 25, swingGap: 35 });
       }

@@ -47,6 +47,8 @@ const profiles = {
   kalkbreite: ['rectangular', 'B D R', 'split'],
   wintergarden: ['rectangular', 'B R', ''],
   boxes: ['l-shape', 'W', 'return'],
+  azuma: ['rectangular', 'B R', 'vestibule return'],
+  'bow-wow': ['rectangular', 'B W R', 'vestibule return'],
 };
 const rooms = {
   L: ['living', '客餐厅', 32], G: ['hall', '走廊', 8], J: ['hall', '侧廊', 5], S: ['bathroom', '客卫', 5],

@@ -178,9 +178,18 @@ function choose(seed: PlanArchetype, match: AxiomMatchPlan) {
       if (p.buildingType === 'detached' && !m.rooms.some(r => r.role === 'stair' && r.windowIds.length)) return;
       if (match.constraints.kitchen !== 'open' && !report.metrics.ringLoopCount) return;
       const axes = proposal.plan.walls.flatMap(w => w.axis);
-      const ratio = Math.max(...axes.map(v => v[0])) / Math.max(...axes.map(v => v[1]));
+      const maxX = Math.max(...axes.map(v => v[0])), maxY = Math.max(...axes.map(v => v[1]));
+      const ratio = maxX / maxY;
       const shapeError = p.footprintM ? Math.abs(Math.log(ratio * p.footprintM.depthM / p.footprintM.widthM)) : 0;
-      const score = 5 * shapeError + Math.abs(m.netAreaM2 / p.areaM2 - 1) * 10 + ged.normalizedGed
+      const facadePenalty = graph.nodes.reduce((sum, n) => {
+        if (!n.preferredFacades?.length) return sum;
+        const room = proposal.archetype.rooms.find(r => r.id === n.id);
+        if (!room) return sum;
+        const hits = n.preferredFacades.some(f => room.boxes.some(([x, y, u, v]) =>
+          ({ north: v === maxY, south: y === 0, east: u === maxX, west: x === 0 })[f]));
+        return sum + (hits ? 0 : 1.5);
+      }, 0);
+      const score = 5 * shapeError + Math.abs(m.netAreaM2 / p.areaM2 - 1) * 10 + m.corridorRatio * 2 + facadePenalty + ged.normalizedGed
         + topologyGed(actual, graph).normalizedGed + (actual.envelope === graph.envelope ? 0 : 1)
         + (p.designReasoning ? budgetFit(proposal).error : 0);
       if (score < min) { min = score; best = proposal; }

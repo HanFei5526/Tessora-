@@ -17,11 +17,24 @@ export function synthesizeProgramTopology(p: ResidentialProgram, constraints?: A
   const b = p.designReasoning?.roomBudgetsM2;
   const shape = p.planShape ?? (p.preferredStrategy === 'detached-u-courtyard' ? 'u-shape'
     : p.traits.includes('courtyard') || p.preferredStrategy === 'detached-l-garden' ? 'l-shape' : 'rectangular');
-  return makeTopology(p.entryFacade ?? 'north', shape, ids, 'return', {
+  const narrowSouth = p.buildingType === 'detached'
+    && p.entryFacade === 'south'
+    && !!p.footprintM
+    && p.footprintM.widthM / p.footprintM.depthM < 0.8;
+  const graph = makeTopology(p.entryFacade ?? 'north', shape, ids, narrowSouth ? 'vestibule return' : 'return', {
     A: b?.master, B: b?.secondaryBedroom, C: b?.secondaryBedroom, F: b?.secondaryBedroom,
     S: b?.bathroom, D: b?.bathroom, T: b?.bathroom, W: b?.study, K: b?.kitchen,
     L: (b?.living ?? p.areaM2 * 0.23) + (b?.dining ?? p.areaM2 * 0.1),
   });
+  if (!narrowSouth) return graph;
+  return {
+    ...graph,
+    nodes: graph.nodes.map((n) =>
+      n.id === 'A' ? { ...n, preferredFacades: ['north', 'west'] as const }
+        : n.id === 'L' ? { ...n, preferredFacades: ['south'] as const }
+          : n,
+    ),
+  };
 }
 
 export function validateTopologyGraph(g: SpatialTopologyGraph, p: ResidentialProgram): TopologyAuditReport {

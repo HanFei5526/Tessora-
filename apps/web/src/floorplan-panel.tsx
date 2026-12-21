@@ -27,7 +27,7 @@ async function interpret(text: string) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ text }),
-    signal: AbortSignal.timeout(30000),
+    signal: AbortSignal.timeout(60000),
     redirect: 'error',
   }).catch((error) => {
     throw Error(error?.name === 'TimeoutError' ? 'timeout' : 'provider-unavailable');

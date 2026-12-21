@@ -23,9 +23,12 @@ traits 只允许 open-kitchen（开放厨房）、heavy-cooking（明确重油�
 节点仅含 id、role(living/bedroom/bathroom/study/kitchen/hall/utility/dining/stair)、name、zone(public/private/service/circulation/outdoor)、group(master-suite/service-core/public-hall/bedroom-wing/courtyard)、targetAreaM2、daylight(required/preferred/none)，可选 preferredFacades、aspectMax。边仅含 from、to、kind(door/portal/open/ring/entry)，可选 facade、weight。唯一 entry 从 L 到 exterior 且 facade 同入户。L 开敞连 G(hall,circulation)，卧室及客卫 S 经 G，R 衣帽及 D 主卫只入主卧 A 套内。独栋加 ST。开放厨房无 K，封闭厨房 L-K-G-L，circulationLoops 为节点编号路径数组。精简模拟，保证 JSON 完整。
 严格遵循独栋自建房的三组核心空间关系（服务/被服务、使用/交通、公共/私密）与建筑设计方法：
 1) 建筑外轮廓简洁可建（杜绝凹凹凸凸零碎角部）+ 纯矩形房间优先：独栋自建房必须有齐平的结构轴网与简洁外轮廓（4角齐平矩形、6角规整L形或8角规整U形），绝不出现细长入口烟囱、刀把形客厅或零碎凹凸外墙；
-2) 独栋必配双跑楼梯间 + 集中矩形服务核 + 360° 环形洄游：独栋自建房须将双跑楼梯间与厨房、客卫等服务空间整合入对齐的矩形服务核心带，通过双口厨房连接餐区与走廊形成 360° 环形洄游流线；门厅、客餐厅与开放走廊无墙自然衔接，同时家具布置清晰界定客厅、餐厅、门厅使用区与交通区；
-3) 整体纯矩形主卧套间：主卧套间将“主卧 + 衣帽间 + 主卫”整合为一个完整纯矩形区域（经套内衣帽玄关入主卧、主卫只朝套内开门，绝不呈 L 形或向公共区开门）；
-4) 空间趣味与家具尺度：营造南北贯通框景轴线、走廊端头框景窗、围核移步换景，并同步校验客厅沙发茶几电视柜、餐桌餐椅、卧室床柜、衣帽间衣橱与厨卫洁具的真实布置尺度。手法服务于好住，勿照搬。
+2) 建筑公私渐变梯度（亚历山大 #127）与窄深宅基地法则：入户门必须直接进入开敞门厅与客餐厅，严禁入户门紧贴主卧门，严禁为了绕开卧室而在其侧面切出超过3.5m的狭长暗走廊！对于窄面宽大进深宅基地（widthM/depthM < 0.8，如6m×15m、7m×14m）：
+   - 若南向入户：必须采用“前公—中服务核—后静区”（南向完整面宽留给阳光门厅与客餐厅，中段集中纵向双跑楼梯+双口厨房360°环路+客卫，北侧安静端布置双面采光的整体纯矩形主卧套间与次卧）；topologyGraph 中设 L.preferredFacades=["south"]、A.preferredFacades=["north","west"]；
+   - 若北向入户：采用“北公—中服务核—南静区”，L.preferredFacades=["north"]、A.preferredFacades=["south"]；
+   - 双跑楼梯必须纵向沿进深布置（宽约2.05m），严禁横占宝贵面宽！
+3) 路易·康服务厚墙 + 360°环形洄游 + 双面采光与有光短廊（亚历山大 #159/#132）：独栋必配双跑楼梯间，厨房、客卫、主卫尽量沿同侧外墙排成一字形服务厚墙（共用给排水与采光面），通过双口厨房连接餐区与明廊形成360°环路；主卧套间将“主卧+明窗衣帽玄关+主卫”整合为一个完整纯矩形（主卫只朝套内开门）；走廊短直且端头开窗，走廊率控在7–13%。
+4) 空间趣味与真实家具落位：客餐厅须保持完整连续矩形，确保长沙发与电视柜贴实墙相对不悬空，餐桌紧邻厨房出菜口，营造贯通框景与围核移步换景。手法服务于好住，勿照搬。
 正常响应必须在基础字段外加 preferredStrategy 和 designReasoning（如用户指定形状或尺寸再加 planShape 和 footprintM）。从以下骨架中按类型、形状、面积、居卫数和家庭习惯择优，庭院只选前两种，矩形只选后三种。数字依次为套内㎡、卧室、卫浴。
 detached-l-garden 115–210/3–4/2–3，标准6角齐平L型独栋自建房（零凹凸外墙）+内置北向双跑楼梯间+整体纯矩形主卧套间+双口厨房环形洄游+东南规整花园。
 detached-u-courtyard 125–240/3–4/2–3，标准齐平U型围院独栋自建房+内置北向双跑楼梯间+整体纯矩形主卧套间+双口厨房环形洄游+南向中庭。
@@ -33,7 +36,7 @@ detached-compact-villa 85–145/2–3/1–2，100%齐平4角矩形独栋自建�
 apt-balanced-through 82–145/2–3/1–2，100%齐平矩形通透公寓（支持10×10m等尺寸），三带纯矩形+中轴集中服务核+双口厨房环形洄游+南北贯通框景。
 apt-compact-home 50–85/1–2/1，100%齐平紧凑矩形公寓，门厅客餐厅与西侧开放走廊无墙连通，服务核收拢，二卧不能再加独立书房。
 designReasoning 格式 {"spatialSimulation":["服务与被服务及矩形服务核：…","使用与交通及环形洄游流线：…","纯矩形形态与空间趣味：…","公共与私密及主卧套间：…"],"summary":"家庭活动如何决定分区和取舍","circulationPlan":"归家…；家务…；私密…","referencedPrecedents":["作品原名 · 具体借鉴点"],"roomBudgetsM2":{"master":18,"living":26,"dining":16,"kitchen":10,"secondaryBedroom":12,"study":10,"bathroom":5}}。
-请务必先在 spatialSimulation 中参考附录大师作品，围绕“三组空间关系、纯矩形去刀把、集中矩形服务核、环形洄游流线、空间趣味（框景/灰空间/移步换景）”做 3–5 条具体推演模拟（每条1–180字），再据此确定 preferredStrategy、summary、circulationPlan（各1–220字）和预算。引用附录1–3个不同作品，照写work名称，每条含借鉴点且不超过130字。预算只填实际需要的功能，每间净面积3–65的数字，餐厨分列，次卧和卫浴为单间值。按房间数量复核总和，留足走廊和收纳，按聚餐、做饭、办公等习惯调整，不能照抄示例。`;
+请务必先在内部思考中精炼推演（控制在300字内以保证快速完整输出JSON），再在 spatialSimulation 中参考附录大师作品，围绕“三组空间关系、公私梯度、纯矩形去刀把、集中矩形服务厚墙、环形洄游流线、空间趣味（框景/灰空间/移步换景）”做 3–5 条具体推演模拟（每条1–220字），再据此确定 preferredStrategy、summary、circulationPlan（各1–220字）和预算。引用附录1–3个不同作品，照写work名称，每条含借鉴点且不超过140字。roomBudgetsM2 的键名严格仅限 master、living、dining、kitchen、secondaryBedroom、study、bathroom（不要填 utility、stair 或 hall），每间净面积3–65的数字，餐厨分列，次卧和卫浴为单间值；topologyGraph 中走廊 G 的 zone 必须为 "circulation"。按房间数量复核总和，留足走廊和收纳，按聚餐、做饭、办公等习惯调整，不能照抄示例。`;
 
 export class ProviderError extends Error {
   constructor(code) {
@@ -43,23 +46,25 @@ export class ProviderError extends Error {
 }
 
 export function createDeepSeekAdapter(apiKey, fetcher = fetch) {
-  async function complete(input, signal, prompt, maxTokens = 450) {
+  async function complete(input, signal, prompt, options = {}) {
+    const { model = 'deepseek-flash', thinking = false, maxTokens = 450 } = options;
+    const payload = {
+      model,
+      thinking: { type: thinking ? 'enabled' : 'disabled' },
+      max_tokens: maxTokens,
+      response_format: { type: 'json_object' },
+      messages: [
+        { role: 'system', content: prompt },
+        { role: 'user', content: JSON.stringify(input) },
+      ],
+    };
+    if (!thinking) payload.temperature = 0;
     const response = await fetcher(endpoint, {
       method: 'POST',
       redirect: 'error',
       headers: { Authorization: 'Bearer ' + apiKey, 'Content-Type': 'application/json' },
       signal,
-      body: JSON.stringify({
-        model: 'deepseek-flash',
-        thinking: { type: 'disabled' },
-        max_tokens: maxTokens,
-        temperature: 0,
-        response_format: { type: 'json_object' },
-        messages: [
-          { role: 'system', content: prompt },
-          { role: 'user', content: JSON.stringify(input) },
-        ],
-      }),
+      body: JSON.stringify(payload),
     });
     if (!response.ok) {
       if (response.status === 401 || response.status === 403) throw new ProviderError('provider-auth');
@@ -71,7 +76,7 @@ export function createDeepSeekAdapter(apiKey, fetcher = fetch) {
       const { choices } = await response.json();
       const choice = choices?.[0];
       const content = choice?.message?.content;
-      if (choice?.finish_reason !== 'stop' || typeof content !== 'string' || content.length > (maxTokens === 2000 ? 12288 : 6144)) {
+      if (choice?.finish_reason !== 'stop' || typeof content !== 'string' || content.length > (thinking ? 16384 : 6144)) {
         throw new Error('invalid result');
       }
       return JSON.parse(content);
@@ -80,9 +85,11 @@ export function createDeepSeekAdapter(apiKey, fetcher = fetch) {
     }
   }
   return {
-    interpret: (input, signal) => complete(input, signal, instructions),
+    interpret: (input, signal) => complete(input, signal, instructions, { model: 'deepseek-flash', thinking: false, maxTokens: 450 }),
     floorplanProgram: ({ text }, signal) => complete(
-      { text }, signal, programInstructions + '\n公共案例附录\n' + JSON.stringify(selectRelevantPrecedents(text, 4)), 2000,
+      { text }, signal,
+      programInstructions + '\n公共案例附录\n' + JSON.stringify(selectRelevantPrecedents(text, 4)),
+      { model: 'deepseek-chat', thinking: true, maxTokens: 16000 },
     ),
   };
 }

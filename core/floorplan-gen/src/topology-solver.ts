@@ -11,9 +11,13 @@ function layout(seed: PlanArchetype, match: AxiomMatchPlan, graph: SpatialTopolo
   const { program: p, constraints: c } = match;
   const detached = p.buildingType === 'detached';
   const rooms: ArchetypeRoom[] = [];
+  const narrowSouth = graph.entryFacade === 'south'
+    || (graph.nodes.find(n => n.id === 'A')?.preferredFacades?.includes('north')
+      && !graph.nodes.find(n => n.id === 'A')?.preferredFacades?.includes('south'));
   const openings: PlanArchetype['openings'][number][] = [{
     id: 'door-L', between: ['L', null],
-    anchor: pattern === 'wide' && graph.entryFacade === 'south' ? 'end' : 'center'
+    anchor: (pattern === 'wide' && graph.entryFacade === 'south')
+      || (pattern === 'deep' && ['south', 'north'].includes(graph.entryFacade)) ? 'end' : 'center'
   }];
   const corridors: WingBox[] = [], living: WingBox[] = [];
   const door = (from: string, to: string, portal = false) =>
@@ -91,31 +95,60 @@ function layout(seed: PlanArchetype, match: AxiomMatchPlan, graph: SpatialTopolo
     living.unshift([x, 0, w, h], [x, h, w - k, top]);
     kitchen([w - k, h, w, top]);
   } else {
-    // Narrow frontage: an independent entrance passage beside the south
-    // suite, a full-width day bay, then opposed service and bedroom agents.
-    const lane = w - m;
-    const suite = h + k;
-    room('A', [lane, 0, w, h]);
-    if (bath) room('D', [w - 2250, h, w, suite], 'A');
-    room('R', [lane, h, bath ? w - 2250 : w, suite], 'A', true);
-    const day = axes.wing;
-    const y = suite + day, z = y + minDoor + g, top = z + 3200;
-    const split = Math.max(3100, snap(w / 2));
-    room('B', [0, z, split, top]);
-    room('ST', [split, z, w, top], 'L', true);
-    room('S', [0, y, k, y + minDoor]);
-    kitchen([w - k, y, w, y + minDoor]);
-    corridors.push([0, 0, lane, suite], [0, y + minDoor, split, z]);
-    living.unshift([0, suite, w, y], [k, y, w - k, y + minDoor], [split, y + minDoor, w, z]);
+    // Narrow-deep Machiya + Louis Kahn Servant-Spine architecture (4 flush bands, zero side tunnel!):
+    // - Band 1 (Entry Front): Full-width sunlit Living & Dining Hall (L) — ZERO bedroom door near entry!
+    // - Band 2 (Middle Service Core): Longitudinal Double-Flight Staircase (ST, West) + Open Hall Spine + Dual-Door Kitchen (K, East)
+    // - Band 3 (Mid-Private Buffer): Secondary Bedroom (B, West) + Straight Corridor (G) + Guest Bath (S, East, aligned on Kitchen plumbing spine!) + Cross-Gallery (G, East window)
+    // - Band 4 (Quiet Rear): Unified Pure-Rectangle Master Suite (Master A + Windowed Closet Vestibule R + En-Suite Bath D on the same East plumbing spine!)
+    // When entering from North/East/West, reflect vertically so Master Suite enjoys South sunlight while Entry/Living faces North/East/West!
+    const bW = 3100;
+    const stW = 2100;
+    const mW = w - k;
+    const dayD = h;
+    const svcD = axes.wing;
+    const sD = Math.max(minDoor + 150, 2050);
+    const bedD = Math.max(3200, sD + g);
+    const rD = c.accessible ? 1750 : 1700;
+    const dD = k < 2200 ? 2300 : 2250;
+    const suiteD = bath ? rD + dD : Math.max(3650, snap(14.5e6 / Math.max(3600, mW - 160) + 160));
+    const y1 = dayD;
+    const y2 = y1 + svcD;
+    const y3 = y2 + bedD;
+    const top = y3 + suiteD;
+    // Band 1 & Band 2
+    living.unshift([0, 0, w, y1], [stW, y1, mW, y2]);
+    room('ST', [0, y1, stW, y2], 'L', true);
+    kitchen([mW, y1, w, y2]);
+    // Band 3 (B West, S East-Lower aligned with K, G stem + bright East-windowed cross-gallery)
+    room('B', [0, y2, bW, y3]);
+    room('S', [mW, y2, w, y2 + sD]);
+    corridors.push([bW, y2, mW, y2 + sD], [bW, y2 + sD, w, y3]);
+    // Band 4 (Unified Pure-Rectangle Master Suite: G → R dressing vestibule → 1200mm portal → A; D opens strictly inside A)
+    rooms.push({ id: 'A', role: 'bedroom', name: '主卧', boxes: [[0, y3, mW, top]] });
+    room('R', [mW, y3, w, bath ? y3 + rD : top]);
+    door('R', 'A', true);
+    if (bath) room('D', [mW, y3 + rD, w, top], 'A');
+    // For North/East/West entry, reflect vertically so Master Suite stays South and Living/Dining opens to North/East/West!
+    if (!narrowSouth) {
+      const flipY = ([x, y, u, v]: WingBox): WingBox => [x, top - v, u, top - y];
+      for (let i = 0; i < rooms.length; i++) rooms[i] = { ...rooms[i], boxes: rooms[i].boxes.map(flipY) };
+      for (let i = 0; i < living.length; i++) living[i] = flipY(living[i]);
+      for (let i = 0; i < corridors.length; i++) corridors[i] = flipY(corridors[i]);
+    }
   }
   living.push(...corridors);
   rooms.unshift({ id: 'L', role: 'living', name: c.kitchen === 'open' ? '客餐厨厅' : '客餐厅', boxes: living });
   const mirror = graph.entryFacade === 'west' && pattern !== 'deep';
   const reflect = ([x, y, u, v]: WingBox): WingBox => [w - u, y, w - x, v];
+  const strategyText = pattern === 'deep'
+    ? (narrowSouth
+      ? '南向满面宽阳光客餐厅入户（公私梯度分明），中段西侧纵向双跑楼梯与东侧一字给排水服务厚墙（双口厨房360°环路+客卫），经明窗短廊进入北侧安静双面采光纯矩形主卧套间。'
+      : '北向满面宽客餐厅入户，中段西侧纵向双跑楼梯与东侧一字服务厚墙（双口厨房360°环路+客卫），经明窗短廊进入南向纯矩形主卧套间。')
+    : '南向主卧套间与次卧经开放走廊分流，' + (detached ? '楼梯与卫浴沿服务带布置，' : '') +
+      (c.kitchen === 'open' ? '餐厨向起居区敞开。' : '厨房双门连接备餐与归家动线。');
   const archetype: PlanArchetype = {
     ...seed, entryFacade: graph.entryFacade,
-    strategy: '南向主卧套间与次卧经开放走廊分流，' + (detached ? '楼梯与卫浴沿服务带布置，' : '') +
-      (c.kitchen === 'open' ? '餐厨向起居区敞开。' : '厨房双门连接备餐与归家动线。'),
+    strategy: strategyText,
     rooms: mirror ? rooms.map(r => ({ ...r, boxes: r.boxes.map(reflect) })) : rooms,
     corridorBoxes: mirror ? corridors.map(reflect) : corridors, gardens: [], openings,
   };
@@ -159,7 +192,7 @@ function energy(candidate: Layout, graph: SpatialTopologyGraph, target: number, 
     if (r.id === 'L' && w < (target < 85 ? 3400 : 4000)
       && !r.boxes.some(([l, b, s, t]) => Math.min(s - l, t - b) >= 4200)) return Infinity;
     cost += Math.abs(Math.log(net / n.targetAreaM2)) + 5 * Math.max(0, Math.max(w / h, h / w) - (n.aspectMax ?? 2.6));
-    if (n.preferredFacades?.length && !n.preferredFacades.some(f => ({ north: v === height, south: y === 0, east: u === width, west: x === 0 })[f])) cost += 3;
+    if (n.preferredFacades?.length && !n.preferredFacades.some(f => ({ north: v === height, south: y === 0, east: u === width, west: x === 0 })[f])) cost += 5;
   }
   // Penalize gaps inside each macro agent's bounding rectangle. Public and
   // bedroom wings may be split by the open gallery, so allow them more slack.
@@ -193,18 +226,19 @@ export function solveTopologyGrid(seed: PlanArchetype, match: AxiomMatchPlan, gr
   for (const pattern of patterns) for (const shift of [0, 150, -100]) {
     const paired = pattern === 'paired';
     const cross = pattern === 'cross' || paired, deep = pattern === 'deep';
-    const core = pattern === 'wide' ? 2550 : paired ? 2150 : 2200;
-    const depth = deep ? 3600 : paired && p.areaM2 < 100 ? 4100 : 4200;
+    const core = pattern === 'wide' ? 2550 : deep ? 2200 : paired ? 2150 : 2200;
+    const depth = deep ? 4500 : paired && p.areaM2 < 100 ? 4100 : 4200;
     const gallery = cross || deep ? (c.accessible ? 1650 : paired && p.areaM2 <= 92 ? 1100 : 1150) : 1950;
     const desiredHeight = snap(Math.sqrt(p.areaM2 * 1.1e6 / ratio));
-    const wing = deep ? 4200 : cross && shift !== 0
+    const wing = deep ? 3150 : cross && shift !== 0
       ? Math.max(3200, Math.min(4050, desiredHeight - depth - gallery + (shift === 150 ? 0 : -300))) : 3200;
-    const width = deep ? 6150 : snap(p.areaM2 * 1.105e6 / (depth + gallery + (cross ? wing : 0)));
-    let axes: Axes = { master: (paired ? 3800 : cross ? 3750 : 4300) + shift, wing, gallery, core, depth, width };
+    const deepMinW = 3100 + gallery + core;
+    const width = deep ? Math.max(deepMinW, snap(p.areaM2 * 1.09e6 / 15100)) : snap(p.areaM2 * 1.105e6 / (depth + gallery + (cross ? wing : 0)));
+    let axes: Axes = { master: (deep ? width - core : paired ? 3800 : cross ? 3750 : 4300) + (deep ? 0 : shift), wing, gallery, core, depth: deep ? depth + shift : depth, width };
     const limits: Record<keyof Axes, [number, number]> = {
-      master: cross ? [3550, 4750] : [4250, 4800], wing: deep ? [4200, 8000] : [3200, 4100],
+      master: deep ? [3950, 4800] : cross ? [3550, 4750] : [4250, 4800], wing: deep ? [3050, 3650] : [3200, 4100],
       gallery: cross || deep ? [c.accessible ? 1650 : paired && p.areaM2 <= 92 ? 1100 : 1150, 1750] : [1950, 2200],
-      core: deep ? [2200, 2250] : [2150, 2550], depth: cross ? [4050, 4700] : [3450, 4450], width: deep ? [6100, 6850] : [8500, 23000],
+      core: deep ? [2150, 2350] : [2150, 2550], depth: deep ? [4250, 6600] : cross ? [4050, 4700] : [3450, 4450], width: deep ? [deepMinW, 7300] : [8500, 23000],
     };
     // Seed a feasible day bay even when the requested aspect is extreme.
     if (cross) {
@@ -220,7 +254,7 @@ export function solveTopologyGrid(seed: PlanArchetype, match: AxiomMatchPlan, gr
       const candidate = layout(seed, match, graph, pattern, x);
       const [, entry] = candidate.archetype.rooms[0].boxes;
       if (cross && entry[2] - entry[0] < (graph.entryFacade === 'north' ? 1450 : 1300)) return Infinity;
-      if (deep && (x.width - x.master < 1550 || x.width < 6150)) return Infinity;
+      if (deep && (x.width - x.core - 3100 < x.gallery || x.width - x.core < 3950)) return Infinity;
       if (pattern === 'wide') {
         const dayWidth = x.width - x.master - secondaryCount * x.wing - serviceSpan;
         const passageArea = (x.width - x.core - x.master - 120) * (x.gallery - 160);

@@ -182,6 +182,7 @@ export function auditArchitecturalPlan(input: Evidence): ArchitecturalAudit {
   let sleep = true,
     day = true,
     south = false,
+    masterCornerLit = false,
     traffic = true;
   let showerReserve: WingBox | undefined;
   let hallArea = 0,
@@ -206,6 +207,12 @@ export function auditArchitecturalPlan(input: Evidence): ArchitecturalAudit {
       if (room.id === 'A' && !vertical && insideLeft && wall.thickness === 200) south = true;
       if (facades.has(line) || pane.spanMm[1] - pane.spanMm[0] < 800) fragmentedWindows++;
       facades.add(line);
+    }
+    if (room.id === 'A') {
+      const exteriorWalls = new Set(
+        walls.filter((w) => w.thickness === 200).map((w) => (w.axis[0][0] === w.axis[1][0] ? 'v' + w.axis[0][0] : 'h' + w.axis[0][1])),
+      );
+      masterCornerLit = panes.length >= 1 && exteriorWalls.size >= 2;
     }
     const kind = role(room.id);
     const rectangles = clearRectangles(room.boundary);
@@ -331,6 +338,35 @@ export function auditArchitecturalPlan(input: Evidence): ArchitecturalAudit {
     1e6;
   const isRectangular = p.planShape === 'rectangular' || !a.affinity.includes('courtyard');
   const shapeValid = !isRectangular || Math.abs(m.grossAreaM2 - footprint) < 1e-4;
+  // Intimacy gradient (#127): exterior entry door must never sit right beside a bedroom door.
+  const openingMid = (openingId: string): [number, number] | undefined => {
+    const o = plan.openings.find((v) => v.id === openingId);
+    if (!o) return undefined;
+    const [[x0, y0], [x1]] = host(o.wallId).axis;
+    const mid = (o.spanMm[0] + o.spanMm[1]) / 2;
+    return x0 === x1 ? [x0, y0 + mid] : [x0 + mid, y0];
+  };
+  const entryCenter = entries[0] ? openingMid(entries[0].openingId) : undefined;
+  if (entryCenter) {
+    for (const q of plan.connections) {
+      if (!q.rooms.includes('A')) continue;
+      const bedCenter = openingMid(q.openingId);
+      if (bedCenter && Math.hypot(bedCenter[0] - entryCenter[0], bedCenter[1] - entryCenter[1]) < 1800) {
+        entranceBuffered = false;
+      }
+    }
+  }
+  const masterBox = a.rooms.find((r) => r.id === 'A')?.boxes[0];
+  const deadEntryTunnel = !a.affinity.includes('courtyard') && !!masterBox && corrBoxes.some(([x, y, u, v]) => {
+    const minSide = Math.min(u - x, v - y), maxSide = Math.max(u - x, v - y);
+    const flanksMaster = (u === masterBox[0] || x === masterBox[2]) && Math.min(v, masterBox[3]) - Math.max(y, masterBox[1]) > 2000;
+    return flanksMaster && minSide < 1800 && maxSide > 4500 && entryCenter !== undefined
+      && entryCenter[0] >= x - 50 && entryCenter[0] <= u + 50
+      && entryCenter[1] >= y - 50 && entryCenter[1] <= v + 50;
+  });
+  if (deadEntryTunnel) entranceBuffered = false;
+  const livingAtSouth = a.rooms.find((r) => r.id === 'L')?.boxes.some(([, y]) => y === 0) ?? false;
+  const masterLit = south || (a.entryFacade === 'south' && livingAtSouth && masterCornerLit);
   const checks = {
     site:
       shapeValid &&
@@ -340,7 +376,7 @@ export function auditArchitecturalPlan(input: Evidence): ArchitecturalAudit {
       (!c.courtyard || outdoors > 0) &&
       (a.buildingType !== 'apartment' || !input.courtyards.length),
     suite:
-      south &&
+      masterLit &&
       masterArea >= largestOther &&
       service.filter((r) => r.role === 'bathroom').length === p.bathrooms &&
       masterClosetPrivate &&

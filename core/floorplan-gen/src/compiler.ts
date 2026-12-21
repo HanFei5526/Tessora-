@@ -274,7 +274,7 @@ export function compilePlan(a: PlanArchetype, wide: boolean) {
       .sort((l, r) => {
         // Place front entry door on the northmost, narrowest entry alcove, not the kitchen window wall.
         if (!to) return r.wall.axis[0][1] - l.wall.axis[0][1] || l.length - r.length || l.wall.axis[0][0] - r.wall.axis[0][0];
-        if (portal) return l.length - r.length;
+        if (portal && id !== 'portal-LST') return l.length - r.length;
         return r.length - l.length;
       });
     if (portal) {

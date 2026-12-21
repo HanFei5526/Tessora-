@@ -1,4 +1,4 @@
-import { validDesignGuidance } from '@tessora/floorplan-gen/precedents';
+import { validDesignGuidance, validFacade, validTopologyShape } from '@tessora/floorplan-gen/precedents';
 import { createDeepSeekAdapter, ProviderError } from './deepseek.mjs';
 
 const address = '/api/copilot';
@@ -32,8 +32,8 @@ function programResponse(p) {
   if (p?.status === 'clarification' && Object.keys(p).length === 1) return p;
   const traits = ['open-kitchen','heavy-cooking','elderly-accessible','work-from-home','frequent-hosting','courtyard','multi-generational','sightline-order'];
   const fields = ['areaM2','bedrooms','bathrooms','traits','buildingType'];
-  if (!p || typeof p !== 'object' || !validDesignGuidance(p)
-    || Object.keys(p).some(k => !fields.includes(k) && !['assumptions','preferredStrategy','designReasoning','planShape','footprintM'].includes(k))
+  if (!p || typeof p !== 'object' || !validDesignGuidance(p) || ('entryFacade' in p && !validFacade(p.entryFacade))
+    || Object.keys(p).some(k => !fields.includes(k) && !['assumptions','preferredStrategy','designReasoning','planShape','footprintM','entryFacade','topologyGraph'].includes(k))
     || (p.assumptions !== undefined && (!Array.isArray(p.assumptions)
       || !p.assumptions.every(k => fields.includes(k)) || new Set(p.assumptions).size !== p.assumptions.length))
     || !Number.isFinite(p.areaM2) || p.areaM2 < 50 || p.areaM2 > 240 || p.bedrooms > 4 || p.bathrooms > 3
@@ -41,6 +41,10 @@ function programResponse(p) {
     || !['detached','apartment'].includes(p.buildingType)
     || !Array.isArray(p.traits) || !p.traits.every(t => traits.includes(t))
     || new Set(p.traits).size !== p.traits.length) throw new ProviderError('invalid-response');
+  if ('topologyGraph' in p && !validTopologyShape(p.topologyGraph)) {
+    const { topologyGraph, ...safe } = p;
+    return safe;
+  }
   return p;
 }
 

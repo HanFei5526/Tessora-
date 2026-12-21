@@ -10,6 +10,7 @@ import {
   generatePlanCandidates,
   matchDesignAxioms,
   parseResidentialProgram,
+  synthesizeProgramTopology,
   precedentCorpus,
   selectRelevantPrecedents,
 } from '@tessora/floorplan-gen';
@@ -424,4 +425,42 @@ it('parses narrow-deep 6m×15m entry-facade orientation, infers area, supports w
     const fp = footprint(item).outer;
     for (const sw of doorSwings) expect(separation(fp, sw)).toBeGreaterThanOrEqual(20);
   }
+});
+
+it('keeps four entry sides independent of frontage hints and guards the model topology', async () => {
+  for (const [entryFacade, phrases] of [
+    ['south',['南向入户','从南边进','南入户']],
+    ['north',['北向入户','从北进']],
+    ['east',['东向入户','东面宽入','从东进']],
+    ['west',['西向入户','西侧入户','从西进']],
+  ] as const) for (const phrase of phrases) {
+    expect(parseResidentialProgram('15m*6m 入户从6m面宽入 '+phrase)).toMatchObject({
+      entryFacade,areaM2:90,footprintM:{widthM:6,depthM:15},
+    });
+  }
+  const program = {...p,bedrooms:2,entryFacade:'west' as const};
+  const graph = synthesizeProgramTopology(program);
+  const apply = vi.fn();
+  const interpret = vi.fn(async ():Promise<unknown> => ({...program,topologyGraph:graph}));
+  const agent = createFloorPlanAgent({version:()=>version,allowed,interpret,apply});
+  const input = {text:'100平独栋两卧两卫 从西进',gateway:true};
+  const ready = await agent.run(input);
+  expect(ready.program?.topologyGraph).toEqual(graph);
+  expect(ready.candidates[0].topologyGraph?.entryFacade).toBe('west');
+  expect(validateResidentialProgram({...program,entryFacade:'roof'}).ok).toBe(false);
+  for (const patch of [
+    {walls:[]}, {tool:'L4-apply'}, {edges:[{from:'A',to:'A',kind:'door'}]},
+    {nodes:graph.nodes.map(n=>({...n,x:5}))}, {nodes:graph.nodes.map(n=>({...n,role:'command'}))},
+    {nodes:graph.nodes.filter(n=>n.id!=='ST')}, {edges:graph.edges.filter(e=>e.kind!=='entry')},
+  ]) {
+    const raw = {...program,topologyGraph:{...graph,...patch}};
+    expect(validateResidentialProgram(raw).ok).toBe(false);
+    interpret.mockResolvedValueOnce(raw);
+    const fallback = await agent.run(input);
+    expect(fallback.state).toBe('ready');
+    expect(fallback.diagnostics).toHaveLength(1);
+    expect(fallback.program?.topologyGraph).toEqual(graph);
+    expect(fallback.candidates[0].topologyAudit?.ok).toBe(true);
+  }
+  expect(apply).not.toHaveBeenCalled();
 });

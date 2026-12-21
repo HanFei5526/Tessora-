@@ -215,6 +215,11 @@ export function compilePlan(a: PlanArchetype, wide: boolean) {
   const diningOnly = (id: string) =>
     (id === 'door-LK' && hasCorridorKL && a.openings.some((o) => o.id === 'door-KL')) ||
     (id === 'portal-LST' && !!a.corridorBoxes?.length && a.rooms.some((r) => r.id === 'ST' && r.boxes[0][1] === 0));
+  const entryHost = (wall: Wall, right: string | null, from: string) => {
+    const horizontal = wall.axis[0][1] === wall.axis[1][1];
+    const face = horizontal ? (right === from ? 'north' : 'south') : (right === from ? 'west' : 'east');
+    return face === (a.entryFacade ?? 'north');
+  };
   for (const {
     id,
     between: [from, to],
@@ -226,7 +231,7 @@ export function compilePlan(a: PlanArchetype, wide: boolean) {
     if (
       !edges.some(
         (e) =>
-          e.length >= min &&
+          e.length >= min && (to || entryHost(e.wall, e.right, from)) &&
           ((e.left === from && e.right === to) || (e.left === to && e.right === from)) &&
           (!needCorr || onCorridorBoundary(e.wall, a.corridorBoxes!)) &&
           (!needDining || !onCorridorBoundary(e.wall, a.corridorBoxes!)),
@@ -264,7 +269,7 @@ export function compilePlan(a: PlanArchetype, wide: boolean) {
           ((left === from && right === to) || (right === from && left === to)) &&
           (!needCorr || onCorridorBoundary(wall, a.corridorBoxes!)) &&
           (!needDining || !onCorridorBoundary(wall, a.corridorBoxes!)) &&
-          (to || (wall.axis[0][1] === wall.axis[1][1] && right === from)),
+          (to || entryHost(wall, right, from)),
       )
       .sort((l, r) => {
         // Place front entry door on the northmost, narrowest entry alcove, not the kitchen window wall.
@@ -296,7 +301,7 @@ export function compilePlan(a: PlanArchetype, wide: boolean) {
       const margin = half + 200;
       const centers = [margin, length - margin];
       if (anchor === 'end') centers.splice(0, 1);
-      if (!to || (anchor === 'center' && !corner.has(to) && !corner.has(from))) centers.unshift(length / 2);
+      if ((!to && anchor !== 'end') || (to && anchor === 'center' && !corner.has(to) && !corner.has(from))) centers.unshift(length / 2);
       const preferred = edge.right === (to ?? from);
       for (const center of alignAxisId ? [length / 2] : centers)
         for (const flip of to ? [preferred, !preferred] : [preferred])

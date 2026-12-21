@@ -14,6 +14,9 @@ import {
   parseResidentialProgram,
   traitLabels,
   validDesignGuidance,
+  validFacade,
+  validateTopologyGraph,
+  synthesizeProgramTopology,
 } from '@tessora/floorplan-gen';
 
 const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value));
@@ -26,8 +29,9 @@ export function validateResidentialProgram(value: unknown): ValidationResult<Res
   if (!value || typeof value !== 'object' || Array.isArray(value)) return invalid('请提供住宅需求。');
   const p = value as ResidentialProgram;
   if (
-    Object.keys(p).some((k) => !['areaM2', 'bedrooms', 'bathrooms', 'traits', 'buildingType', 'preferredStrategy', 'designReasoning', 'planShape', 'footprintM'].includes(k)) ||
+    Object.keys(p).some((k) => !['areaM2', 'bedrooms', 'bathrooms', 'traits', 'buildingType', 'preferredStrategy', 'designReasoning', 'planShape', 'footprintM', 'entryFacade', 'topologyGraph'].includes(k)) ||
     !validDesignGuidance(p) ||
+    ('entryFacade' in p && !validFacade(p.entryFacade)) ||
     !['detached', 'apartment'].includes(p.buildingType) ||
     !Array.isArray(p.traits) ||
     new Set(p.traits).size !== p.traits.length ||
@@ -46,6 +50,8 @@ export function validateResidentialProgram(value: unknown): ValidationResult<Res
     p.bathrooms > 3
   )
     return invalid('请提供 50–240 ㎡ 套内面积、1–4 间卧室和 1–3 间卫浴。');
+  if ('topologyGraph' in p && (!p.topologyGraph || !validateTopologyGraph(p.topologyGraph,p).ok))
+    return invalid('拓扑字段或连接关系不合法。');
   return {
     ok: true,
     value: {
@@ -54,6 +60,8 @@ export function validateResidentialProgram(value: unknown): ValidationResult<Res
       bathrooms: p.bathrooms,
       traits: [...p.traits],
       buildingType: p.buildingType,
+      ...(p.entryFacade && { entryFacade: p.entryFacade }),
+      ...(p.topologyGraph && { topologyGraph: copy(p.topologyGraph) }),
       ...(p.planShape && { planShape: p.planShape }),
       ...(p.footprintM && { footprintM: { ...p.footprintM } }),
       ...(p.preferredStrategy && { preferredStrategy: p.preferredStrategy }),
@@ -138,10 +146,11 @@ const gatewayErrors = new Map([
   ['invalid-request', '请移除工程数据、坐标或密钥后再试。'],
 ]);
 
-type InferredField = Exclude<keyof ResidentialProgram, 'preferredStrategy' | 'designReasoning'>;
+type InferredField = Exclude<keyof ResidentialProgram, 'preferredStrategy' | 'designReasoning' | 'entryFacade' | 'topologyGraph'>;
 export interface FloorPlanRun {
   readonly assumptions?: readonly InferredField[];
   readonly gatewayFailed?: boolean;
+  readonly diagnostics?: readonly string[];
   readonly state: 'ready' | 'clarification' | 'failed' | 'cancelled';
   readonly version: RequestVersion;
   readonly candidates: readonly FloorPlanProposal[];
@@ -185,10 +194,12 @@ export function createFloorPlanAgent(
         version = { ...ports.version() };
       const audit: Array<FloorPlanRun['audit'][number]> = [];
       const stale = () => job !== serial || !isCurrentResponse(version, ports.version());
+      const diagnostics: string[] = [];
       let assumptions: InferredField[] = [];
       const result = (state: FloorPlanRun['state'], message?: string): FloorPlanRun => ({
         state,
         assumptions,
+        diagnostics,
         message,
         version,
         audit,
@@ -250,11 +261,21 @@ export function createFloorPlanAgent(
               assumptions.push('buildingType');
             // Preserve explicit user shape/envelope constraints even if the provider omitted them.
             if (raw && typeof raw === 'object') {
-              const obj = raw as Record<string, unknown>;
-              if (explicit.planShape && !('planShape' in obj)) obj.planShape = explicit.planShape;
-              if (explicit.footprintM && !('footprintM' in obj)) obj.footprintM = explicit.footprintM;
+              const obj: Record<string, unknown> = { ...raw };
+              raw = obj;
+              if (explicit.entryFacade) obj.entryFacade = explicit.entryFacade;
+              if (explicit.planShape) obj.planShape = explicit.planShape;
+              if (explicit.footprintM) obj.footprintM = explicit.footprintM;
             }
           } else raw = parseResidentialProgram(text);
+        }
+        if (stage === 'gateway.program' && raw && typeof raw === 'object') {
+          const { topologyGraph, ...fields } = raw as Record<string, unknown>;
+          const base = validateResidentialProgram(fields);
+          if (base.ok && (!topologyGraph || !validateResidentialProgram(raw).ok)) {
+            diagnostics.push(topologyGraph ? '拓扑校验未通过，已本地合成' : '模型未提供可用拓扑，已本地合成');
+            raw = { ...base.value, topologyGraph: synthesizeProgramTopology(base.value) };
+          }
         }
         const valid = validateResidentialProgram(raw);
         audit.push({ tool: stage, state: valid.ok ? 'completed' : 'rejected', version });

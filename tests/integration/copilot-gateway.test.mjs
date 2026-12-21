@@ -120,7 +120,7 @@ it('injects matched public precedents into DeepSeek floorplan prompt and validat
     new AbortController().signal,
   );
   const request = JSON.parse(fetcher.mock.calls[0][1].body);
-  expect(request.max_tokens).toBe(1500);
+  expect(request.max_tokens).toBe(2000);
   expect(JSON.parse(request.messages[1].content)).toEqual({
     text: '一家四口带父母偶住，喜欢聚餐做饭，居家办公，155平带院独栋',
   });
@@ -172,4 +172,23 @@ it('injects matched public precedents into DeepSeek floorplan prompt and validat
     floorplanProgram.mockResolvedValueOnce({ ...valid, ...patch });
     expect(await (await post('155平带院独栋')).json()).toEqual({ code: 'invalid-response' });
   }
+});
+
+it('forwards bounded topology data only and strips unsafe graphs before local fallback', async () => {
+  const { precedentCorpus } = await import('@tessora/floorplan-gen/precedents');
+  const topologyGraph = precedentCorpus.find(p=>p.id==='justk').topology;
+  const program = {buildingType:'detached',areaM2:100,bedrooms:2,bathrooms:1,traits:[],entryFacade:'north'};
+  const floorplanProgram = vi.fn(async () => ({...program,topologyGraph}));
+  const base = await serve({adapter:{floorplanProgram}});
+  const request = () => fetch(base+'/api/copilot/floorplan-program',{
+    method:'POST',headers:{Origin:base,'Content-Type':'application/json'},body:JSON.stringify({text:'北向入户两卧一卫'}),
+  });
+  expect((await (await request()).json()).program).toEqual({...program,topologyGraph});
+  for (const patch of [{axis:[]},{tool:'L4-apply'},{edges:[{from:'B',to:'B',kind:'door'}]},
+    {nodes:topologyGraph.nodes.map(n=>({...n,coordinates:[1,2]}))},{nodes:Array(15).fill(topologyGraph.nodes[0])}]) {
+    floorplanProgram.mockResolvedValueOnce({...program,topologyGraph:{...topologyGraph,...patch}});
+    expect((await (await request()).json()).program).toEqual(program);
+  }
+  floorplanProgram.mockResolvedValueOnce({...program,entryFacade:'up'});
+  expect((await request()).status).toBe(502);
 });

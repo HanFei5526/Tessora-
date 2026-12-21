@@ -13,7 +13,59 @@ export type LifestyleTrait =
 export type BuildingType = 'detached' | 'apartment';
 export type PlanShape = 'rectangular' | 'l-shape' | 'u-shape';
 export type RoomBudgetKey = 'master' | 'living' | 'dining' | 'kitchen' | 'secondaryBedroom' | 'study' | 'bathroom';
+export type FacadeDirection = 'north' | 'south' | 'east' | 'west';
+export type TopologyZone = 'public' | 'private' | 'service' | 'circulation' | 'outdoor';
+export type TopologyGroup = 'master-suite' | 'service-core' | 'public-hall' | 'bedroom-wing' | 'courtyard';
+export type TopologyEdgeKind = 'door' | 'portal' | 'open' | 'ring' | 'entry';
+export interface TopologyNode {
+  readonly id: string;
+  readonly role: RoomRole;
+  readonly name: string;
+  readonly zone: TopologyZone;
+  readonly group?: TopologyGroup;
+  readonly targetAreaM2: number;
+  readonly daylight: 'required' | 'preferred' | 'none';
+  readonly preferredFacades?: readonly FacadeDirection[];
+  readonly aspectMax?: number;
+}
+export interface TopologyEdge {
+  readonly from: string;
+  readonly to: string | 'exterior';
+  readonly kind: TopologyEdgeKind;
+  readonly facade?: FacadeDirection;
+  readonly weight?: number;
+}
+export interface SpatialTopologyGraph {
+  readonly entryFacade: FacadeDirection;
+  readonly envelope: PlanShape;
+  readonly nodes: readonly TopologyNode[];
+  readonly edges: readonly TopologyEdge[];
+  readonly circulationLoops?: readonly (readonly string[])[];
+}
+export interface TopologyAuditReport {
+  readonly ok: boolean;
+  readonly issues: readonly { code: string; message: string; nodeIds?: readonly string[] }[];
+  readonly metrics: {
+    ringLoopCount: number;
+    privateBuffered: boolean;
+    masterSuiteEnclosed: boolean;
+    serviceCoreConsolidated: boolean;
+    stairPresent: boolean;
+  };
+}
+export interface TopologyGedResult {
+  readonly ged: number;
+  readonly normalizedGed: number;
+  readonly matchedPrecedentId: string;
+  readonly matchedWork: string;
+  readonly breakdown: {
+    nodeInsert: number; nodeDelete: number; nodeRelabel: number;
+    edgeInsert: number; edgeDelete: number; edgeRelabel: number;
+  };
+}
 export interface ResidentialProgram {
+  readonly entryFacade?: FacadeDirection;
+  readonly topologyGraph?: SpatialTopologyGraph;
   readonly planShape?: PlanShape;
   readonly footprintM?: { readonly widthM: number; readonly depthM: number };
   readonly preferredStrategy?: 'detached-l-garden' | 'detached-u-courtyard' | 'detached-compact-villa'
@@ -52,6 +104,7 @@ export interface ArchetypeOpening {
   readonly alignAxisId?: string;
 }
 export interface PlanArchetype {
+  readonly entryFacade?: FacadeDirection;
   readonly id: string;
   readonly name: string;
   readonly buildingType: BuildingType;
@@ -136,6 +189,9 @@ export interface ArchitecturalAudit {
   readonly circulationSummary: CirculationSummary;
 }
 export interface FloorPlanProposal {
+  readonly topologyGraph?: SpatialTopologyGraph;
+  readonly topologyAudit?: TopologyAuditReport;
+  readonly topologyGed?: TopologyGedResult;
   readonly requirements: readonly ProgramRequirement[];
   readonly axiomPlan: AxiomMatchPlan;
   readonly audit: ArchitecturalAudit;

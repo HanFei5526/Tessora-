@@ -55,3 +55,7 @@ CTRL-002 清单保留为历史议题，其状态以以上 ADR 为准。验证细
 ## 全屋 AI 设计扩展（已确认 · 任务分支执行）
 
 - [ADR-0017 无底图 AI 住宅户型生成 Agent](ADR-0017-ai-floorplan-agent.md)
+
+## 已实施草稿（待验收）
+
+- [ADR-0018 显式空间拓扑、GED 与正交轴网求解](ADR-0018-topology-graph-abm-solver.md)

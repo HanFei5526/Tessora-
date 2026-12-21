@@ -584,6 +584,13 @@ export function FloorPlanPanel(props: { workspace: Workspace; apply: (proposal: 
                   return (
                     <article key={c.plan.id}>
                       <h3>{run.program?.designReasoning && '方案 ' + (i + 1) + ' · '}{a.name}</h3>
+                      {c.topologyGraph && c.topologyAudit && c.topologyGed && (
+                        <p title={`最接近的先例转译图 · ${c.topologyGed.matchedWork}`}>
+                          {{ north: '北', south: '南', east: '东', west: '西' }[c.topologyGraph.entryFacade]}向入户
+                          {' · '}{c.topologyAudit.ok ? '拓扑通过' : '拓扑待复核'}
+                          {' · '}{c.topologyAudit.metrics.ringLoopCount} 条环路 · GED {c.topologyGed.ged}
+                        </p>
+                      )}
                       <MiniPlan {...c} />
                       <dl>
                         {[

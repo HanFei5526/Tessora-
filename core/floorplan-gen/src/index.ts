@@ -6,6 +6,9 @@ import type {
   ResidentialProgram,
 } from '@tessora/contracts';
 import { polygonArea } from '@tessora/spatial';
+import { solveTopologyGrid } from './topology-solver';
+import { evaluateTopologyAgainstPrecedents, topologyGed } from './topology-eval';
+import { validateTopologyGraph, extractPlanTopology, synthesizeProgramTopology } from './topology';
 import { rankSeeds } from './matcher';
 import { budgetFit, sizeWings } from './solver';
 import { compilePlan } from './compiler';
@@ -15,6 +18,8 @@ import { matchDesignAxioms } from './design-knowledge';
 import { decomposeResidentialProgram } from './program-parser';
 
 export * from './precedent-corpus';
+export * from './topology';
+export * from './topology-eval';
 export { archetypes } from './archetypes';
 export { matchArchetypes } from './matcher';
 export { checkProgramFeasibility } from './feasibility';
@@ -44,9 +49,11 @@ function synthesize(seed: PlanArchetype, axiomPlan: AxiomMatchPlan): FloorPlanPr
       if (!(e instanceof RangeError)) throw e;
     }
   }
-  return { ...best, changes: [...best.changes, best === baseline
-    ? '房间预算受净空和共墙限制，保留原分翼尺度'
-    : '按功能预算微调分翼，复核套内净面积与门窗净空'] };
+  return {
+    ...best, changes: [...best.changes, best === baseline
+      ? '房间预算受净空和共墙限制，保留原分翼尺度'
+      : '按功能预算微调分翼，复核套内净面积与门窗净空']
+  };
 }
 
 function solve(seed: PlanArchetype, axiomPlan: AxiomMatchPlan, bias: Record<string, number>): FloorPlanProposal {
@@ -135,25 +142,80 @@ function evaluate(
       '南向主卧为最大卧室，次卧净矩形至少 2.9 × 3.0 m，卧室和书房均留 1.8 m 实墙。' +
       (wide ? '前厅与卫浴校核 1.5 m 净空，未计洁具。' : ''),
   };
-  return { ...evidence, requirements, audit, changes, strategy, circulationSummary, architecturalRationale };
+  const topologyGraph = extractPlanTopology(evidence);
+  const topologyAudit = validateTopologyGraph(topologyGraph, axiomPlan.program);
+  const topologyGed = evaluateTopologyAgainstPrecedents(topologyGraph, archetype.buildingType);
+  return {
+    ...evidence, requirements, audit, changes, strategy, circulationSummary, architecturalRationale,
+    topologyGraph, topologyAudit, topologyGed
+  };
+
 }
 
 export function generatePlan(seed: PlanArchetype, p: ResidentialProgram) {
   const match = matchDesignAxioms(decomposeResidentialProgram(p));
   if (!rankSeeds(match).some((a) => a.id === seed.id)) throw Error('需求与原型不匹配');
-  return synthesize(seed, match);
+  // Preserve the calibrated, explicitly selected catalogue samples. Directional,
+  // wide-site and graph requests always use the audited candidate competition.
+  if (!p.entryFacade && !p.topologyGraph && (!p.footprintM || p.footprintM.widthM / p.footprintM.depthM <= 1.45))
+    return synthesize(seed, match);
+  const result = choose(seed, match);
+  if (!result) throw new RangeError('找不到满足拓扑与净空的方案');
+  return result;
+}
+
+function choose(seed: PlanArchetype, match: AxiomMatchPlan) {
+  const p = match.program;
+  const graph = p.topologyGraph ?? synthesizeProgramTopology(p, match.constraints);
+  if (!validateTopologyGraph(graph, p).ok) return;
+  let best: FloorPlanProposal | undefined;
+  let min = Infinity;
+  function consider(build: () => FloorPlanProposal) {
+    try {
+      const proposal = build();
+      const { metrics: m, topologyGed: ged, topologyGraph: actual, topologyAudit: report } = proposal;
+      if (!report?.ok || !ged || !actual || actual.entryFacade !== graph.entryFacade) return;
+      if (p.buildingType === 'detached' && !m.rooms.some(r => r.role === 'stair' && r.windowIds.length)) return;
+      if (match.constraints.kitchen !== 'open' && !report.metrics.ringLoopCount) return;
+      const axes = proposal.plan.walls.flatMap(w => w.axis);
+      const ratio = Math.max(...axes.map(v => v[0])) / Math.max(...axes.map(v => v[1]));
+      const shapeError = p.footprintM ? Math.abs(Math.log(ratio * p.footprintM.depthM / p.footprintM.widthM)) : 0;
+      const score = 5 * shapeError + Math.abs(m.netAreaM2 / p.areaM2 - 1) * 10 + ged.normalizedGed
+        + topologyGed(actual, graph).normalizedGed + (actual.envelope === graph.envelope ? 0 : 1)
+        + (p.designReasoning ? budgetFit(proposal).error : 0);
+      if (score < min) { min = score; best = proposal; }
+    } catch (error) {
+      if (!(error instanceof RangeError)) throw error;
+    }
+  }
+  const oriented = p.entryFacade ? match : { ...match, program: { ...p, entryFacade: graph.entryFacade } };
+  consider(() => synthesize(seed, oriented));
+  let count = 0;
+  for (const size of solveTopologyGrid(seed, match, graph)) {
+    consider(() => evaluate(size, match));
+    if (best && ++count >= 3) break;
+  }
+  return best;
 }
 
 export function expandAndSynthesizePlans(match: AxiomMatchPlan) {
   const proposals: FloorPlanProposal[] = [];
   for (const seed of rankSeeds(match)) {
     try {
-      proposals.push(synthesize(seed, match));
+      const candidate = choose(seed, match);
+      if (candidate) proposals.push(candidate);
     } catch (error) {
       if (!(error instanceof RangeError)) throw error;
     }
     if (proposals.length === 3) break;
   }
+  const requested = match.program.topologyGraph;
+  if (requested) proposals.sort((a, b) => {
+    const distance = (q: FloorPlanProposal) => Number(q.archetype.id !== match.program.preferredStrategy) * 2
+      + Number(q.topologyGraph!.envelope !== requested.envelope)
+      + topologyGed(q.topologyGraph!, requested).normalizedGed;
+    return distance(a) - distance(b);
+  });
   return proposals;
 }
 

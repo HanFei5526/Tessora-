@@ -1,3 +1,5 @@
+import { precedentTopology } from './topology-runtime.mjs';
+export { validFacade, validTopologyShape } from './topology-runtime.mjs';
 // Plain ESM keeps the local Node gateway independent of TypeScript loaders and the geometry engine.
 // Only builtLogic describes the original. The north-up sketches, routes and sizing are adaptations.
 function precedent(id, architect, work, category, tags, source, builtLogic, rows, metrics, paths, designLesson) {
@@ -5,6 +7,7 @@ function precedent(id, architect, work, category, tags, source, builtLogic, rows
   const [arrival, domestic, privateRoute] = paths;
   return Object.freeze({
     id, architect, work, category, tags: Object.freeze(tags.split(' ')), source, builtLogic,
+    topology: precedentTopology(id, category === 'detached', metrics),
     planDiagram: ['N ^ (adaptation)', ...rows, 'S v'].join('\n'),
     spatialMetrics: Object.freeze({
       basis: '转译建议，非原作实测。面宽进深为包络，百分比按套内净面积，余量供其他房间。',
@@ -170,7 +173,12 @@ export function selectRelevantPrecedents(text, limit = 4) {
     return (p.category === category ? 12 : 0) + tags.filter(t => p.tags.includes(t)).length * 4
       + (query.toLowerCase().includes(p.work.toLowerCase()) ? 20 : 0) - fit;
   };
-  return precedentCorpus.slice().sort((a, b) => score(b) - score(a)).slice(0, Math.max(0, Math.min(4, limit)));
+  return precedentCorpus.slice().sort((a, b) => score(b) - score(a)).slice(0, Math.max(0, Math.min(4, limit)))
+    .map(({topology: g,...reference}) => ({...reference,topology: {
+      entryFacade:g.entryFacade, envelope:g.envelope,
+      nodes:g.nodes.map(n => [n.id,n.role,n.group]),
+      edges:g.edges.map(e => [e.from,e.to,e.kind]), circulationLoops:g.circulationLoops,
+    }}));
 }
 
 const strategies = ['detached-l-garden', 'detached-u-courtyard', 'detached-compact-villa',

@@ -2,7 +2,7 @@ import type { ArchetypeRoom, AxiomMatchPlan, FloorPlanProposal, PlanArchetype, P
 
 export const exteriorMm = 200;
 export const partitionMm = 120;
-const labels: Record<string, [RoomRole, string]> = {
+export const labels: Record<string, [RoomRole, string]> = {
   L: ['living', '客餐厅'],
   M: ['dining', '餐厅'],
   K: ['kitchen', '厨房'],
@@ -20,6 +20,7 @@ const labels: Record<string, [RoomRole, string]> = {
   T: ['bathroom', '东套卫'],
   R: ['utility', '衣帽间'],
   P: ['utility', '家政间'],
+  P2: ['utility', '储藏间'],
   N: ['study', '阅读室'],
   ST: ['stair', '楼梯间'],
 };
@@ -115,7 +116,8 @@ export function sizeWings(
   const wBias = targetRatio ? Math.max(0.86, Math.min(1.16, Math.sqrt(targetRatio / 1.15))) : 1;
   const dBias = 1 / wBias;
 
-  const corrW = c.accessible ? 1650 : 1400;
+  const sideEntry = ['east','west'].includes(p.entryFacade ?? p.topologyGraph?.entryFacade ?? '');
+  const corrW = c.accessible ? 1650 : sideEntry && (l || u) ? 1450 : 1400;
   const door = c.accessible ? 1950 : 1850;
   const doorSlack = door + 50;
   const extra = c.study && bedrooms === seed.bedroomRange[1];
@@ -137,7 +139,7 @@ export function sizeWings(
     const pubW = Math.max(entryW + kitW, daySpan(4250 * factor('L') * wBias, need4000 ? 4200 : 3650, 5200));
     const east = west + pubW;
     const minBedD = bedrooms === 2 ? 3200 : 2800;
-    const kitD = daySpan(2250 * factor('K') * dBias, area < 58 ? 1550 : 1950, 2900);
+    const kitD = daySpan(2250 * factor('K') * dBias, p.entryFacade ? doorSlack : area < 58 ? 1550 : 1950, 2900);
     const rawHallD = daySpan(7100 * factor('L') * dBias, need4000 ? 7400 : area < 60 ? 5700 : 6200, 9100);
     // Align total north facade cleanly at `top` so the outer footprint is a 100% flush rectangle!
     const top = second
@@ -155,6 +157,7 @@ export function sizeWings(
     } else {
       add('L', [mainBox, entryBox, corrBox]);
       add('K', kitBox, 'L');
+      if (p.entryFacade && kitD >= door && kitW >= door) addDoor('K', 'L');
     }
     add('A', [0, 0, west, master], 'L');
     if (second) {
@@ -234,7 +237,7 @@ export function sizeWings(
       // Band 3: Consolidated Service + Stair Core (Guest Bath S + Double-Flight Staircase ST)
       add('S', [westCorrW, bTop, sRight, coreTop], 'L');
       add('ST', [sRight, bTop, totalW, coreTop], 'L', true);
-    } else if (!needThird && compactVilla && area >= (c.accessible ? 106 : bathrooms >= 2 ? 102 : 99)) {
+    } else if (!needThird && compactVilla && area >= (c.accessible ? 106 : bathrooms >= 2 && !p.entryFacade ? 102 : 99)) {
       // 2-BEDROOM SELF-BUILT DETACHED VILLA (99–145 m², e.g. 10m×10m square!):
       // 100% FLUSH 4-CORNER RECTANGLE + UNIFIED PURE-RECTANGULAR MASTER SUITE [0..west, 0..masterTop] +
       // CONSOLIDATED CENTRAL SERVICE & STAIR CORE (Kitchen K + Guest Bath S + Double-Flight Staircase ST!) +
@@ -415,18 +418,19 @@ export function sizeWings(
     // - UNIFIED PURE-RECTANGULAR MASTER SUITE [0, 0, west, corrBot]: Master A + Master Bath D + Walk-in Closet R
     // - DEDICATED DOUBLE-FLIGHT STAIRCASE (ST) flush on North facade with North stairwell window
     // - Dual-door Kitchen 360° Ring Loop + straight horizontal gallery with ZERO stub walls!
+    const flush = !!p.entryFacade || !!p.topologyGraph;
     const tight = area < 120;
     const bathW = span(2250 * factor('D'), 2250, 2450);
-    const west = Math.max(bathW + (tight ? door : doorSlack), Math.min(bathW + 2150, span(4350, 4200, 4650)));
+    const west = Math.max(bathW + (tight ? door : doorSlack), Math.min(bathW + 2150, span(4350, flush && u && area < 130 ? 4150:4200, 4650)));
     const minMaster = Math.max(
-      l && area >= 135 ? 4550 : 3600,
+      l && area >= 135 ? 4550 : flush && u ? 3950:3600,
       Math.ceil((14 / ((west - 160) / 1000) + 0.16) * 20) * 50,
     );
     const master = span(5000 * factor('A'), minMaster, 5200);
     const suiteSvcD = Math.max(l && area >= 135 ? 2600 : 2150, span(2650 * factor('D'), 2150, 2750));
     const corrBot = master + suiteSvcD;
     const corrTop = corrBot + corrW;
-    const pubW = daySpan(4850 * factor('L'), area < 122 ? 4200 : 4300, 6500);
+    const pubW = daySpan((flush && u && area<155 ? 4250:4850) * factor('L'), flush && u && area<155 ? 2850 : area < 122 ? 4200 : 4300, 6500);
     const pubX = west + pubW;
 
     const guestW = span(2050 * factor('S'), c.accessible ? 2000 : 1900, 2300);
@@ -451,7 +455,7 @@ export function sizeWings(
     const westCorr: WingBox = [0, corrBot, sRight, corrTop];
     const centerCorr: WingBox = [sRight, corrBot, hRight, corrTop];
     corridorBoxes.push(westCorr);
-    const lBoxes: WingBox[] = area < 130 ? [mainBox, westCorr, centerCorr] : [mainBox, entryBox, westCorr, centerCorr];
+    const lBoxes: WingBox[] = !flush && area < 130 ? [mainBox, westCorr, centerCorr] : [mainBox, entryBox, westCorr, centerCorr];
 
     // UNIFIED PURE-RECTANGULAR MASTER SUITE [0, 0, west, corrBot]:
     // Master A (SW) + Master Bath D (NW of suite, West window, opens S into A) + Walk-in Closet R (NE of suite, corridor → R → 1200mm portal → A)!
@@ -519,7 +523,7 @@ export function sizeWings(
       const bW = Math.min(west - 150, Math.max(jW + tW, span(3800 * factor('B'), 3300, 4450)));
       const minJ = bathrooms === 3 ? 2350 : area < 135 ? 1750 : 2000;
       const bD = Math.min(master - 100, Math.max(corrBot - minJ, span(4400 * factor('B'), 3550, 4950)));
-      const kitD = Math.min(corrBot - 3800, Math.max(doorSlack, daySpan(3100 * factor('K'), area < 138 ? 2250 : 2450, 3900)));
+      const kitD = Math.min(corrBot - (flush ? 4200:3800), Math.max(doorSlack, daySpan(3100 * factor('K'), area < 138 ? 2250 : 2450, 3900)));
       const courtW = Math.max(kitW + (area < 140 ? 450 : 1200), span(4950, area < 140 ? 2550 : 5150, 6400));
       const maxFW = Math.min(4350, Math.floor(((northBedD - 160) * 1.45 + 160) / seed.moduleMm) * seed.moduleMm);
       const rawNorthEnd = stRight + fW + wW;
@@ -550,11 +554,16 @@ export function sizeWings(
       add('B', [jLeft, 0, eastEnd, bD], 'L');
       if (bathrooms === 3) {
         add('T', [jRight, bD, eastEnd, corrBot], 'B');
+      } else if (flush && eastEnd > jRight) {
+        add('P2', [jRight, bD, eastEnd, corrBot], 'L');
       } else if (!needNorthP && area >= 185 && eastEnd - jRight >= 1700) {
         add('P', [jRight, bD, eastEnd, corrBot], 'L');
       }
       const kBot = corrBot - kitD;
-      gardens.push({
+      if (flush) {
+        lBoxes.push([pubX,0,kitEnd,kBot]);
+        gardens.push({outer:[[kitEnd,0],[jLeft,0],[jLeft,corrBot],[kitEnd,corrBot]],holes:[]});
+      } else gardens.push({
         outer: [
           [pubX, 0],
           [jLeft, 0],
@@ -574,10 +583,14 @@ export function sizeWings(
     }
   }
 
+  const mirror = (p.entryFacade ?? p.topologyGraph?.entryFacade) === 'west' && !l && !u;
+  const outerX = Math.max(...rooms.flatMap(r => r.boxes.map(b => b[2])));
+  const reflect = ([x,y,u,v]:WingBox):WingBox => [outerX-u,y,outerX-x,v];
   const archetype: PlanArchetype = {
     ...seed,
-    rooms,
-    corridorBoxes,
+    entryFacade: p.entryFacade ?? p.topologyGraph?.entryFacade,
+    rooms: mirror ? rooms.map(r => ({...r,boxes:r.boxes.map(reflect)})) : rooms,
+    corridorBoxes: mirror ? corridorBoxes.map(reflect) : corridorBoxes,
     gardens,
     openings,
   };

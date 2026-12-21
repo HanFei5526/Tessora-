@@ -1,7 +1,8 @@
-import type { BuildingType } from '@tessora/contracts';
+import type { BuildingType, SpatialTopologyGraph } from '@tessora/contracts';
 
 /** Only builtLogic documents the building. Diagrams and targets normalize it to a single storey. */
 export interface FloorplanPrecedent {
+  readonly topology: SpatialTopologyGraph;
   readonly id: string;
   readonly architect: string;
   readonly work: string;

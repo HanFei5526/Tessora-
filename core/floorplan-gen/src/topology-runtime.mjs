@@ -1,0 +1,106 @@
+// Shared wire guard. No TS loader or geometry engine in the loopback API.
+const facades = ['north', 'south', 'east', 'west'];
+const roles = ['living', 'bedroom', 'bathroom', 'study', 'kitchen', 'hall', 'utility', 'dining', 'stair'];
+const groups = ['master-suite', 'service-core', 'public-hall', 'bedroom-wing', 'courtyard'];
+const fields = (v, keys) => !!v && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype
+  && Object.keys(v).every(k => keys.includes(k));
+const id = v => typeof v === 'string' && /^[A-Za-z][\w-]{0,31}$/.test(v) && v !== 'exterior';
+const list = (v, max, check) => Array.isArray(v) && v.length <= max && Array.from(v).every(check);
+export const validFacade = v => facades.includes(v);
+export function validTopologyShape(g) {
+  return fields(g, ['entryFacade', 'envelope', 'nodes', 'edges', 'circulationLoops']) && validFacade(g.entryFacade)
+    && ['rectangular', 'l-shape', 'u-shape'].includes(g.envelope)
+    && list(g.nodes, 14, n => fields(n, ['id', 'role', 'name', 'zone', 'group', 'targetAreaM2', 'daylight', 'preferredFacades', 'aspectMax'])
+      && id(n.id) && roles.includes(n.role) && typeof n.name === 'string' && /^[\p{L}\p{N} ·-]{1,32}$/u.test(n.name) && n.name.trim().length > 0
+      && ['public', 'private', 'service', 'circulation', 'outdoor'].includes(n.zone)
+      && (!('group' in n) || groups.includes(n.group))
+      && Number.isFinite(n.targetAreaM2) && n.targetAreaM2 > 0 && n.targetAreaM2 <= 300
+      && ['required', 'preferred', 'none'].includes(n.daylight)
+      && (!('preferredFacades' in n) || list(n.preferredFacades, 4, validFacade))
+      && (!('aspectMax' in n) || (Number.isFinite(n.aspectMax) && n.aspectMax >= 1)))
+    && list(g.edges, 24, e => fields(e, ['from', 'to', 'kind', 'facade', 'weight'])
+      && id(e.from) && (id(e.to) || e.to === 'exterior') && e.from !== e.to
+      && ['door', 'portal', 'open', 'ring', 'entry'].includes(e.kind)
+      && (!('facade' in e) || validFacade(e.facade))
+      && (!('weight' in e) || (Number.isFinite(e.weight) && e.weight >= 0 && e.weight <= 100)))
+    && (!('circulationLoops' in g) || list(g.circulationLoops, 24, l => list(l, 15, id)));
+}
+
+// Single-storey adaptations. Each profile specifies the envelope, rooms, optional
+// second gallery, dressing vestibule and service return, in the north-up diagram.
+const profiles = {
+  mairea: ['l-shape', 'B C D R', 'vestibule return'],
+  lange: ['rectangular', 'B W D R', 'vestibule'],
+  tugendhat: ['rectangular', 'B C D R', 'return'],
+  alem: ['u-shape', 'B C D R', 'split vestibule'],
+  solo: ['u-shape', 'B D R', 'split return'],
+  'house-1101': ['rectangular', 'B C D', 'split return'],
+  slit: ['l-shape', 'W R', 'vestibule'],
+  split: ['u-shape', 'B W D R', 'split'],
+  haldenstein: ['u-shape', 'W D R', 'split vestibule'],
+  pavilion: ['rectangular', 'D R', 'return'],
+  'one-wall': ['rectangular', 'R', 'vestibule'],
+  justk: ['rectangular', 'B R', 'return'],
+  trubbach: ['rectangular', 'B W R', ''],
+  'san-riemo': ['rectangular', 'B C D', 'return'],
+  '110-rooms': ['rectangular', 'B W', 'return'],
+  kalkbreite: ['rectangular', 'B D R', 'split'],
+  wintergarden: ['rectangular', 'B R', ''],
+  boxes: ['l-shape', 'W', 'return'],
+};
+const rooms = {
+  L: ['living', '客餐厅', 32], G: ['hall', '走廊', 8], J: ['hall', '侧廊', 5], S: ['bathroom', '客卫', 5],
+  K: ['kitchen', '厨房', 7], ST: ['stair', '楼梯间', 7], A: ['bedroom', '主卧', 16], B: ['bedroom', '次卧', 12],
+  C: ['bedroom', '卧室三', 11], F: ['bedroom', '卧室四', 10], W: ['study', '工作室', 9],
+  R: ['utility', '衣帽间', 4], D: ['bathroom', '主卫', 5], T: ['bathroom', '次卫', 5],
+};
+export function topologyNode(id, role, name, targetAreaM2) {
+  const group = ['A', 'D', 'R'].includes(id) ? 'master-suite'
+    : ['bedroom', 'study'].includes(role) || id === 'T' ? 'bedroom-wing'
+      : ['hall', 'living', 'dining'].includes(role) ? 'public-hall' : 'service-core';
+  const zone = ['hall', 'stair'].includes(role) ? 'circulation' : group === 'public-hall' ? 'public'
+    : group === 'service-core' ? 'service' : 'private';
+  const daylight = ['living', 'bedroom', 'study', 'kitchen', 'stair'].includes(role) ? 'required'
+    : role === 'bathroom' ? 'preferred' : 'none';
+  return {
+    id, role, name, group, zone, daylight, targetAreaM2,
+    ...(id === 'A' ? { preferredFacades: ['south'], aspectMax: 1.45 } : role === 'bedroom' ? { aspectMax: 1.5 } : {})
+  };
+}
+export function makeTopology(entryFacade, envelope, ids, flags, targets = {}) {
+  const nodes = ids.map(id => {
+    const [role, name, area] = rooms[id];
+    return topologyNode(id, role, name, targets[id] ?? area);
+  });
+  const edges = [{ from: 'L', to: 'exterior', kind: 'entry', facade: entryFacade }];
+  for (const to of ids) {
+    if (to === 'L') continue;
+    const vestibule = flags.includes('vestibule');
+    const from = ['G', 'J', 'K', 'ST'].includes(to) ? 'L'
+      : to === 'D' || (to === 'R' && !vestibule) ? 'A'
+        : to === 'A' && vestibule ? 'R'
+          : to === 'T' && ids.includes('B') ? 'B'
+            : ['B', 'W'].includes(to) && ids.includes('J') ? 'J' : 'G';
+    const kind = ['G', 'J'].includes(to) ? 'open' : to === 'ST' || (to === 'A' && vestibule)
+      || (to === 'R' && !vestibule) ? 'portal' : 'door';
+    edges.push({ from, to, kind });
+  }
+  const circulationLoops = [];
+  if (ids.includes('K') && flags.includes('return')) {
+    edges.push({ from: 'K', to: 'G', kind: 'ring' });
+    circulationLoops.push(['L', 'K', 'G', 'L']);
+  }
+  return { entryFacade, envelope, nodes, edges, circulationLoops };
+}
+export function precedentTopology(key, detached, metrics) {
+  const [envelope, extra, flags] = profiles[key];
+  const ids = ['L', 'G', 'S', 'K', 'A', ...extra.split(' ')];
+  if (detached) ids.push('ST');
+  if (flags.includes('split')) ids.push('J');
+  const [w, d, master, living, diningKitchen, circulation] = metrics;
+  const unit = w * d * 0.008;
+  return makeTopology('north', envelope, ids, flags, {
+    A: Math.round(unit * master), L: Math.round(unit * (living + diningKitchen * 0.6)),
+    K: Math.round(unit * diningKitchen * 0.4), G: Math.round(unit * circulation / (ids.includes('J') ? 2 : 1)),
+  });
+}

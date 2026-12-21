@@ -45,6 +45,8 @@ export function parseResidentialProgram(text: string): Partial<ResidentialProgra
       String(['', 'one', 'two', 'three', 'four', 'five'].indexOf(w)),
     );
   const preferences = normalized.replace(/(?:不要|不需要|无需|不想要|no |without )[^，,。;；\n]*/g, '');
+  const side = preferences.match(/([东南西北])(?:(?:向|侧|边|面宽|面)?入户|面宽入)|从([东南西北])(?:边|面|侧)?(?:进|入)/);
+  const entryFacade = side && ({ 东: 'east', 南: 'south', 西: 'west', 北: 'north' } as const)[(side[1] || side[2]) as '东' | '南' | '西' | '北'];
   const area = normalized.match(/(-?\d+(?:\.\d+)?)\s*(?:平|㎡|m[²2]|sq\.?\s*m|square met)/);
   const bed = normalized.match(/(\d+)[ -]*(?:个|间)?(?:室|居|卧|房|bed)/);
   const bath = normalized.match(/(\d+)[ -]*(?:个|间)?(?:卫|浴|bath)/);
@@ -74,6 +76,7 @@ export function parseResidentialProgram(text: string): Partial<ResidentialProgra
         ? 'rectangular'
         : undefined;
   return {
+    ...(entryFacade && { entryFacade }),
     ...(inferredArea !== undefined && { areaM2: inferredArea }),
     ...(bed && { bedrooms: Number(bed[1]) }),
     ...(bath && { bathrooms: Number(bath[1]) }),
@@ -89,6 +92,8 @@ export function decomposeResidentialProgram(input: ResidentialProgram | string):
   if (p.areaM2 === undefined || p.bedrooms === undefined || p.bathrooms === undefined)
     throw Error('请补充套内面积、卧室数和卫浴数。');
   const program: ResidentialProgram = {
+    ...(p.entryFacade && { entryFacade: p.entryFacade }),
+    ...(p.topologyGraph && { topologyGraph: p.topologyGraph }),
     ...(p.planShape && { planShape: p.planShape }),
     ...(p.footprintM && { footprintM: { ...p.footprintM } }),
     ...(p.preferredStrategy && { preferredStrategy: p.preferredStrategy }),

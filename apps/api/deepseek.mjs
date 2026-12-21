@@ -18,7 +18,9 @@ const programInstructions = `你是 Tessora 住宅建筑策划师。用户文字
 traits 只允许 open-kitchen（开放厨房）、heavy-cooking（明确重油烟或封闭厨房）、work-from-home（居家办公）、elderly-accessible（适老）、frequent-hosting（聚餐待客）、courtyard（庭院花园）、multi-generational（多代同堂）、sightline-order（视线画廊）。喜欢做饭不等于重油烟，偶住不等于常住。
 例如一家四口、父母偶住、喜欢请朋友吃饭、居家办公、150平带院独栋，可建议四卧两卫，traits 为 ["courtyard","frequent-hosting","work-from-home"]，assumptions 为 ["bedrooms","bathrooms"]。
 先阅读附录四份实建案例，理解大师与新兴建筑师处理房间邻接和三条流线的空间逻辑。builtLogic 是原作特征，北向示意、流线和面积比是单层转译建议，不可声称原作实测。
-必须准确理解用户提到的户型形状与尺寸：若提到矩形、方正、正方形、长方形或具体面宽×进深（如 10m*10m、6m*15m、12×10米），必须输出 planShape（"rectangular"、"l-shape" 或 "u-shape"）和 footprintM（{"widthM":6,"depthM":15}）；若用户说明“入户从Xm面宽入”，则 widthM 必须为入户面宽 X、depthM 为垂直进深 Y；矩形户型必须选择方正矩形骨架（detached-compact-villa / apt-balanced-through / apt-compact-home），绝不能把矩形需求错配给缺角或带院的异形方案。
+必须准确理解用户提到的户型形状与尺寸：若提到矩形、方正、正方形、长方形或具体面宽×进深（如 10m*10m、6m*15m、12×10米），必须输出 planShape（"rectangular"、"l-shape" 或 "u-shape"）和 footprintM（{"widthM":6,"depthM":15}）；若未另写套内面积而给出宽×深，单层 areaM2 必须按 widthM×depthM 取整（如 6m*15m 取 90）；若用户说明“入户从Xm面宽入”，则 widthM 必须为入户面宽 X、depthM 为垂直进深 Y；矩形户型必须选择方正矩形骨架（detached-compact-villa / apt-balanced-through / apt-compact-home），绝不能把矩形需求错配给缺角或带院的异形方案。
+明确入户时保留 entryFacade（north/south/east/west）。可选 topologyGraph={entryFacade,envelope:同planShape,nodes,edges,circulationLoops}。严禁坐标、几何、墙段、命令。最多14节点、24边。附录节点简表为[id,role,group]、边为[from,to,kind]，输出改用具名对象。
+节点仅含 id、role(living/bedroom/bathroom/study/kitchen/hall/utility/dining/stair)、name、zone(public/private/service/circulation/outdoor)、group(master-suite/service-core/public-hall/bedroom-wing/courtyard)、targetAreaM2、daylight(required/preferred/none)，可选 preferredFacades、aspectMax。边仅含 from、to、kind(door/portal/open/ring/entry)，可选 facade、weight。唯一 entry 从 L 到 exterior 且 facade 同入户。L 开敞连 G(hall,circulation)，卧室及客卫 S 经 G，R 衣帽及 D 主卫只入主卧 A 套内。独栋加 ST。开放厨房无 K，封闭厨房 L-K-G-L，circulationLoops 为节点编号路径数组。精简模拟，保证 JSON 完整。
 严格遵循独栋自建房的三组核心空间关系（服务/被服务、使用/交通、公共/私密）与建筑设计方法：
 1) 建筑外轮廓简洁可建（杜绝凹凹凸凸零碎角部）+ 纯矩形房间优先：独栋自建房必须有齐平的结构轴网与简洁外轮廓（4角齐平矩形、6角规整L形或8角规整U形），绝不出现细长入口烟囱、刀把形客厅或零碎凹凸外墙；
 2) 独栋必配双跑楼梯间 + 集中矩形服务核 + 360° 环形洄游：独栋自建房须将双跑楼梯间与厨房、客卫等服务空间整合入对齐的矩形服务核心带，通过双口厨房连接餐区与走廊形成 360° 环形洄游流线；门厅、客餐厅与开放走廊无墙自然衔接，同时家具布置清晰界定客厅、餐厅、门厅使用区与交通区；
@@ -69,7 +71,7 @@ export function createDeepSeekAdapter(apiKey, fetcher = fetch) {
       const { choices } = await response.json();
       const choice = choices?.[0];
       const content = choice?.message?.content;
-      if (choice?.finish_reason !== 'stop' || typeof content !== 'string' || content.length > 6144) {
+      if (choice?.finish_reason !== 'stop' || typeof content !== 'string' || content.length > (maxTokens === 2000 ? 12288 : 6144)) {
         throw new Error('invalid result');
       }
       return JSON.parse(content);
@@ -80,7 +82,7 @@ export function createDeepSeekAdapter(apiKey, fetcher = fetch) {
   return {
     interpret: (input, signal) => complete(input, signal, instructions),
     floorplanProgram: ({ text }, signal) => complete(
-      { text }, signal, programInstructions + '\n公共案例附录\n' + JSON.stringify(selectRelevantPrecedents(text, 4)), 1500,
+      { text }, signal, programInstructions + '\n公共案例附录\n' + JSON.stringify(selectRelevantPrecedents(text, 4)), 2000,
     ),
   };
 }

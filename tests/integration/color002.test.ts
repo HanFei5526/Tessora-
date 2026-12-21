@@ -1,7 +1,9 @@
 import {expect,it} from 'vitest'
 import {fixtures} from '@tessora/fixtures'
 import type {FloorPlan,Point,Room} from '@tessora/contracts'
-import {compose,recommend,sightline,verticalFov} from '../../apps/web/src/composition'
+import {archetypes,generatePlan} from '@tessora/floorplan-gen'
+import {compose,inspectFraming,recommend,sightline,verticalFov} from '../../apps/web/src/composition'
+import {furnishFloorPlan} from '../../apps/web/src/floorplan-furnish'
 import {horizontal,dimensions,footprint,valid} from '../../apps/web/src/lens'
 function floor(a=0){
  const outer:Point[]=[[0,0],[4600,0],[4600,5300],[0,5300]].map(([x,y])=>[x*Math.cos(a)-y*Math.sin(a),x*Math.sin(a)+y*Math.cos(a)])
@@ -45,4 +47,57 @@ it('matches independent local scales with rotated plan extents',()=>{
  expect(size.w).toBeCloseTo(1430)
  expect(Math.max(...box.map(q=>q[1]))*2).toBeCloseTo(size.w)
  expect(Math.max(...box.map(q=>q[0]))*2).toBeCloseTo(size.d)
+})
+
+it('avoids half-cropping furniture in living rooms and bedrooms across furnished AI floorplans',()=>{
+ // 1. Standalone furnished living room (modern sofa + coffee + TV + floor lamp)
+ const {p,room}=floor()
+ const livingItems=[
+  {id:'sofa',asset:'sofa_line',x:2300,y:950,angle:180,scale:1},
+  {id:'coffee',asset:'coffee_line',x:2300,y:2150,angle:180,scale:1},
+  {id:'tv',asset:'tvunit_line',x:2300,y:4950,angle:0,scale:1},
+  {id:'lamp',asset:'lamp_line',x:850,y:950,angle:0,scale:1},
+ ]
+ const livingBest=compose(p,room,livingItems,{})[0]
+ expect(livingBest).toBeDefined()
+ expect(livingBest.lens.pitch).toBe(0)
+ expect(livingBest.axis).toBeCloseTo(1)
+ expect(livingBest.cropped).toBe(0)
+ expect(livingBest.heroComplete).toBeGreaterThanOrEqual(1)
+ expect(livingBest.fovHorizontal).toBeGreaterThanOrEqual(55)
+ expect(livingBest.fovHorizontal).toBeLessThanOrEqual(82)
+ const livingReport=inspectFraming(room,livingBest.lens,livingItems,{})
+ expect(livingReport.filter(f=>f.status==='cropped')).toHaveLength(0)
+
+ // 2. Real AI-generated self-built houses (10x10m square, 6x15m narrow-deep, 155m2 L-garden)
+ const scenarios=[
+  {id:'detached-compact-villa',areaM2:100,bedrooms:2,bathrooms:1,planShape:'rectangular' as const,footprintM:{widthM:10,depthM:10}},
+  {id:'detached-compact-villa',areaM2:90,bedrooms:2,bathrooms:1,planShape:'rectangular' as const,footprintM:{widthM:6,depthM:15}},
+  {id:'detached-l-garden',areaM2:155,bedrooms:3,bathrooms:2,planShape:'l-shape' as const},
+ ]
+ for(const cfg of scenarios){
+  const seed=archetypes.find(a=>a.id===cfg.id)!
+  const prop=generatePlan(seed,{buildingType:'detached',...cfg,traits:cfg.planShape==='l-shape'?['courtyard']:[]})
+  const items=furnishFloorPlan(prop.plan,prop.details,Object.fromEntries(prop.archetype.rooms.map(r=>[r.id,r.role])))
+  const recs=recommend(prop.plan,items,prop.details)
+  for(const rm of prop.plan.rooms){
+   const top=recs.get(rm.id)?.[0]
+   if(!top)continue
+   expect(top.lens.pitch).toBe(0)
+   expect(valid(top.lens,prop.plan,items,prop.details)).toBe(true)
+   const framing=inspectFraming(rm,top.lens,items,prop.details)
+   // Open living rooms & primary suites keep editorial FOV (<= 78°; living halls <= 74°) and NEVER slice hero furniture in half!
+   if(rm.id==='L'){
+    expect(top.fovHorizontal,`${cfg.id} ${cfg.areaM2} 客餐厅 hfov`).toBeLessThanOrEqual(74)
+    expect(framing.filter(f=>f.status==='cropped'&&f.tier==='hero'),`${cfg.id} ${cfg.areaM2} 客餐厅 cropped hero`).toHaveLength(0)
+    expect(framing.filter(f=>f.status==='cropped'&&f.tier==='major'),`${cfg.id} ${cfg.areaM2} 客餐厅 cropped major`).toHaveLength(0)
+    expect(top.complete,`${cfg.id} ${cfg.areaM2} 客餐厅 complete`).toBeGreaterThanOrEqual(4)
+   }
+   if(rm.id==='A'){
+    expect(top.fovHorizontal,`${cfg.id} ${cfg.areaM2} 主卧 hfov`).toBeLessThanOrEqual(78)
+    expect(framing.filter(f=>f.status==='cropped'&&f.tier==='hero'),`${cfg.id} ${cfg.areaM2} 主卧 cropped hero`).toHaveLength(0)
+    expect(framing.some(f=>(f.status==='complete'||f.status==='tight'||f.status==='vertical-trim')&&f.tier==='hero'),`${cfg.id} ${cfg.areaM2} 主卧 hero visible`).toBe(true)
+   }
+  }
+ }
 })

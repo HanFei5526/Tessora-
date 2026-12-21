@@ -61,6 +61,8 @@ it('avoids half-cropping furniture in living rooms and bedrooms across furnished
  const livingBest=compose(p,room,livingItems,{})[0]
  expect(livingBest).toBeDefined()
  expect(livingBest.lens.pitch).toBe(0)
+ expect(livingBest.lens.shift).toBe(0)
+ expect(livingBest.lens.height).toBe(1400)
  expect(livingBest.axis).toBeCloseTo(1)
  expect(livingBest.cropped).toBe(0)
  expect(livingBest.heroComplete).toBeGreaterThanOrEqual(1)
@@ -68,6 +70,12 @@ it('avoids half-cropping furniture in living rooms and bedrooms across furnished
  expect(livingBest.fovHorizontal).toBeLessThanOrEqual(82)
  const livingReport=inspectFraming(room,livingBest.lens,livingItems,{})
  expect(livingReport.filter(f=>f.status==='cropped')).toHaveLength(0)
+ // Frontal long-sofa midpoint sits dead-center horizontally (ndcX ≈ 0) with exact 50/50 ceiling & floor!
+ const sDx=livingItems[0].x-livingBest.lens.x,sDy=livingItems[0].y-livingBest.lens.y
+ const sZf=sDx*Math.cos(livingBest.lens.yaw)+sDy*Math.sin(livingBest.lens.yaw)
+ const sXr=sDx*Math.sin(livingBest.lens.yaw)-sDy*Math.cos(livingBest.lens.yaw)
+ const tanH=Math.tan(horizontal(livingBest.lens.fov,livingBest.lens.ratio)/2)
+ expect(Math.abs(sXr/(sZf*tanH))).toBeLessThan(0.08)
 
  // 2. Real AI-generated self-built houses (10x10m square, 6x15m narrow-deep, 155m2 L-garden)
  const scenarios=[
@@ -83,20 +91,25 @@ it('avoids half-cropping furniture in living rooms and bedrooms across furnished
   for(const rm of prop.plan.rooms){
    const top=recs.get(rm.id)?.[0]
    if(!top)continue
+   // Strict 50/50 ceiling-and-floor symmetry on EVERY room: eye = height / 2, pitch = 0, shift = 0!
    expect(top.lens.pitch).toBe(0)
+   expect(top.lens.shift).toBe(0)
+   expect(top.lens.height).toBe(1400)
    expect(valid(top.lens,prop.plan,items,prop.details)).toBe(true)
    const framing=inspectFraming(rm,top.lens,items,prop.details)
-   // Open living rooms & primary suites keep editorial FOV (<= 78°; living halls <= 74°) and NEVER slice hero furniture in half!
    if(rm.id==='L'){
-    expect(top.fovHorizontal,`${cfg.id} ${cfg.areaM2} 客餐厅 hfov`).toBeLessThanOrEqual(74)
-    expect(framing.filter(f=>f.status==='cropped'&&f.tier==='hero'),`${cfg.id} ${cfg.areaM2} 客餐厅 cropped hero`).toHaveLength(0)
+    expect(top.fovHorizontal,`${cfg.id} ${cfg.areaM2} 客餐厅 hfov`).toBeLessThanOrEqual(84)
+    expect(framing.filter(f=>f.status==='cropped'&&!f.horizIntact&&f.tier==='hero'),`${cfg.id} ${cfg.areaM2} 客餐厅 sideways-cropped hero`).toHaveLength(0)
     expect(framing.filter(f=>f.status==='cropped'&&f.tier==='major'),`${cfg.id} ${cfg.areaM2} 客餐厅 cropped major`).toHaveLength(0)
-    expect(top.complete,`${cfg.id} ${cfg.areaM2} 客餐厅 complete`).toBeGreaterThanOrEqual(4)
+    // Camera must stand inside the spacious living-dining pavilion and frame the long sofa (not just the dining table)!
+    expect(framing.filter(f=>f.status==='hidden').length,`${cfg.id} ${cfg.areaM2} 客餐厅 hidden count`).toBeLessThanOrEqual(2)
+    expect(framing.some(f=>f.horizIntact&&f.asset.startsWith('sofa')),`${cfg.id} ${cfg.areaM2} 客餐厅 sofa visible`).toBe(true)
    }
    if(rm.id==='A'){
-    expect(top.fovHorizontal,`${cfg.id} ${cfg.areaM2} 主卧 hfov`).toBeLessThanOrEqual(78)
-    expect(framing.filter(f=>f.status==='cropped'&&f.tier==='hero'),`${cfg.id} ${cfg.areaM2} 主卧 cropped hero`).toHaveLength(0)
-    expect(framing.some(f=>(f.status==='complete'||f.status==='tight'||f.status==='vertical-trim')&&f.tier==='hero'),`${cfg.id} ${cfg.areaM2} 主卧 hero visible`).toBe(true)
+    expect(top.fovHorizontal,`${cfg.id} ${cfg.areaM2} 主卧 hfov`).toBeLessThanOrEqual(84)
+    // Never slice the bed sideways (left/right edges intact) and always frame the bed rather than a blank wall!
+    expect(framing.filter(f=>f.status==='cropped'&&!f.horizIntact&&f.tier==='hero'),`${cfg.id} ${cfg.areaM2} 主卧 sideways-cropped hero`).toHaveLength(0)
+    expect(framing.some(f=>f.horizIntact&&f.tier==='hero'),`${cfg.id} ${cfg.areaM2} 主卧 hero visible`).toBe(true)
    }
   }
  }

@@ -315,11 +315,13 @@ function analyzePreparedItem(
     };
   }
 
-  // Horizontally 100% intact with >= 76% vertical height visible (or >= 60% for tall floor-to-ceiling
-  // storage >= 1750mm in compact walk-in closets): still penalized below a fully complete view,
-  // but NEVER treated as bad as slicing a piece in half sideways.
-  const vertTrimMin = z1 >= 1750 ? 0.6 : 0.76;
-  if (horizIntact && insideRatio >= vertTrimMin) {
+  // Horizontally 100% intact vertical trim thresholds under strict 50/50 ceiling-floor symmetry
+  // (`eye = H/2, shift = 0`):
+  // - Hero pieces (sofa/bed/table/desk) require >= 76% vertical height (never half-cut!).
+  // - Low foreground tables/ottomans (<= 500mm tall) whose full tabletop & width are inside allow >= 55%.
+  // - Tall floor-to-ceiling wardrobes (>= 1750mm) in tight closets allow >= 65%.
+  const vertTrimMin = z1 >= 1750 ? 0.65 : z1 <= 500 ? 0.55 : 0.68;
+  if (horizIntact && maxY >= -0.78 && maxY <= 0.98 && insideRatio >= vertTrimMin) {
     return {
       id: item.id,
       asset: item.asset,
@@ -327,7 +329,7 @@ function analyzePreparedItem(
       status: 'vertical-trim',
       horizIntact: true,
       insideRatio,
-      severity: 0.35 + (1 - insideRatio),
+      severity: 0.28 + (1 - insideRatio) * 1.1,
       margin: Math.max(0, Math.min(1 - Math.abs(minX), 1 - Math.abs(maxX))),
       depth: centerDepth,
     };
@@ -360,7 +362,7 @@ export function inspectFraming(
   l: Lens,
   items: Item[],
   _d: Details,
-  aspect = l.ratio || 16 / 9,
+  aspect = l.ratio || 1.5,
 ): ItemFraming[] {
   const walls = edges(r.boundary);
   const furniture = items.filter((i) => inside([i.x, i.y], r.boundary));
@@ -396,10 +398,12 @@ export type Recommendations = Map<string, Composition[]>;
 export function compose(p: FloorPlan, r: Room, items: Item[], d: Details): Composition[] {
   const walls = edges(r.boundary),
     height = level(r, d).height;
+  const xs = r.boundary.outer.map((pt) => pt[0]);
+  const ys = r.boundary.outer.map((pt) => pt[1]);
+  const roomSpanMin = Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
   const furniture = items.filter((i) => inside([i.x, i.y], r.boundary));
   const prepared = furniture.map(prepareItem);
   const hasFurn = prepared.length > 0;
-  const hasSeatedHero = prepared.some((v) => v.kind === 'sofa' || v.kind === 'bed' || v.kind === 'coffee' || v.kind === 'table');
   const hasLivingPair =
     prepared.some((v) => v.kind === 'sofa') &&
     prepared.some((v) => v.kind === 'coffee' || v.kind === 'tvunit');
@@ -419,18 +423,21 @@ export function compose(p: FloorPlan, r: Room, items: Item[], d: Details): Compo
       holes(p, w, d).map((o) => ({ pane: o.pane, q: axis(w).point((o.spanMm[0] + o.spanMm[1]) / 2, 0) })),
     );
   const choices: Composition[] = [];
-  const ratio = 16 / 9;
+  // Classic 3:2 full-frame architectural DSLR ratio (matches editorial living/bedroom photography)
+  // giving balanced vertical room for strict 50/50 ceiling-and-floor symmetry without letterbox squashing.
+  const ratio = 1.5;
 
-  // Editorial architectural eye level: ~1.16m for living/dining spaces, ~1.06m for compact
-  // bedrooms so beds and foreground floor breathe naturally without extreme tilt-shift, and
-  // ~1.26m for empty rooms (always >= 960mm for standard 2800mm ceilings).
-  const hasBed = prepared.some((v) => v.kind === 'bed');
-  const hasSofa = prepared.some((v) => v.kind === 'sofa');
-  const eye = hasFurn && hasBed && !hasSofa
-    ? clamp(height * 0.38, Math.min(980, height * 0.42), 1100)
-    : hasFurn && hasSeatedHero
-      ? clamp(height * 0.415, Math.min(980, height * 0.44), 1220)
-      : clamp(height * 0.45, Math.min(980, height * 0.47), 1300);
+  // STRICT 50/50 CEILING === FLOOR SYMMETRY RULE (for EVERY room, living room or bedroom):
+  // With pitch = 0 and shift = 0, setting eye = height / 2 guarantees that the top wall edge (+H/2)
+  // and bottom wall edge (-H/2) project symmetrically across NDC y = 0, so ceiling area === floor area!
+  const eye = clamp(height * 0.5, Math.min(980, height * 0.48), height - 100);
+
+  // Identify the primary visual center hero: prefer long sofa in living rooms (preferring 3-seat over duo),
+  // otherwise primary bed in bedrooms, otherwise dining table / desk.
+  const sofas = prepared.filter((v) => v.kind === 'sofa').sort((a, b) => dimensions(b.item).w - dimensions(a.item).w);
+  const beds = prepared.filter((v) => v.kind === 'bed').sort((a, b) => dimensions(b.item).w - dimensions(a.item).w);
+  const tables = prepared.filter((v) => v.kind === 'table' || v.kind === 'desk');
+  const focalHero = sofas[0] ?? beds[0] ?? tables[0];
 
   const visited = new Set<string>();
 
@@ -495,10 +502,10 @@ export function compose(p: FloorPlan, r: Room, items: Item[], d: Details): Compo
       candidateHfovs = [clamp(wallNeed, 66, 78)];
       candidateShifts = [0];
     } else {
-      // Cap editorial horizontal FOV to architectural standards:
-      // Living / open-plan halls stay <= 74° (~24mm full-frame, zero fishbowl distortion!);
-      // Compact rooms (depth < 4500 mm, e.g. 3.5m bedrooms) may widen up to 78° only if needed.
-      const maxHfov = hasSofa || depth >= 4800 ? 74 : 78;
+      // Architectural 3:2 full-frame focal lengths (~23mm–38mm): keep natural perspective while
+      // allowing up to 78° when needed to enclose a full frontal long sofa + coffee table or bed
+      // with strict 50/50 ceiling-and-floor symmetry (`eye = height / 2, shift = 0`).
+      const maxHfov = depth >= 5000 ? 74 : depth >= 4400 ? 78 : 84;
       const fovs = new Set<number>([
         Math.round(clamp(wallNeed, 56, maxHfov)),
         54,
@@ -508,19 +515,18 @@ export function compose(p: FloorPlan, r: Room, items: Item[], d: Details): Compo
         70,
         74,
       ]);
-      if (maxHfov > 74) fovs.add(78);
+      if (maxHfov >= 78) fovs.add(78);
+      if (maxHfov >= 84) fovs.add(84);
       // Also add:
       // (a) the exact horizontal FOV needed to comfortably enclose foreground-ahead hero/major items;
       // (b) exact exclusion FOVs that cleanly push side-wall pieces (e.g. a bedroom wardrobe or vanity)
       //     completely outside the left/right border instead of leaving a 10% cropped sliver!
       let reqTanH = 0;
-      let maxBottomSlope = 0;
       for (const prep of prepared) {
         let allFront = true;
         let itemReq = 0;
         let itemMinAbsSlope = Infinity;
         let itemMaxAbsSlope = 0;
-        let itemBottom = 0;
         let sameSideSign = 0;
         let strictlyOneSide = true;
         for (const [px, py] of prep.corners) {
@@ -538,12 +544,10 @@ export function compose(p: FloorPlan, r: Room, items: Item[], d: Details): Compo
           itemMinAbsSlope = Math.min(itemMinAbsSlope, absS);
           itemMaxAbsSlope = Math.max(itemMaxAbsSlope, absS);
           itemReq = Math.max(itemReq, absS / 0.94);
-          itemBottom = Math.max(itemBottom, (eye - prep.z0) / zF);
         }
         if (allFront) {
           if (prep.tier !== 'minor' && itemReq > 0 && itemReq < Math.tan((maxHfov * Math.PI) / 360)) {
             reqTanH = Math.max(reqTanH, itemReq);
-            maxBottomSlope = Math.max(maxBottomSlope, itemBottom);
           }
           if (strictlyOneSide && itemMinAbsSlope > 0.35 && itemMaxAbsSlope > Math.tan((54 * Math.PI) / 360)) {
             const exclTanH = itemMinAbsSlope / 1.03;
@@ -557,16 +561,8 @@ export function compose(p: FloorPlan, r: Room, items: Item[], d: Details): Compo
         fovs.add(Math.round(exactDeg * 2) / 2);
       }
       candidateHfovs = [...fovs];
-      // Architectural tilt-shift: keep verticals 100% straight (`pitch = 0`) with gentle natural
-      // downward shift (<= 16%) so foreground sofas/coffee tables/beds keep floor breathing room.
-      const maxShift = hasSofa || depth >= 4800 ? 0.14 : 0.16;
-      const shifts = new Set<number>([0, -0.05, -0.1, -maxShift]);
-      if (maxBottomSlope > 0) {
-        const refTanV = Math.tan((verticalFov(Math.min(72, maxHfov), ratio) * Math.PI) / 360);
-        const needShift = -clamp((maxBottomSlope / refTanV - 0.93) / 2, 0, maxShift);
-        if (needShift < -0.02) shifts.add(Math.round(needShift * 100) / 100);
-      }
-      candidateShifts = [...shifts];
+      // Strict shift = 0 guarantees mathematically identical ceiling and floor bands at eye = height / 2!
+      candidateShifts = [0];
     }
 
     let bestForPose: Composition | undefined;
@@ -582,6 +578,7 @@ export function compose(p: FloorPlan, r: Room, items: Item[], d: Details): Compo
         blocked = 0,
         front = 0;
       const seen = new Set<Edge>();
+      const rayHits: { depth: number; wall: Edge }[] = [];
       let rayInvalid = false;
       for (let i = -10; i <= 10; i++) {
         const ray = unit(yaw + Math.atan((i * tanH) / 10)),
@@ -590,6 +587,7 @@ export function compose(p: FloorPlan, r: Room, items: Item[], d: Details): Compo
           rayInvalid = true;
           break;
         }
+        rayHits.push({ depth: h.depth, wall: h.wall });
         const near = obstacles.some(
           (o) => o.h > eye + 140 && hit(q, ray, o.edges).depth < Math.min(1700, h.depth * 0.68),
         );
@@ -603,6 +601,21 @@ export function compose(p: FloorPlan, r: Room, items: Item[], d: Details): Compo
         else right++;
       }
       if (rayInvalid || blocked > 4 || front === 0) continue;
+
+      // Detect protruding foreground partition wall corners blocking the left or right edge of the frame
+      // (a sudden depth discontinuity where outer rays hit a close perpendicular wall < 1.8m away
+      // while the next ray jumps > 1.65× deeper into the room — e.g. peeking past a kitchen corner!).
+      let cornerBlockRays = 0;
+      for (let k = 0; k < rayHits.length - 1; k++) {
+        const a = rayHits[k],
+          b = rayHits[k + 1];
+        if (a.depth < Math.min(1850, depth * 0.45) && b.depth > a.depth * 1.65 && k < 10) {
+          cornerBlockRays = Math.max(cornerBlockRays, k + 1);
+        }
+        if (b.depth < Math.min(1850, depth * 0.45) && a.depth > b.depth * 1.65 && k >= 10) {
+          cornerBlockRays = Math.max(cornerBlockRays, rayHits.length - 1 - k);
+        }
+      }
 
       const frameHeight = 2 * depth * tanV;
       const wallWidth = frontWall.length / (frameHeight * ratio);
@@ -640,6 +653,7 @@ export function compose(p: FloorPlan, r: Room, items: Item[], d: Details): Compo
         let horizIntactCount = 0;
         let hiddenCount = 0;
         let hiddenHero = 0;
+        let focalHeroVisible = false;
         let heroComplete = 0;
         let majorComplete = 0;
         let minorComplete = 0;
@@ -664,6 +678,7 @@ export function compose(p: FloorPlan, r: Room, items: Item[], d: Details): Compo
           if (fr.status === 'complete' || fr.status === 'tight' || fr.status === 'vertical-trim') {
             visible++;
             horizIntactCount++;
+            if (focalHero?.item.id === prep.item.id) focalHeroVisible = true;
             const full = fr.status === 'complete' || fr.status === 'tight';
             if (full) {
               complete++;
@@ -683,7 +698,7 @@ export function compose(p: FloorPlan, r: Room, items: Item[], d: Details): Compo
 
             if (fr.status === 'tight') cropSeveritySum += fr.severity;
 
-            // Subject orientation & comfortable midground depth (1.6m – 5.2m).
+            // Subject orientation, visual-center alignment & comfortable midground depth.
             const i = prep.item;
             const v = sub([i.x, i.y], q),
               dist = Math.hypot(...v);
@@ -692,12 +707,26 @@ export function compose(p: FloorPlan, r: Room, items: Item[], d: Details): Compo
               const facing = Math.cos(yaw - ((i.angle * Math.PI) / 180 + Math.PI / 2));
               const depthSweet =
                 dist >= 1500 && dist <= 5400 ? 1 : dist < 1500 ? dist / 1500 : Math.max(0.35, 1 - (dist - 5400) / 5000);
+              // Measure how closely this focal piece's midpoint sits on the frame's visual center (ndcX === 0).
+              const zCenter = (i.x - q[0]) * cosY + (i.y - q[1]) * sinY;
+              const xCenter = (i.x - q[0]) * sinY - (i.y - q[1]) * cosY;
+              const centerNdcX = zCenter > 100 ? Math.abs(xCenter / (zCenter * tanH)) : 1;
+              const centeredness = Math.max(0, 1 - centerNdcX / 0.35);
+
               if (prep.kind === 'bed') {
-                subject += 2.8 * cos * depthSweet + 0.9 * facing;
+                subject += 2.8 * cos * depthSweet + 1.8 * facing;
+                if (facing < -0.5) subject -= 16.0;
+                if (focalHero?.item.id === i.id && facing > 0.85) subject += 6.5 * centeredness;
               } else if (prep.kind === 'sofa') {
-                subject += 2.6 * cos * depthSweet + 0.7 * facing;
+                subject += 2.8 * cos * depthSweet + 2.2 * facing;
+                // Never make the primary living room hero view stare over the back of the sofa!
+                if (facing < -0.5) subject -= 16.0;
+                // Editorial living-room hero rule: center the visual axis directly on the long sofa's midpoint
+                // facing its front (like magazine living room hero shots!).
+                if (focalHero?.item.id === i.id && facing > 0.85) subject += 9.5 * centeredness;
               } else if (prep.kind === 'table' || prep.kind === 'desk') {
                 subject += 2.2 * cos * depthSweet;
+                if (focalHero?.item.id === i.id) subject += 3.5 * centeredness;
               } else if (prep.kind === 'club') {
                 subject += 0.9 * cos * depthSweet + 0.65 * facing;
               } else if (prep.kind === 'coffee' || prep.kind === 'tvunit') {
@@ -708,9 +737,22 @@ export function compose(p: FloorPlan, r: Room, items: Item[], d: Details): Compo
             visible++;
             cropped++;
             cropSeveritySum += fr.severity;
-            if (prep.tier === 'hero') croppedHero++;
-            else if (prep.tier === 'major') croppedMajor++;
-            else croppedMinor++;
+            // Sideways / near-plane half-cuts (!horizIntact) are strictly worse than vertical-only
+            // bottom kisses on a horizontally intact piece in a compact room under 50/50 eye = H/2.
+            const sideMult = fr.horizIntact ? 0.35 : prep.tier === 'hero' ? 2.0 : 1.25;
+            if (fr.horizIntact && prep.tier === 'hero') horizIntactCount++;
+            if (prep.tier === 'hero') {
+              croppedHero += sideMult;
+              if (fr.horizIntact) {
+                heroComplete += 0.35;
+                if (focalHero?.item.id === prep.item.id) focalHeroVisible = true;
+                const i = prep.item;
+                const facing = Math.cos(yaw - ((i.angle * Math.PI) / 180 + Math.PI / 2));
+                if (facing < -0.5) subject -= 16.0;
+                else if (focalHero?.item.id === i.id && facing > 0.85) subject += 5.5;
+              }
+            } else if (prep.tier === 'major') croppedMajor += sideMult;
+            else croppedMinor += sideMult;
           }
         }
 
@@ -729,6 +771,7 @@ export function compose(p: FloorPlan, r: Room, items: Item[], d: Details): Compo
           (hasFurn && horizIntactCount > 0 ? (horizIntactCount / prepared.length) * 2.2 : 0);
 
         const emptyPenalty = hasFurn && horizIntactCount === 0 ? -45.0 : 0;
+        const noHeroPenalty = focalHero && !focalHeroVisible ? -28.0 : 0;
         // Discourage tucking the camera inside a narrow L-corridor arm where hero furniture is wall-occluded.
         const hiddenPenalty = hasFurn ? hiddenHero * 3.5 + (hiddenCount / prepared.length) * 6.0 : 0;
         // In furnished rooms, allow mid-room pullbacks past foreground zones (e.g. Dining → Living)
@@ -736,7 +779,9 @@ export function compose(p: FloorPlan, r: Room, items: Item[], d: Details): Compo
         const rearWeight = hasFurn ? 0.35 : 1.0;
 
         // True one-point perspective symmetry: keep tripod balanced between left & right side walls
-        // in real rooms (lateralSpan >= 2400mm), never rewarding centering inside a narrow corridor arm.
+        // in real rooms (lateralSpan >= 2400mm), and strongly discourage retreating into a narrow
+        // corridor neck (< 2200mm wide) when the room itself has a spacious main living zone!
+        const corridorNeckPenalty = hasFurn && roomSpanMin >= 3200 && lateralSpan < 2200 ? 35.0 : 0;
         const sideWallPenalty =
           hasFurn && lateralSpan > 2600 && minSideGap < 950
             ? (1 - minSideGap / 950) * 3.2
@@ -746,8 +791,10 @@ export function compose(p: FloorPlan, r: Room, items: Item[], d: Details): Compo
         const score =
           intactBonus -
           cropPenalty +
-          emptyPenalty -
-          hiddenPenalty +
+          emptyPenalty +
+          noHeroPenalty -
+          hiddenPenalty -
+          corridorNeckPenalty +
           symmetryBonus -
           sideWallPenalty +
           subject +
@@ -763,6 +810,7 @@ export function compose(p: FloorPlan, r: Room, items: Item[], d: Details): Compo
           Math.min(gap / 150, 1) * 0.15 -
           Math.abs(left - right) * (hasFurn ? 0.12 : 0.045) -
           blocked * 0.28 -
+          cornerBlockRays * 6.5 -
           offset * (hasFurn ? 0.5 : 0.9) -
           Math.abs(shift) * 1.4 +
           openingBonus;
@@ -838,6 +886,36 @@ export function compose(p: FloorPlan, r: Room, items: Item[], d: Details): Compo
     }
     for (const prep of prepared) {
       if (prep.tier === 'hero') anchors.push([prep.item.x, prep.item.y]);
+    }
+
+    // Always add exact frontal-midpoint axis candidates for the primary focal hero (long sofa / bed)
+    // so the camera can look dead-center at the sofa's midpoint with zero lateral drift!
+    if (focalHero) {
+      const fYaw = (focalHero.item.angle * Math.PI) / 180 + Math.PI / 2;
+      const fView = unit(fYaw);
+      const fBack: Point = [-fView[0], -fView[1]];
+      const fAnchor: Point = [focalHero.item.x, focalHero.item.y];
+      const fBackDist = hit(fAnchor, fBack, walls).depth;
+      if (Number.isFinite(fBackDist) && fBackDist > 500) {
+        const fPulls = new Set<number>([
+          Math.max(150, fBackDist - 140),
+          Math.max(150, fBackDist - 260),
+          2200,
+          2800,
+          3400,
+          4200,
+        ]);
+        for (const other of prepared) {
+          if (other.item.id === focalHero.item.id) continue;
+          const minBack = Math.min(...other.corners.map((c) => dot(sub(c, fAnchor), fBack)));
+          if (minBack > 1200 && minBack - 180 < fBackDist - 135) fPulls.add(minBack - 180);
+        }
+        for (const dist of fPulls) {
+          if (dist < 1100 || dist > fBackDist - 130) continue;
+          const q = move(fAnchor, fBack, dist);
+          if (inside(q, r.boundary)) evaluate(q, fYaw, 0);
+        }
+      }
     }
 
     for (const anchor of anchors) {

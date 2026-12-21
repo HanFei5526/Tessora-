@@ -94,6 +94,7 @@ export function decomposeResidentialProgram(input: ResidentialProgram | string):
   const program: ResidentialProgram = {
     ...(p.entryFacade && { entryFacade: p.entryFacade }),
     ...(p.topologyGraph && { topologyGraph: p.topologyGraph }),
+    ...(p.spatialGrid && { spatialGrid: p.spatialGrid }),
     ...(p.planShape && { planShape: p.planShape }),
     ...(p.footprintM && { footprintM: { ...p.footprintM } }),
     ...(p.preferredStrategy && { preferredStrategy: p.preferredStrategy }),

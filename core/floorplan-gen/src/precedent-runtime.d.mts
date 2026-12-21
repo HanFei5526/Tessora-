@@ -4,5 +4,5 @@ export function selectRelevantPrecedents(text: string, limit?: number): readonly
     nodes: string[][]; edges: string[][];
   };
 })[];
-export { validFacade, validTopologyShape } from './topology-runtime.mjs';
+export { validFacade, validTopologyShape, validSpatialGrid } from './topology-runtime.mjs';
 export function validDesignGuidance(program: object): boolean;

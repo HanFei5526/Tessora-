@@ -365,6 +365,29 @@ export function auditArchitecturalPlan(input: Evidence): ArchitecturalAudit {
       && entryCenter[1] >= y - 50 && entryCenter[1] <= v + 50;
   });
   if (deadEntryTunnel) entranceBuffered = false;
+  // Zero-waste anti-chimney guard: reject narrow 1-sided blind pockets sticking off the living room
+  // when they do not host the exterior entry door (e.g. a leftover north-entry chimney on a south-entry plan!).
+  const allLBoxes = a.rooms.find((r) => r.id === 'L')?.boxes ?? [];
+  const corrKeys = new Set(corrBoxes.map((b) => b.join()));
+  const livingOnlyBoxes = allLBoxes.filter((b) => !corrKeys.has(b.join()));
+  const hasDeadLivingChimney = !a.affinity.includes('courtyard') && livingOnlyBoxes.length > 1 && livingOnlyBoxes.some((box) => {
+    const [x, y, u, v] = box;
+    const minSide = Math.min(u - x, v - y), maxSide = Math.max(u - x, v - y);
+    if (minSide >= 2500 || maxSide < 2400) return false;
+    const hostsEntry = entryCenter !== undefined
+      && entryCenter[0] >= x - 50 && entryCenter[0] <= u + 50
+      && entryCenter[1] >= y - 50 && entryCenter[1] <= v + 50;
+    if (hostsEntry) return false;
+    // Count how many distinct sides of this box connect to other boxes of L (including corridorBoxes).
+    let sidesConnected = 0;
+    const others = allLBoxes.filter((o) => o !== box);
+    if (others.some(([ox, , ou, ov]) => ov === y && Math.min(u, ou) > Math.max(x, ox))) sidesConnected++;
+    if (others.some(([ox, oy, ou]) => oy === v && Math.min(u, ou) > Math.max(x, ox))) sidesConnected++;
+    if (others.some(([, oy, ou, ov]) => ou === x && Math.min(v, ov) > Math.max(y, oy))) sidesConnected++;
+    if (others.some(([ox, oy, , ov]) => ox === u && Math.min(v, ov) > Math.max(y, oy))) sidesConnected++;
+    return sidesConnected <= 1;
+  });
+  if (hasDeadLivingChimney) day = false;
   const livingAtSouth = a.rooms.find((r) => r.id === 'L')?.boxes.some(([, y]) => y === 0) ?? false;
   const masterLit = south || (a.entryFacade === 'south' && livingAtSouth && masterCornerLit);
   const checks = {

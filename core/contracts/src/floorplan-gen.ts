@@ -63,9 +63,16 @@ export interface TopologyGedResult {
     edgeInsert: number; edgeDelete: number; edgeRelabel: number;
   };
 }
+export interface SpatialGrid {
+  /** North-to-South rows of room IDs ('L','G','A','B','C','F','W','K','S','D','R','T','ST','OUT'). */
+  readonly cells: readonly (readonly string[])[];
+  readonly colWeights?: readonly number[];
+  readonly rowWeights?: readonly number[];
+}
 export interface ResidentialProgram {
   readonly entryFacade?: FacadeDirection;
   readonly topologyGraph?: SpatialTopologyGraph;
+  readonly spatialGrid?: SpatialGrid;
   readonly planShape?: PlanShape;
   readonly footprintM?: { readonly widthM: number; readonly depthM: number };
   readonly preferredStrategy?: 'detached-l-garden' | 'detached-u-courtyard' | 'detached-compact-villa'
@@ -192,6 +199,7 @@ export interface FloorPlanProposal {
   readonly topologyGraph?: SpatialTopologyGraph;
   readonly topologyAudit?: TopologyAuditReport;
   readonly topologyGed?: TopologyGedResult;
+  readonly spatialGrid?: SpatialGrid;
   readonly requirements: readonly ProgramRequirement[];
   readonly axiomPlan: AxiomMatchPlan;
   readonly audit: ArchitecturalAudit;

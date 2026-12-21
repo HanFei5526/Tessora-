@@ -143,3 +143,34 @@ it('refuses a forged program graph and measures loss of a physical return indepe
   expect(validateTopologyGraph(actual, base).metrics.ringLoopCount).toBe(0);
   expect(topologyGed(q.topologyGraph!, actual).ged).toBeGreaterThan(0);
 });
+
+it('compiles custom bubble SpatialGrid directly with zero dead chimney on South entry', () => {
+  const customGrid = {
+    cells: [
+      ['B', 'S', 'K', 'L'],
+      ['G', 'G', 'G', 'L'],
+      ['A', 'R', 'ST', 'L'],
+      ['A', 'D', 'ST', 'L'],
+    ],
+  };
+  const p: ResidentialProgram = {
+    buildingType: 'detached',
+    areaM2: 105,
+    bedrooms: 2,
+    bathrooms: 2,
+    traits: [],
+    entryFacade: 'south',
+    planShape: 'rectangular',
+    spatialGrid: customGrid,
+  };
+  const [q] = generatePlanCandidates(p);
+  expect(q).toBeDefined();
+  expect(q.spatialGrid?.cells).toEqual(customGrid.cells);
+  expect(q.topologyAudit?.ok).toBe(true);
+  expect(q.topologyAudit?.metrics.ringLoopCount).toBe(1);
+  // Living room L (excluding corridorBoxes) MUST be a single 100% pure rectangle (zero dead chimney right of Kitchen!)
+  const corrKeys = new Set((q.archetype.corridorBoxes ?? []).map(b => b.join()));
+  const livingOnly = q.archetype.rooms.find(r => r.id === 'L')!.boxes.filter(b => !corrKeys.has(b.join()));
+  expect(livingOnly).toHaveLength(1);
+  expect(Object.values(auditArchitecturalPlan(q).checks).every(Boolean)).toBe(true);
+});

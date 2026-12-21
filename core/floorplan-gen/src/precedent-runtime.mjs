@@ -1,5 +1,5 @@
 import { precedentTopology } from './topology-runtime.mjs';
-export { validFacade, validTopologyShape } from './topology-runtime.mjs';
+export { validFacade, validTopologyShape, validSpatialGrid } from './topology-runtime.mjs';
 // Plain ESM keeps the local Node gateway independent of TypeScript loaders and the geometry engine.
 // Only builtLogic describes the original. The north-up sketches, routes and sizing are adaptations.
 function precedent(id, architect, work, category, tags, source, builtLogic, rows, metrics, paths, designLesson) {

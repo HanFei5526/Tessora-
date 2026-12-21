@@ -7,6 +7,36 @@ const fields = (v, keys) => !!v && typeof v === 'object' && Object.getPrototypeO
 const id = v => typeof v === 'string' && /^[A-Za-z][\w-]{0,31}$/.test(v) && v !== 'exterior';
 const list = (v, max, check) => Array.isArray(v) && v.length <= max && Array.from(v).every(check);
 export const validFacade = v => facades.includes(v);
+const gridTokens = new Set(['L', 'G', 'A', 'B', 'C', 'F', 'W', 'K', 'S', 'D', 'R', 'T', 'ST', 'OUT']);
+export function validSpatialGrid(g) {
+  if (!fields(g, ['cells', 'colWeights', 'rowWeights']) || !Array.isArray(g.cells) || g.cells.length < 2 || g.cells.length > 6) return false;
+  const rows = g.cells.length;
+  const cols = Array.isArray(g.cells[0]) ? g.cells[0].length : 0;
+  if (cols < 2 || cols > 6) return false;
+  if ('colWeights' in g && (!Array.isArray(g.colWeights) || g.colWeights.length !== cols || !g.colWeights.every(n => Number.isFinite(n) && n > 0 && n <= 20))) return false;
+  if ('rowWeights' in g && (!Array.isArray(g.rowWeights) || g.rowWeights.length !== rows || !g.rowWeights.every(n => Number.isFinite(n) && n > 0 && n <= 20))) return false;
+  const boxes = new Map();
+  for (let r = 0; r < rows; r++) {
+    const row = g.cells[r];
+    if (!Array.isArray(row) || row.length !== cols) return false;
+    for (let c = 0; c < cols; c++) {
+      const tok = row[c];
+      if (typeof tok !== 'string' || !gridTokens.has(tok)) return false;
+      const b = boxes.get(tok) ?? [c, r, c, r, 0];
+      b[0] = Math.min(b[0], c); b[1] = Math.min(b[1], r);
+      b[2] = Math.max(b[2], c); b[3] = Math.max(b[3], r);
+      b[4]++;
+      boxes.set(tok, b);
+    }
+  }
+  if (!boxes.has('L') || !boxes.has('A')) return false;
+  // Every room other than open L, corridor G, and outdoor OUT must form a single pure rectangle.
+  for (const [tok, [c0, r0, c1, r1, count]] of boxes) {
+    if (tok === 'L' || tok === 'G' || tok === 'OUT') continue;
+    if ((c1 - c0 + 1) * (r1 - r0 + 1) !== count) return false;
+  }
+  return true;
+}
 export function validTopologyShape(g) {
   return fields(g, ['entryFacade', 'envelope', 'nodes', 'edges', 'circulationLoops']) && validFacade(g.entryFacade)
     && ['rectangular', 'l-shape', 'u-shape'].includes(g.envelope)

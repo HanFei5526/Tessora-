@@ -589,6 +589,7 @@ export function FloorPlanPanel(props: { workspace: Workspace; apply: (proposal: 
                           {{ north: '北', south: '南', east: '东', west: '西' }[c.topologyGraph.entryFacade]}向入户
                           {' · '}{c.topologyAudit.ok ? '拓扑通过' : '拓扑待复核'}
                           {' · '}{c.topologyAudit.metrics.ringLoopCount} 条环路 · GED {c.topologyGed.ged}
+                          {c.spatialGrid && ` · ${c.spatialGrid.cells.length}×${c.spatialGrid.cells[0].length} 气泡网格`}
                         </p>
                       )}
                       <MiniPlan {...c} />
@@ -623,6 +624,35 @@ export function FloorPlanPanel(props: { workspace: Workspace; apply: (proposal: 
                         应用到画布
                       </button>
                       <Reasoning proposal={c} />
+                      {c.spatialGrid && (
+                        <details>
+                          <summary>功能方块气泡图（北向上）</summary>
+                          <div
+                            style={{
+                              display: 'grid',
+                              gridTemplateColumns: `repeat(${c.spatialGrid.cells[0].length}, minmax(0, 1fr))`,
+                              gap: '3px',
+                              marginTop: '6px',
+                              fontSize: '11px',
+                              textAlign: 'center',
+                            }}
+                          >
+                            {c.spatialGrid.cells.flatMap((row, r) =>
+                              row.map((tok, col) => {
+                                const label =
+                                  tok === 'G' ? '明廊' : tok === 'OUT' ? '庭院' : a.rooms.find((rm) => rm.id === tok)?.name ?? tok;
+                                const bg =
+                                  tok === 'L' ? '#e8f0fb' : tok === 'G' ? '#eef1f5' : ['K', 'S', 'D', 'ST'].includes(tok) ? '#e3f0ed' : tok === 'OUT' ? '#e1f2de' : '#f4f2ec';
+                                return (
+                                  <span key={`${r}-${col}`} style={{ background: bg, padding: '4px 2px', borderRadius: '3px', border: '1px solid #d7dbe2' }}>
+                                    {label}
+                                  </span>
+                                );
+                              }),
+                            )}
+                          </div>
+                        </details>
+                      )}
                       <details>
                         <summary>房间尺寸与视线轴</summary>
                         <small>外墙轴线面积 {m.grossAreaM2.toFixed(2)} ㎡ · 净面外接尺寸 (mm)</small>

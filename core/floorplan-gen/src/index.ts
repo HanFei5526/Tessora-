@@ -7,6 +7,7 @@ import type {
 } from '@tessora/contracts';
 import { polygonArea } from '@tessora/spatial';
 import { solveTopologyGrid } from './topology-solver';
+import { extractSpatialGrid, solveFromBubbleGrids } from './grid-solver';
 import { evaluateTopologyAgainstPrecedents, topologyGed } from './topology-eval';
 import { validateTopologyGraph, extractPlanTopology, synthesizeProgramTopology } from './topology';
 import { rankSeeds } from './matcher';
@@ -20,6 +21,8 @@ import { decomposeResidentialProgram } from './program-parser';
 export * from './precedent-corpus';
 export * from './topology';
 export * from './topology-eval';
+export * from './grid-solver';
+export { validSpatialGrid } from './topology-runtime.mjs';
 export { archetypes } from './archetypes';
 export { matchArchetypes } from './matcher';
 export { checkProgramFeasibility } from './feasibility';
@@ -96,7 +99,7 @@ function solve(seed: PlanArchetype, axiomPlan: AxiomMatchPlan, bias: Record<stri
 }
 
 function evaluate(
-  { archetype, grossAreaM2 }: ReturnType<typeof sizeWings>,
+  { archetype, grossAreaM2, spatialGrid }: ReturnType<typeof sizeWings> & { spatialGrid?: import('@tessora/contracts').SpatialGrid },
   axiomPlan: AxiomMatchPlan,
 ): FloorPlanProposal {
   const wide = axiomPlan.constraints.accessible;
@@ -145,9 +148,11 @@ function evaluate(
   const topologyGraph = extractPlanTopology(evidence);
   const topologyAudit = validateTopologyGraph(topologyGraph, axiomPlan.program);
   const topologyGed = evaluateTopologyAgainstPrecedents(topologyGraph, archetype.buildingType);
+  const resolvedGrid = spatialGrid ?? extractSpatialGrid(archetype);
   return {
     ...evidence, requirements, audit, changes, strategy, circulationSummary, architecturalRationale,
-    topologyGraph, topologyAudit, topologyGed
+    topologyGraph, topologyAudit, topologyGed,
+    ...(resolvedGrid ? { spatialGrid: resolvedGrid } : {}),
   };
 
 }
@@ -157,7 +162,7 @@ export function generatePlan(seed: PlanArchetype, p: ResidentialProgram) {
   if (!rankSeeds(match).some((a) => a.id === seed.id)) throw Error('需求与原型不匹配');
   // Preserve the calibrated, explicitly selected catalogue samples. Directional,
   // wide-site and graph requests always use the audited candidate competition.
-  if (!p.entryFacade && !p.topologyGraph && (!p.footprintM || p.footprintM.widthM / p.footprintM.depthM <= 1.45))
+  if (!p.entryFacade && !p.topologyGraph && !p.spatialGrid && (!p.footprintM || p.footprintM.widthM / p.footprintM.depthM <= 1.45))
     return synthesize(seed, match);
   const result = choose(seed, match);
   if (!result) throw new RangeError('找不到满足拓扑与净空的方案');
@@ -189,7 +194,15 @@ function choose(seed: PlanArchetype, match: AxiomMatchPlan) {
           ({ north: v === maxY, south: y === 0, east: u === maxX, west: x === 0 })[f]));
         return sum + (hits ? 0 : 1.5);
       }, 0);
-      const score = 5 * shapeError + Math.abs(m.netAreaM2 / p.areaM2 - 1) * 10 + m.corridorRatio * 2 + facadePenalty + ged.normalizedGed
+      const corrSet = new Set((proposal.archetype.corridorBoxes ?? []).map(b => b.join()));
+      const lOnly = proposal.archetype.rooms[0].boxes.filter(b => !corrSet.has(b.join()));
+      const lArea = lOnly.reduce((s, [x, y, u, v]) => s + (u - x) * (v - y), 0);
+      const lBox = lOnly.length
+        ? (Math.max(...lOnly.map(b => b[2])) - Math.min(...lOnly.map(b => b[0])))
+          * (Math.max(...lOnly.map(b => b[3])) - Math.min(...lOnly.map(b => b[1])))
+        : 1;
+      const wastePenalty = (1 - lArea / Math.max(1, lBox)) * 2.5;
+      const score = 5 * shapeError + Math.abs(m.netAreaM2 / p.areaM2 - 1) * 10 + m.corridorRatio * 2 + wastePenalty + facadePenalty + ged.normalizedGed
         + topologyGed(actual, graph).normalizedGed + (actual.envelope === graph.envelope ? 0 : 1)
         + (p.designReasoning ? budgetFit(proposal).error : 0);
       if (score < min) { min = score; best = proposal; }
@@ -198,6 +211,15 @@ function choose(seed: PlanArchetype, match: AxiomMatchPlan) {
     }
   }
   const oriented = p.entryFacade ? match : { ...match, program: { ...p, entryFacade: graph.entryFacade } };
+  // 1) Try template-free bubble-to-grid solver FIRST (DeepSeek's custom spatialGrid + local zero-waste bubble grids).
+  let gridHits = 0;
+  for (const size of solveFromBubbleGrids(seed, match, graph)) {
+    const prev = best;
+    consider(() => evaluate(size, match));
+    if (best !== prev) gridHits++;
+    if (gridHits >= 4) break;
+  }
+  // 2) Compete with calibrated legacy/axial candidates so courtyard & edge cases never regress.
   consider(() => synthesize(seed, oriented));
   let count = 0;
   for (const size of solveTopologyGrid(seed, match, graph)) {

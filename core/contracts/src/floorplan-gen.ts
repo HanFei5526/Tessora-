@@ -51,6 +51,9 @@ export interface TopologyAuditReport {
     masterSuiteEnclosed: boolean;
     serviceCoreConsolidated: boolean;
     stairPresent: boolean;
+    masterPrivacyDepth?: number;
+    servedAreaShare?: number;
+    livingLeafClean?: boolean;
   };
 }
 export interface TopologyGedResult {

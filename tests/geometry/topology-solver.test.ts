@@ -13,12 +13,16 @@ import { recommend } from '../../apps/web/src/composition';
 
 const base: ResidentialProgram = { buildingType: 'detached', areaM2: 100, bedrooms: 2, bathrooms: 2, traits: [] };
 const sides = ['north', 'south', 'east', 'west'] as const;
-it('validates all 20 normalized precedents and matches renamed, permuted graphs exactly', () => {
-  expect(precedentCorpus).toHaveLength(20);
+it('validates all 24 normalized precedents and matches renamed, permuted graphs exactly', () => {
+  expect(precedentCorpus).toHaveLength(24);
   for (const { topology: g, id, category } of precedentCorpus) {
     const count = (role: string) => g.nodes.filter(n => n.role === role).length;
     const p = { ...base, buildingType: category, bedrooms: count('bedroom'), bathrooms: count('bathroom') };
-    expect(validateTopologyGraph(g, p).issues, id).toEqual([]);
+    const report = validateTopologyGraph(g, p);
+    expect(report.issues, id).toEqual([]);
+    expect(report.metrics.masterPrivacyDepth, id).toBeGreaterThanOrEqual(3);
+    expect(report.metrics.livingLeafClean, id).toBe(true);
+    if (id === 'servant-pod') expect(report.metrics.ringLoopCount).toBeGreaterThanOrEqual(2);
     const rename = (s: string) => s === 'exterior' ? s : 'room' + s;
     const renamed = {
       ...g, nodes: g.nodes.map(n => ({ ...n, id: rename(n.id) })).reverse(),

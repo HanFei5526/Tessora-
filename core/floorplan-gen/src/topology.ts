@@ -113,7 +113,60 @@ export function validateTopologyGraph(g: SpatialTopologyGraph, p: ResidentialPro
     if (['hall', 'dining'].includes(nodes.get(neighbor)!.role)) publicNetwork.add(neighbor);
   const serviceCoreConsolidated = g.nodes.filter(n => n.group === 'service-core')
     .every(n => [...links.get(n.id)!].some(v => publicNetwork.has(v)));
-  return { ok: !issues.length, issues, metrics: { privateBuffered, masterSuiteEnclosed, stairPresent, ringLoopCount, serviceCoreConsolidated } };
+  // Topological invariants learned from the 15 architectural reference plans:
+  // 1) BFS privacy depth from exterior entry to Master Bedroom A (must be >= 3 hops: exterior -> L -> G -> A or -> R -> A)
+  const depth = new Map<string, number>();
+  if (entry) {
+    depth.set(entry.from, 1);
+    const q = [entry.from];
+    for (let qi = 0; qi < q.length; qi++) {
+      const cur = q[qi];
+      for (const nxt of links.get(cur) ?? []) {
+        if (!depth.has(nxt)) { depth.set(nxt, depth.get(cur)! + 1); q.push(nxt); }
+      }
+    }
+  }
+  const masterPrivacyDepth = depth.get('A') ?? 0;
+  if (nodes.has('A') && masterPrivacyDepth > 0 && (masterPrivacyDepth < 3 || masterPrivacyDepth > 4)) {
+    fail('privacy-depth', '主卧距入户拓扑深度须在 3–4 步（流畅归家且经明廊/衣帽玄关缓冲）', 'A');
+  }
+  // Resident Law 2 & 5 (Graph Topology): Kitchen K & Guest Bath S never link directly by door;
+  // Stair ST & Kitchen K never link directly to any bedroom (service noise stays isolated from bedrooms).
+  if (nodes.has('K') && nodes.has('S') && links.get('K')?.has('S')) {
+    fail('kitchen-bath-conflict', '厨房与客卫不得直接开门相连', 'K', 'S');
+  }
+  for (const svcId of ['K', 'ST']) {
+    if (!nodes.has(svcId)) continue;
+    for (const nb of links.get(svcId) ?? []) {
+      if (nodes.get(nb)?.role === 'bedroom') {
+        fail('service-disturbs-bedroom', '厨房或楼梯不得直接连通卧室', svcId, nb);
+      }
+    }
+  }
+  // 2) Served-space area share in the topology graph (Living + Bedrooms + Study / Total)
+  const totalGraphArea = g.nodes.reduce((s, n) => s + n.targetAreaM2, 0);
+  const servedGraphArea = g.nodes
+    .filter(n => ['living', 'dining', 'bedroom', 'study'].includes(n.role))
+    .reduce((s, n) => s + n.targetAreaM2, 0);
+  const servedAreaShare = totalGraphArea > 0 ? servedGraphArea / totalGraphArea : 0;
+  // 3) Living room purity (L only connects to exterior / hall / kitchen / stair / dining, never directly to bedroom/bath)
+  const livingLeafClean = g.nodes
+    .filter(n => n.role === 'living')
+    .every(l => [...(links.get(l.id) ?? [])].every(id => ['hall', 'kitchen', 'stair', 'dining'].includes(nodes.get(id)?.role ?? '')));
+  return {
+    ok: !issues.length,
+    issues,
+    metrics: {
+      privateBuffered,
+      masterSuiteEnclosed,
+      stairPresent,
+      ringLoopCount,
+      serviceCoreConsolidated,
+      masterPrivacyDepth,
+      servedAreaShare,
+      livingLeafClean,
+    },
+  };
 }
 
 export function extractPlanTopology({ archetype: a, plan }: Pick<FloorPlanProposal, 'archetype' | 'plan'>): SpatialTopologyGraph {

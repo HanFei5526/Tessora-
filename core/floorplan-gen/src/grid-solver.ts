@@ -297,7 +297,13 @@ function gridEnergy(
     const ax0 = Math.min(...auxBoxes.map((b) => b[0])), ay0 = Math.min(...auxBoxes.map((b) => b[1]));
     const au0 = Math.max(...auxBoxes.map((b) => b[2])), av0 = Math.max(...auxBoxes.map((b) => b[3]));
     const auxFill = auxBoxes.reduce((s, b) => s + boxArea(b), 0) / Math.max(1, (au0 - ax0) * (av0 - ay0));
-    cost += (1 - auxFill) * 4;
+    cost += (1 - auxFill) * 5;
+  }
+  // Pattern E (墙贴门背): reward wet-wall consolidation between Kitchen K and Guest Bath S!
+  const kRoom = a.rooms.find((r) => r.id === 'K');
+  const sRoom = a.rooms.find((r) => r.id === 'S');
+  if (kRoom && sRoom && sharedEdgeMm(kRoom.boxes, sRoom.boxes) >= 1200) {
+    cost -= 1.2;
   }
 
   for (const r of a.rooms) {
@@ -515,17 +521,25 @@ export function generateZeroWasteBubbleGrids(
   // 1) Compact Square / Standard Rectangular Bubble Grids:
   //    Full-height 100% pure-rectangle Living-Dining (L) on the East column (West if westEntry)
   //    → ZERO dead chimney next to Kitchen K! Kitchen K opens East straight into Dining + South into G = 360° ring!
+  //    Also includes "Axial Porch / Servant Pod" packing (K + S + ST consolidated in central spine, wall-shared & door-staggered).
   if (p.bathrooms <= 2 && secondaries.length === 1) {
     const sec = secondaries[0];
     if (detached) {
-      // 4×4 Bubble Matrix: North [B | S | K | L], Corr [G | G | G | L], South [A | R/D | ST | L]
+      // Variant 1 (Servant Core Packed + Pure-Rect East Hall): North [B | S | K | L], Corr [G×3 | L], South [A | R/D | ST | L]
       pushGrid([
         [sec, 'S', hasK ? 'K' : 'L', 'L'],
         ['G', 'G', 'G', 'L'],
         ['A', 'R', 'ST', 'L'],
         ['A', hasD ? 'D' : 'R', 'ST', 'L'],
       ]);
-      // Variant 2: Swap ST & S vertically for tighter widths (North [B | ST | K | L] / South [A | R/D | S | L])
+      // Variant 2 (Timber-Split / Central Wet-Spine: K + S + ST packed vertically in col 2, A+R/D quiet west wing!)
+      pushGrid([
+        [sec, sec, hasK ? 'K' : 'L', 'L'],
+        ['G', 'G', 'G', 'L'],
+        [hasD ? 'D' : 'R', 'R', 'S', 'L'],
+        ['A', 'A', 'ST', 'L'],
+      ]);
+      // Variant 3 (Swap ST & S for tighter widths)
       pushGrid([
         [sec, 'ST', hasK ? 'K' : 'L', 'L'],
         ['G', 'G', 'G', 'L'],

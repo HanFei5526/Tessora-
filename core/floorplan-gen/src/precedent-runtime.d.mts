@@ -1,5 +1,6 @@
 export const precedentCorpus: readonly import('./precedent-corpus').FloorplanPrecedent[];
 export function selectRelevantPrecedents(text: string, limit?: number): readonly (Omit<typeof precedentCorpus[number], 'topology'> & {
+  bubbleGrid?: readonly (readonly string[])[];
   topology: Omit<typeof precedentCorpus[number]['topology'], 'nodes' | 'edges'> & {
     nodes: string[][]; edges: string[][];
   };

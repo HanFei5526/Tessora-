@@ -1,4 +1,4 @@
-import { precedentTopology } from './topology-runtime.mjs';
+import { precedentBubbleGrids, precedentTopology } from './topology-runtime.mjs';
 export { validFacade, validTopologyShape, validSpatialGrid } from './topology-runtime.mjs';
 // Plain ESM keeps the local Node gateway independent of TypeScript loaders and the geometry engine.
 // Only builtLogic describes the original. The north-up sketches, routes and sizing are adaptations.
@@ -161,6 +161,34 @@ export const precedentCorpus = Object.freeze([
     [6, 15, 15, 25, 18, 7, '单侧服务厚墙解放完整面宽'],
     ['入口直接展开满面宽公区，零狭长玄关暗道', '厨卫沿同侧外墙排成一字给排水服务厚墙', '楼梯纵向贴侧墙布置，绝不横占6m面宽'],
     '遵循路易·康服务/被服务分离：6m窄面宽必须纵向排布双跑楼梯并与厨卫成带，让沙发电视与餐桌完整贴实墙落地。'),
+  precedent('axial-porch', '现代中轴门廊宅 (Axial Porch Villa)', '中轴贯通满深客厅独栋', house, '视线 紧凑 核心盒 聚餐 零走廊',
+    'https://tessora.local/precedents/axial-porch',
+    '100%齐平矩形独栋：正中轴由南门廊—门厅—直跑梯—北门廊前后贯通，左侧一字打包厨房/洗衣/客卫服务厚墙紧邻餐厅，右侧满深整翼留给超大清爽客厅。',
+    ['[厨房]--[餐厅]--[北廊]--[满深大客厅]', '[洗衣]   [通厅]  [楼梯]   (100%纯矩形)', '[客卫]--[门厅]--[南廊]--[清爽无死角]'],
+    [13, 10, 15, 28, 19, 6, '前后双门廊贯通视轴'],
+    ['南门廊直入中轴门厅，顺楼梯上下流畅', '厨洗卫沿西外墙打包成带，厨房紧接餐厅、客卫背离餐桌', '东整翼满深留给客厅与静卧，最大化被服务空间'],
+    '典型“单侧服务厚墙+中轴交通+整翼满深被服务空间”范式：辅助核紧缩一侧且厨卫墙贴门背，释放最大最清爽的客餐厅。'),
+  precedent('servant-pod', '服务岛核洄游宅 (Servant Pod House)', '居中服务岛核360°洄游住宅', house, '核心盒 洄游 零走廊 紧凑 私密',
+    'https://tessora.local/precedents/servant-pod',
+    '将厨房、客卫、主卫与储藏全部打包进居中紧凑的矩形“服务岛核”，围绕核心形成360°双环洄游与端头采光走廊，80%面积释放给清爽大客餐厅与安静卧室。',
+    ['[大客厅 + 长餐桌（完整清爽被服务区）] | [静区主卧]', '====== 360° 绕核明廊（尽端对窗见光） ======', '[双口厨 | 客卫 | 储藏 | 主卫 打包岛核]'],
+    [12, 10, 16, 29, 18, 6, '围绕服务岛核自由流动，无暗廊'],
+    ['入户绕岛核一眼望穿端头窗景，动线极短流畅', '厨卫共墙打包进岛核，厨房朝餐桌开、卫浴朝侧廊错开不冲突', '卧室以岛核和衣帽壁与公区声学隔离，静谧不扰眠'],
+    '服务核打包的终极形态：厨卫梯储集中成一块矩形盒，墙背贴紧、门洞背离，把最大净面积留给客厅与卧室。'),
+  precedent('timber-split', '二分厚墙木屋 (Timber Split Pavilion)', '左右二分背靠背收纳厚墙独栋', house, '紧凑 零走廊 私密 做饭 聚餐',
+    'https://tessora.local/precedents/timber-split',
+    '100%齐平矩形小独栋：右半满深为通透清爽的L形大餐厨与客厅（整面推拉门接露台）；左半上置卧卫、中以背靠背双面收纳厚墙隔绝噪音、下置入口门厅与直跑楼梯。',
+    ['[安静卧室] | [卫浴] | [大餐桌 + L形明厨]', '=[双面衣帽收纳厚墙]= |', '[入口门厅 + 贴墙楼梯] | [清爽客厅] -> 露台'],
+    [11, 8, 16, 27, 20, 6, '整翼满深客餐厨外接木露台'],
+    ['入户贴侧梯直达通透客餐，归家步距极短', '厨卫共中墙共享管井，卫生间仅朝左卧区开门与厨房互不干扰', '双面衣柜厚墙替代薄隔墙，卧室隔音且零走廊浪费'],
+    '紧凑独栋用“背靠背收纳厚墙”同时解决隔音缓冲与储物，右半整翼保留完整纯矩形大客餐厨，零死角浪费。'),
+  precedent('tropical-tube', '中庭树院窄宅 (Courtyard Tube House)', '窄深三段式中庭树院独栋', house, '窄深 庭院 围合 私密 零走廊 视线',
+    'https://tessora.local/precedents/tropical-tube',
+    '狭长宅基地三段式经典：前段门厅+满面宽客厅+单侧贴墙餐厨；中段植入露天树院光井彻底分隔公私并引入天光绿意；后段双卧分列居中紧凑卫浴洗衣核两侧。',
+    ['[前门厅]->[满面宽客厅]->[一字餐厨] | [中庭树院光井] | [次卧]-[卫浴洗衣核]-[安静主卧]'],
+    [6, 16, 16, 24, 17, 6, '中段露天树院光井双面引光'],
+    ['前段临街满宽直接展开客厅餐厨，清爽无暗廊', '卫浴洗衣打包在后段双卧之间，远离前段厨房与餐桌零冲突', '中庭树院让两间卧室与餐厨均获直接采光与自然通风'],
+    '窄深宅基地带院首选：前公—中庭光井—后静（双卧夹卫浴核），既解决15m大进深中部采光，又让厨卫彻底物理分离。'),
 ]);
 
 const interests = [
@@ -192,11 +220,14 @@ export function selectRelevantPrecedents(text, limit = 4) {
       + aspectBonus + (query.toLowerCase().includes(p.work.toLowerCase()) ? 20 : 0) - fit;
   };
   return precedentCorpus.slice().sort((a, b) => score(b) - score(a)).slice(0, Math.max(0, Math.min(4, limit)))
-    .map(({topology: g,...reference}) => ({...reference,topology: {
-      entryFacade:g.entryFacade, envelope:g.envelope,
-      nodes:g.nodes.map(n => [n.id,n.role,n.group]),
-      edges:g.edges.map(e => [e.from,e.to,e.kind]), circulationLoops:g.circulationLoops,
-    }}));
+    .map(({topology: g,...reference}) => ({...reference,
+      ...(precedentBubbleGrids[reference.id] ? { bubbleGrid: precedentBubbleGrids[reference.id] } : {}),
+      topology: {
+        entryFacade:g.entryFacade, envelope:g.envelope,
+        nodes:g.nodes.map(n => [n.id,n.role,n.group]),
+        edges:g.edges.map(e => [e.from,e.to,e.kind]), circulationLoops:g.circulationLoops,
+      }
+    }));
 }
 
 const strategies = ['detached-l-garden', 'detached-u-courtyard', 'detached-compact-villa',

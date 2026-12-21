@@ -77,9 +77,21 @@ const profiles = {
   kalkbreite: ['rectangular', 'B D R', 'split'],
   wintergarden: ['rectangular', 'B R', ''],
   boxes: ['l-shape', 'W', 'return'],
-  azuma: ['rectangular', 'B R', 'vestibule return'],
-  'bow-wow': ['rectangular', 'B W R', 'vestibule return'],
+  azuma: ['rectangular', 'B R', 'vestibule return', 'south'],
+  'bow-wow': ['rectangular', 'B W R', 'vestibule return', 'north'],
+  'axial-porch': ['rectangular', 'B C D R', 'vestibule return', 'south'],
+  'servant-pod': ['rectangular', 'B D R', 'vestibule return podloop', 'south'],
+  'timber-split': ['rectangular', 'B R', 'vestibule return', 'south'],
+  'tropical-tube': ['l-shape', 'B D R', 'vestibule return', 'south'],
 };
+// Canonical bubble-grid examples paired with key learned precedents so DeepSeek learns Graph -> SpatialGrid mapping directly.
+export const precedentBubbleGrids = Object.freeze({
+  'axial-porch': [['B', 'S', 'K', 'L'], ['G', 'G', 'G', 'L'], ['A', 'R', 'ST', 'L'], ['A', 'D', 'ST', 'L']],
+  'servant-pod': [['B', 'B', 'K', 'L'], ['G', 'G', 'G', 'L'], ['D', 'R', 'S', 'L'], ['A', 'A', 'ST', 'L']],
+  'timber-split': [['B', 'S', 'K', 'L'], ['G', 'G', 'G', 'L'], ['A', 'R', 'ST', 'L'], ['A', 'R', 'ST', 'L']],
+  azuma: [['A', 'A', 'R'], ['B', 'G', 'G'], ['B', 'G', 'S'], ['ST', 'L', 'K'], ['L', 'L', 'L']],
+  'tropical-tube': [['A', 'A', 'D'], ['A', 'A', 'R'], ['B', 'G', 'G'], ['B', 'G', 'S'], ['ST', 'OUT', 'K'], ['L', 'L', 'L']],
+});
 const rooms = {
   L: ['living', '客餐厅', 32], G: ['hall', '走廊', 8], J: ['hall', '侧廊', 5], S: ['bathroom', '客卫', 5],
   K: ['kitchen', '厨房', 7], ST: ['stair', '楼梯间', 7], A: ['bedroom', '主卧', 16], B: ['bedroom', '次卧', 12],
@@ -122,16 +134,21 @@ export function makeTopology(entryFacade, envelope, ids, flags, targets = {}) {
     edges.push({ from: 'K', to: 'G', kind: 'ring' });
     circulationLoops.push(['L', 'K', 'G', 'L']);
   }
+  // Servant-pod dual-loop topology (learned from Figs 2/4/5/11): second circulation loop wraps around the packed stair/service pod!
+  if (ids.includes('ST') && flags.includes('podloop')) {
+    edges.push({ from: 'ST', to: 'G', kind: 'ring' });
+    circulationLoops.push(['L', 'ST', 'G', 'L']);
+  }
   return { entryFacade, envelope, nodes, edges, circulationLoops };
 }
 export function precedentTopology(key, detached, metrics) {
-  const [envelope, extra, flags] = profiles[key];
+  const [envelope, extra, flags, facade = 'north'] = profiles[key];
   const ids = ['L', 'G', 'S', 'K', 'A', ...extra.split(' ')];
   if (detached) ids.push('ST');
   if (flags.includes('split')) ids.push('J');
   const [w, d, master, living, diningKitchen, circulation] = metrics;
   const unit = w * d * 0.008;
-  return makeTopology('north', envelope, ids, flags, {
+  return makeTopology(facade, envelope, ids, flags, {
     A: Math.round(unit * master), L: Math.round(unit * (living + diningKitchen * 0.6)),
     K: Math.round(unit * diningKitchen * 0.4), G: Math.round(unit * circulation / (ids.includes('J') ? 2 : 1)),
   });

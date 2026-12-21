@@ -202,7 +202,26 @@ function choose(seed: PlanArchetype, match: AxiomMatchPlan) {
           * (Math.max(...lOnly.map(b => b[3])) - Math.min(...lOnly.map(b => b[1])))
         : 1;
       const wastePenalty = (1 - lArea / Math.max(1, lBox)) * 2.5;
-      const score = 5 * shapeError + Math.abs(m.netAreaM2 / p.areaM2 - 1) * 10 + m.corridorRatio * 2 + wastePenalty + facadePenalty + ged.normalizedGed
+      // Resident Laws 2 & 5: reward high served-space ratio, tightly packed auxiliary core, and staggered K/S doors!
+      const servedNet = m.rooms
+        .filter(r => ['living', 'bedroom', 'study', 'dining'].includes(r.role))
+        .reduce((s, r) => s + r.areaM2, 0);
+      const servedPenalty = Math.max(0, 0.72 - servedNet / Math.max(1, m.netAreaM2)) * 4;
+      const ksDoorPenalty = (() => {
+        const mid = (oid: string) => {
+          const o = proposal.plan.openings.find(v => v.id === oid);
+          const w = o && proposal.plan.walls.find(v => v.id === o.wallId);
+          if (!o || !w) return undefined;
+          const c = (o.spanMm[0] + o.spanMm[1]) / 2;
+          return w.axis[0][0] === w.axis[1][0] ? [w.axis[0][0], w.axis[0][1] + c] : [w.axis[0][0] + c, w.axis[0][1]];
+        };
+        const kDoors = proposal.plan.connections.filter(c => c.rooms.includes('K')).map(c => mid(c.openingId)).filter(Boolean) as number[][];
+        const sDoors = proposal.plan.connections.filter(c => c.rooms.includes('S')).map(c => mid(c.openingId)).filter(Boolean) as number[][];
+        for (const [kx, ky] of kDoors) for (const [sx, sy] of sDoors)
+          if (Math.hypot(kx - sx, ky - sy) < 1350) return 1.2;
+        return 0;
+      })();
+      const score = 5 * shapeError + Math.abs(m.netAreaM2 / p.areaM2 - 1) * 10 + m.corridorRatio * 2 + wastePenalty + servedPenalty + ksDoorPenalty + facadePenalty + ged.normalizedGed
         + topologyGed(actual, graph).normalizedGed + (actual.envelope === graph.envelope ? 0 : 1)
         + (p.designReasoning ? budgetFit(proposal).error : 0);
       if (score < min) { min = score; best = proposal; }

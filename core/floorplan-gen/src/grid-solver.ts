@@ -284,6 +284,22 @@ function gridEnergy(
   const corrArea = (a.corridorBoxes ?? []).reduce((s, b) => s + boxArea(b), 0) / 1e6;
   cost += (corrArea / Math.max(1, grossAreaM2)) * 8;
 
+  // Resident Law 5: maximize served spaces (Living + Bedrooms + Study) and pack auxiliary core (K/S/ST) tightly!
+  const servedArea =
+    livingArea / 1e6 +
+    a.rooms
+      .filter((r) => r.role === 'bedroom' || r.role === 'study')
+      .reduce((s, r) => s + r.boxes.reduce((rs, b) => rs + boxArea(b), 0) / 1e6, 0);
+  const servedRatio = servedArea / Math.max(1, grossAreaM2);
+  cost += Math.max(0, 0.72 - servedRatio) * 14;
+  const auxBoxes = a.rooms.filter((r) => ['K', 'S', 'ST'].includes(r.id)).flatMap((r) => r.boxes);
+  if (auxBoxes.length >= 2) {
+    const ax0 = Math.min(...auxBoxes.map((b) => b[0])), ay0 = Math.min(...auxBoxes.map((b) => b[1]));
+    const au0 = Math.max(...auxBoxes.map((b) => b[2])), av0 = Math.max(...auxBoxes.map((b) => b[3]));
+    const auxFill = auxBoxes.reduce((s, b) => s + boxArea(b), 0) / Math.max(1, (au0 - ax0) * (av0 - ay0));
+    cost += (1 - auxFill) * 4;
+  }
+
   for (const r of a.rooms) {
     const node = graph.nodes.find((n) => n.id === r.id);
     if (r.id === 'L') {

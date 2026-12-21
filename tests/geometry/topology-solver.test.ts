@@ -172,5 +172,16 @@ it('compiles custom bubble SpatialGrid directly with zero dead chimney on South 
   const corrKeys = new Set((q.archetype.corridorBoxes ?? []).map(b => b.join()));
   const livingOnly = q.archetype.rooms.find(r => r.id === 'L')!.boxes.filter(b => !corrKeys.has(b.join()));
   expect(livingOnly).toHaveLength(1);
+  // Resident Law 5: served spaces (Living + Bedrooms) dominate net area
+  const servedNet = q.metrics.rooms.filter(r => ['living', 'bedroom', 'study', 'dining'].includes(r.role)).reduce((s, r) => s + r.areaM2, 0);
+  expect(servedNet / q.metrics.netAreaM2).toBeGreaterThanOrEqual(0.65);
+  // Resident Law 4: longitudinal side-wall stair portal anchors at entry landing end, not dead center
+  const stPortal = q.plan.openings.find(o => o.id === 'portal-LST')!;
+  const stWall = q.plan.walls.find(w => w.id === stPortal.wallId)!;
+  const stWallLen = Math.hypot(stWall.axis[1][0] - stWall.axis[0][0], stWall.axis[1][1] - stWall.axis[0][1]);
+  if (stWall.axis[0][0] === stWall.axis[1][0] && stWallLen >= 2600) {
+    const portalMid = (stPortal.spanMm[0] + stPortal.spanMm[1]) / 2;
+    expect(Math.abs(portalMid - stWallLen / 2)).toBeGreaterThan(200);
+  }
   expect(Object.values(auditArchitecturalPlan(q).checks).every(Boolean)).toBe(true);
 });

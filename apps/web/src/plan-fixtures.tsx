@@ -28,12 +28,36 @@ function openingSides(plan: FloorPlan, room: Room) {
   return sides;
 }
 
+function stairOpeningInfo(plan: FloorPlan, room: Room) {
+  const xs = room.boundary.outer.map(([x]) => x);
+  const ys = room.boundary.outer.map(([, y]) => y);
+  const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+  const wallSet = new Set(room.wallBoundary?.wallIds ?? []);
+  for (const o of plan.openings) {
+    if (!wallSet.has(o.wallId)) continue;
+    const w = plan.walls.find((v) => v.id === o.wallId);
+    if (!w) continue;
+    const [[x0, y0], [x1, y1]] = w.axis;
+    const mid = (o.spanMm[0] + o.spanMm[1]) / 2;
+    if (y0 === y1) {
+      const px = x0 + mid;
+      if (Math.abs(y0 - minY) < 160) return { side: 'south' as const, px, py: y0 };
+      if (Math.abs(y0 - maxY) < 160) return { side: 'north' as const, px, py: y0 };
+    } else if (x0 === x1) {
+      const py = y0 + mid;
+      if (Math.abs(x0 - minX) < 160) return { side: 'west' as const, px: x0, py };
+      if (Math.abs(x0 - maxX) < 160) return { side: 'east' as const, px: x0, py };
+    }
+  }
+  return undefined;
+}
+
 function renderStair(room: Room, plan: FloorPlan) {
   const rect = clearRectangles(room.boundary).sort((a, b) => b.w * b.h - a.w * a.h)[0];
   if (!rect || Math.min(rect.w, rect.h) < 1500) return null;
   const { x, y, w, h } = rect;
   const vertical = h >= w;
-  const open = openingSides(plan, room);
+  const portal = stairOpeningInfo(plan, room);
   const inset = 50;
   const lx = x + inset,
     ly = y + inset,
@@ -41,51 +65,58 @@ function renderStair(room: Room, plan: FloorPlan) {
     lh = h - 2 * inset;
 
   if (vertical) {
-    // U-turn double-flight staircase running along Y, landing at far end from opening!
-    const landingTop = !open.north;
-    const landH = Math.min(1100, lh * 0.34);
-    const runH = lh - landH;
-    const runY0 = landingTop ? ly : ly + landH;
+    // Resident Law 4: align 1F entry landing with the actual portal wall & start UP flight on the entry side!
+    const sideEntry = portal?.side === 'east' || portal?.side === 'west';
+    const enterFromSouth = portal
+      ? portal.side === 'south' || (sideEntry && portal.py <= y + h / 2)
+      : true;
+    const turnLandH = Math.min(1000, lh * 0.28);
+    const entryLandH = sideEntry ? Math.min(1050, lh * 0.28) : 0;
+    const runH = Math.max(900, lh - turnLandH - entryLandH);
+    const runY0 = enterFromSouth ? ly + entryLandH : ly + turnLandH;
     const runY1 = runY0 + runH;
-    const stepCount = Math.max(6, Math.min(10, Math.floor(runH / 270)));
+    const stepCount = Math.max(5, Math.min(9, Math.floor(runH / 260)));
     const pitch = runH / stepCount;
     const gap = 80;
     const midX = lx + lw / 2;
     const leftX = lx + (lw - gap) / 4;
     const rightX = lx + lw - (lw - gap) / 4;
+    // Start climbing on the side closest to the portal (East portal → right flight UP, West → left flight UP).
+    const startRight = portal?.side === 'east' || (!sideEntry && portal && portal.px > x + w / 2);
+    const upX = startRight ? rightX : leftX;
+    const retX = startRight ? leftX : rightX;
+    const dir = enterFromSouth ? 1 : -1;
     const treads = Array.from({ length: stepCount + 1 }, (_, i) => runY0 + i * pitch);
-    const arrowY0 = landingTop ? runY0 + 260 : runY1 - 260;
-    const arrowY1 = landingTop ? runY1 - 120 : runY0 + 120;
-    const dir = landingTop ? 1 : -1;
+    const startY = enterFromSouth ? runY0 - (entryLandH ? entryLandH * 0.35 : 0) : runY1 + (entryLandH ? entryLandH * 0.35 : 0);
+    const turnY = enterFromSouth ? ly + lh - turnLandH / 2 : ly + turnLandH / 2;
+    const arrowTipY = enterFromSouth ? runY1 - 120 : runY0 + 120;
     return (
       <g key={'fix-' + room.id} stroke="#7c7e82" fill="none">
-        {/* Outer stair well & central spine */}
         <rect x={lx} y={-(ly + lh)} width={lw} height={lh} fill="#faf9f6" />
         <line x1={midX - gap / 2} y1={-runY0} x2={midX - gap / 2} y2={-runY1} />
         <line x1={midX + gap / 2} y1={-runY0} x2={midX + gap / 2} y2={-runY1} />
-        {/* Treads on both flights */}
         {treads.map((ty, i) => (
           <g key={i}>
             <line x1={lx} y1={-ty} x2={midX - gap / 2} y2={-ty} />
             <line x1={midX + gap / 2} y1={-ty} x2={lx + lw} y2={-ty} />
           </g>
         ))}
-        {/* Walking path + U-turn + UP arrow */}
+        {/* Walking path from 1F entry landing → UP flight → 180° turn landing → return flight */}
         <path
           className="stair-arrow"
           stroke="#4b5563"
-          d={`M${leftX} ${-arrowY0} V${-(landingTop ? ly + lh - landH / 2 : ly + landH / 2)} H${rightX} V${-arrowY0}`}
+          d={`M${upX} ${-startY} V${-turnY} H${retX} V${-(enterFromSouth ? runY0 + 160 : runY1 - 160)}`}
         />
         <path
           className="stair-arrow"
           stroke="#4b5563"
-          d={`M${leftX - 110} ${-(arrowY1 - dir * 160)} L${leftX} ${-arrowY1} L${leftX + 110} ${-(arrowY1 - dir * 160)}`}
+          d={`M${upX - 105} ${-(arrowTipY - dir * 150)} L${upX} ${-arrowTipY} L${upX + 105} ${-(arrowTipY - dir * 150)}`}
         />
         <text
-          x={midX}
-          y={-(landingTop ? ly + lh - landH / 2 : ly + landH / 2) + 85}
+          x={upX}
+          y={-(runY0 + runH / 2) + 75}
           textAnchor="middle"
-          fontSize={220}
+          fontSize={210}
           fill="#4b5563"
           stroke="none"
         >
@@ -95,20 +126,61 @@ function renderStair(room: Room, plan: FloorPlan) {
     );
   }
 
-  // Horizontal double-flight stair fallback
-  const landW = Math.min(1100, lw * 0.34);
-  const runW = lw - landW;
-  const stepCount = Math.max(6, Math.min(10, Math.floor(runW / 270)));
+  // Horizontal double-flight stair (w > h) with true entry-aligned UP arrow & U-turn path
+  const sideEntry = portal?.side === 'south' || portal?.side === 'north';
+  const enterFromWest = portal
+    ? portal.side === 'west' || (sideEntry && portal.px <= x + w / 2)
+    : true;
+  const turnLandW = Math.min(1000, lw * 0.28);
+  const entryLandW = sideEntry ? Math.min(1050, lw * 0.28) : 0;
+  const runW = Math.max(900, lw - turnLandW - entryLandW);
+  const runX0 = enterFromWest ? lx + entryLandW : lx + turnLandW;
+  const runX1 = runX0 + runW;
+  const stepCount = Math.max(5, Math.min(9, Math.floor(runW / 260)));
   const pitch = runW / stepCount;
+  const gap = 80;
   const midY = ly + lh / 2;
-  const treads = Array.from({ length: stepCount + 1 }, (_, i) => lx + i * pitch);
+  const botY = ly + (lh - gap) / 4;
+  const topY = ly + lh - (lh - gap) / 4;
+  const startTop = portal?.side === 'north' || (!sideEntry && portal && portal.py > y + h / 2);
+  const upY = startTop ? topY : botY;
+  const retY = startTop ? botY : topY;
+  const dir = enterFromWest ? 1 : -1;
+  const treads = Array.from({ length: stepCount + 1 }, (_, i) => runX0 + i * pitch);
+  const startX = enterFromWest ? runX0 - (entryLandW ? entryLandW * 0.35 : 0) : runX1 + (entryLandW ? entryLandW * 0.35 : 0);
+  const turnX = enterFromWest ? lx + lw - turnLandW / 2 : lx + turnLandW / 2;
+  const arrowTipX = enterFromWest ? runX1 - 120 : runX0 + 120;
   return (
     <g key={'fix-' + room.id} stroke="#7c7e82" fill="none">
       <rect x={lx} y={-(ly + lh)} width={lw} height={lh} fill="#faf9f6" />
-      <line x1={lx} y1={-midY} x2={lx + runW} y2={-midY} />
+      <line x1={runX0} y1={-(midY - gap / 2)} x2={runX1} y2={-(midY - gap / 2)} />
+      <line x1={runX0} y1={-(midY + gap / 2)} x2={runX1} y2={-(midY + gap / 2)} />
       {treads.map((tx, i) => (
-        <line key={i} x1={tx} y1={-ly} x2={tx} y2={-(ly + lh)} />
+        <g key={i}>
+          <line x1={tx} y1={-ly} x2={tx} y2={-(midY - gap / 2)} />
+          <line x1={tx} y1={-(midY + gap / 2)} x2={tx} y2={-(ly + lh)} />
+        </g>
       ))}
+      <path
+        className="stair-arrow"
+        stroke="#4b5563"
+        d={`M${startX} ${-upY} H${turnX} V${-retY} H${enterFromWest ? runX0 + 160 : runX1 - 160}`}
+      />
+      <path
+        className="stair-arrow"
+        stroke="#4b5563"
+        d={`M${arrowTipX - dir * 150} ${-(upY - 105)} L${arrowTipX} ${-upY} L${arrowTipX - dir * 150} ${-(upY + 105)}`}
+      />
+      <text
+        x={runX0 + runW / 2}
+        y={-upY + 75}
+        textAnchor="middle"
+        fontSize={210}
+        fill="#4b5563"
+        stroke="none"
+      >
+        上
+      </text>
     </g>
   );
 }

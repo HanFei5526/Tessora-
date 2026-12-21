@@ -278,19 +278,28 @@ export function compilePlan(a: PlanArchetype, wide: boolean) {
         return r.length - l.length;
       });
     if (portal) {
-      // Prefer the corridor end wall (connecting cleanly into the entry zone) before wider side walls.
+      // Prefer the corridor end wall before wider side walls; for longitudinal stairs (portal-LST)
+      // on a long side wall, anchor at the entry-side 1F landing end instead of cutting mid-flight!
+      const entrySouth = a.entryFacade === 'south';
       for (const edge of hosts)
         for (const openingWidth of widths) {
           if (edge.length < openingWidth + clearance) continue;
           const half = openingWidth / 2;
           const { wall, length } = edge;
-          const center = length / 2;
-          occupied.add(wall.id);
-          openings.push({ id, wallId: wall.id, spanMm: [center - half, center + half] });
-          details[id] = { height: 2400, frame };
-          if (place(index + 1)) return true;
-          occupied.delete(wall.id);
-          openings.pop();
+          const verticalWall = wall.axis[0][0] === wall.axis[1][0];
+          const preferSouthEnd = entrySouth && wall.axis[0][1] > 0;
+          const portalCenters =
+            id === 'portal-LST' && verticalWall && length >= openingWidth + 1400
+              ? (preferSouthEnd ? [half + 250, length - half - 250, length / 2] : [length - half - 250, half + 250, length / 2])
+              : [length / 2];
+          for (const center of portalCenters) {
+            occupied.add(wall.id);
+            openings.push({ id, wallId: wall.id, spanMm: [center - half, center + half] });
+            details[id] = { height: 2400, frame };
+            if (place(index + 1)) return true;
+            occupied.delete(wall.id);
+            openings.pop();
+          }
         }
       return false;
     }
@@ -302,6 +311,29 @@ export function compilePlan(a: PlanArchetype, wide: boolean) {
       const centers = [margin, length - margin];
       if (anchor === 'end') centers.splice(0, 1);
       if ((!to && anchor !== 'end') || (to && anchor === 'center' && !corner.has(to) && !corner.has(from))) centers.unshift(length / 2);
+      // Resident Law 2: stagger Kitchen (K) and Guest Bath (S) doors so they never face each other across a corridor.
+      const isK = from === 'K' || to === 'K';
+      const isS = from === 'S' || to === 'S';
+      if ((isK || isS) && centers.length > 1) {
+        const rivalIds = isK ? ['door-LS', 'door-SL'] : ['door-KL', 'door-LK'];
+        const rivalCoords = openings
+          .filter((o) => rivalIds.includes(o.id))
+          .map((o) => {
+            const rw = walls.find((w) => w.id === o.wallId)!;
+            const rm = (o.spanMm[0] + o.spanMm[1]) / 2;
+            const rVert = rw.axis[0][0] === rw.axis[1][0];
+            return { x: rVert ? rw.axis[0][0] : rw.axis[0][0] + rm, y: rVert ? rw.axis[0][1] + rm : rw.axis[0][1], vert: rVert };
+          });
+        if (rivalCoords.length) {
+          const vert = wall.axis[0][0] === wall.axis[1][0];
+          const minDist = (c: number) => {
+            const cx = vert ? wall.axis[0][0] : wall.axis[0][0] + c;
+            const cy = vert ? wall.axis[0][1] + c : wall.axis[0][1];
+            return Math.min(...rivalCoords.map((rc) => Math.hypot(cx - rc.x, cy - rc.y)));
+          };
+          centers.sort((c1, c2) => minDist(c2) - minDist(c1));
+        }
+      }
       const preferred = edge.right === (to ?? from);
       for (const center of alignAxisId ? [length / 2] : centers)
         for (const flip of to ? [preferred, !preferred] : [preferred])

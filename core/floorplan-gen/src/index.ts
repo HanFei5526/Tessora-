@@ -3,13 +3,21 @@ import type {
   Courtyard,
   FloorPlanProposal,
   PlanArchetype,
+  RealLayerDirectives,
   ResidentialProgram,
+  SpatialConceptId,
+  SpatialIntent,
 } from '@tessora/contracts';
 import { polygonArea } from '@tessora/spatial';
 import { solveTopologyGrid } from './topology-solver';
 import { extractSpatialGrid, solveFromBubbleGrids } from './grid-solver';
 import { evaluateTopologyAgainstPrecedents, topologyGed } from './topology-eval';
 import { validateTopologyGraph, extractPlanTopology, synthesizeProgramTopology } from './topology';
+import {
+  deriveRealLayerDirectives,
+  deriveSpatialIntent,
+  spatialConceptCatalog,
+} from './spatial-intent';
 import { fitEnvelope } from './envelope';
 import { rankSeeds } from './matcher';
 import { budgetFit, sizeWings } from './solver';
@@ -26,6 +34,7 @@ export * from './precedent-corpus';
 export * from './topology';
 export * from './topology-eval';
 export * from './grid-solver';
+export * from './spatial-intent';
 export { validSpatialGrid } from './topology-runtime.mjs';
 export { archetypes } from './archetypes';
 export { matchArchetypes } from './matcher';
@@ -103,8 +112,18 @@ function solve(seed: PlanArchetype, axiomPlan: AxiomMatchPlan, bias: Record<stri
 }
 
 function evaluate(
-  { archetype, grossAreaM2, spatialGrid }: ReturnType<typeof sizeWings> & { spatialGrid?: import('@tessora/contracts').SpatialGrid },
+  {
+    archetype,
+    grossAreaM2,
+    spatialGrid,
+    spatialConcept,
+  }: ReturnType<typeof sizeWings> & {
+    spatialGrid?: import('@tessora/contracts').SpatialGrid;
+    spatialConcept?: SpatialConceptId;
+  },
   axiomPlan: AxiomMatchPlan,
+  intent?: SpatialIntent,
+  directives?: RealLayerDirectives,
 ): FloorPlanProposal {
   const wide = axiomPlan.constraints.accessible;
   if (axiomPlan.program.footprintMode) {
@@ -163,9 +182,18 @@ function evaluate(
   const topologyAudit = validateTopologyGraph(topologyGraph, axiomPlan.program);
   const topologyGed = evaluateTopologyAgainstPrecedents(topologyGraph, archetype.buildingType);
   const resolvedGrid = spatialGrid ?? extractSpatialGrid(archetype);
+  const resolvedConcept: SpatialConceptId =
+    spatialConcept ?? (courtyards.length ? 'courtyard-pavilion' : 'service-poche');
+  const resolvedIntent = intent ?? deriveSpatialIntent(axiomPlan.program, axiomPlan.constraints);
+  const resolvedDirectives =
+    directives ?? deriveRealLayerDirectives(axiomPlan.program, axiomPlan.constraints, resolvedIntent);
   return {
     ...evidence, requirements, audit, changes, strategy, circulationSummary, architecturalRationale,
     topologyGraph, topologyAudit, topologyGed,
+    spatialConcept: resolvedConcept,
+    conceptLabel: spatialConceptCatalog[resolvedConcept].label,
+    spatialIntent: resolvedIntent,
+    realLayerDirectives: resolvedDirectives,
     ...(resolvedGrid ? { spatialGrid: resolvedGrid } : {}),
   };
 
@@ -176,7 +204,7 @@ export function generatePlan(seed: PlanArchetype, p: ResidentialProgram) {
   if (!rankSeeds(match).some((a) => a.id === seed.id)) throw Error('需求与原型不匹配');
   // Preserve the calibrated, explicitly selected catalogue samples. Directional,
   // wide-site and graph requests always use the audited candidate competition.
-  if (!p.singleStorey && !p.footprintMode && !p.entryFacade && !p.topologyGraph && !p.spatialGrid && (!p.footprintM || p.footprintM.widthM / p.footprintM.depthM <= 1.45))
+  if (!p.singleStorey && !p.footprintMode && !p.entryFacade && !p.topologyGraph && !p.spatialGrid && !p.spatialIntent && (!p.footprintM || p.footprintM.widthM / p.footprintM.depthM <= 1.45))
     return synthesize(seed, match);
   const result = choose(seed, match);
   if (!result) throw new RangeError('找不到满足拓扑与净空的方案');
@@ -185,11 +213,18 @@ export function generatePlan(seed: PlanArchetype, p: ResidentialProgram) {
 
 function choose(seed: PlanArchetype, match: AxiomMatchPlan, alternatives?: FloorPlanProposal[]) {
   const p = match.program;
-  const graph = p.topologyGraph ?? synthesizeProgramTopology(p, match.constraints);
+  // Layer 1 (Spatial Concept & Experiential Intent) + Layer 2 (Real-Layer Pre-Constraints)
+  // run BEFORE topology & grid generation to actively guide layout synthesis!
+  const intent = deriveSpatialIntent(p, match.constraints);
+  const directives = deriveRealLayerDirectives(p, match.constraints, intent);
+  const graph = p.topologyGraph ?? synthesizeProgramTopology(p, match.constraints, intent, directives);
   if (!validateTopologyGraph(graph, p).ok) return;
   let best: FloorPlanProposal | undefined;
   let min = Infinity;
-  const variants = new Map<string,{score:number;proposal:FloorPlanProposal}>();
+  const variants = new Map<string, { score: number; proposal: FloorPlanProposal }>();
+  const byConcept = new Map<SpatialConceptId, { score: number; proposal: FloorPlanProposal }>();
+  const conceptOrder = [intent.primaryConcept, ...intent.alternateConcepts];
+
   function consider(build: () => FloorPlanProposal) {
     try {
       const proposal = build();
@@ -216,7 +251,8 @@ function choose(seed: PlanArchetype, match: AxiomMatchPlan, alternatives?: Floor
         ? (Math.max(...lOnly.map(b => b[2])) - Math.min(...lOnly.map(b => b[0])))
           * (Math.max(...lOnly.map(b => b[3])) - Math.min(...lOnly.map(b => b[1])))
         : 1;
-      const wastePenalty = (1 - lArea / Math.max(1, lBox)) * 2.5;
+      const isBridged = proposal.spatialConcept === 'axial-gallery' || proposal.spatialConcept === 'light-slit';
+      const wastePenalty = (1 - lArea / Math.max(1, lBox)) * (isBridged ? 0.8 : 2.5);
       // Resident Laws 2 & 5: reward high served-space ratio, tightly packed auxiliary core, and staggered K/S doors!
       const servedNet = m.rooms
         .filter(r => ['living', 'bedroom', 'study', 'dining'].includes(r.role))
@@ -238,12 +274,19 @@ function choose(seed: PlanArchetype, match: AxiomMatchPlan, alternatives?: Floor
       })();
       const review = reviewResidence(proposal);
       if (p.singleStorey && (!review.baths.some(b=>b.layout?.shower) || review.baths.some(b=>!b.layout))) return;
-      const score = review.penalty + 18 * shapeError + Math.abs(m.netAreaM2 / p.areaM2 - 1) * 10 + m.corridorRatio * 2 + wastePenalty + servedPenalty + ksDoorPenalty + facadePenalty + ged.normalizedGed
+      const conceptId = proposal.spatialConcept ?? 'service-poche';
+      // Honor explicit user/LLM SpatialIntent when selecting the lead proposal while keeping physical quality paramount.
+      const conceptBonus = conceptId === intent.primaryConcept ? (p.spatialIntent ? -1.4 : -0.65) : 0;
+      const baseScore = review.penalty + 18 * shapeError + Math.abs(m.netAreaM2 / p.areaM2 - 1) * 10 + m.corridorRatio * 2 + wastePenalty + servedPenalty + ksDoorPenalty + facadePenalty + ged.normalizedGed
         + topologyGed(actual, graph).normalizedGed + (actual.envelope === graph.envelope ? 0 : 1)
         + (p.designReasoning ? budgetFit(proposal).error : 0);
+      const score = baseScore + conceptBonus;
+      if (score < (byConcept.get(conceptId)?.score ?? Infinity)) {
+        byConcept.set(conceptId, { score: baseScore, proposal });
+      }
       if (alternatives && proposal.spatialGrid) {
-        const key=JSON.stringify(proposal.spatialGrid.cells);
-        if(score<(variants.get(key)?.score??Infinity))variants.set(key,{score,proposal});
+        const key = JSON.stringify(proposal.spatialGrid.cells);
+        if (score < (variants.get(key)?.score ?? Infinity)) variants.set(key, { score: baseScore, proposal });
       }
       if (score < min) { min = score; best = proposal; }
     } catch (error) {
@@ -251,27 +294,51 @@ function choose(seed: PlanArchetype, match: AxiomMatchPlan, alternatives?: Floor
     }
   }
   const oriented = p.entryFacade ? match : { ...match, program: { ...p, entryFacade: graph.entryFacade } };
-  // 1) Try template-free bubble-to-grid solver FIRST (DeepSeek's custom spatialGrid + local zero-waste bubble grids).
-  let gridHits = 0;
-  for (const size of solveFromBubbleGrids(seed, match, graph)) {
-    const prev = best;
-    consider(() => evaluate(size, match));
-    if (best !== prev) gridHits++;
-    if (gridHits >= 4) break;
+  // 1) Try multi-concept bubble-to-grid solver FIRST (guided by Layer 1 SpatialIntent + Layer 2 RealLayerDirectives).
+  const conceptHits = new Map<string, number>();
+  for (const size of solveFromBubbleGrids(seed, match, graph, intent, directives)) {
+    const cid = size.spatialConcept ?? 'service-poche';
+    if ((conceptHits.get(cid) ?? 0) >= 2) continue;
+    const prev = byConcept.get(cid)?.proposal;
+    consider(() => evaluate(size, match, intent, directives));
+    if (byConcept.get(cid)?.proposal !== prev) {
+      conceptHits.set(cid, (conceptHits.get(cid) ?? 0) + 1);
+    }
   }
   // 2) Compete with calibrated legacy/axial candidates so courtyard & edge cases never regress.
   consider(() => synthesize(seed, oriented));
   let count = 0;
   for (const size of solveTopologyGrid(seed, match, graph)) {
-    consider(() => evaluate(size, match));
+    consider(() => evaluate(size, match, intent, directives));
     if (best && ++count >= 3) break;
   }
   if (best && alternatives) {
-    const distinct=[...variants.values()].sort((a,b)=>a.score-b.score)
-      .find(v=>v.proposal!==best && v.score<=min+1.6
-        && JSON.stringify(v.proposal.spatialGrid?.cells)!==JSON.stringify(best?.spatialGrid?.cells)
-        && reviewResidence(v.proposal).counter);
-    if(distinct)alternatives.push({...distinct.proposal,plan:{...distinct.proposal.plan,id:best.plan.id+'-wing'}});
+    // Prefer genuinely contrasting SpatialConcepts over single-concept wing variations!
+    const bestConcept = best.spatialConcept;
+    const conceptAlts = [...byConcept.entries()]
+      .filter(([cid, v]) => cid !== bestConcept && v.score <= min + 3.2 && reviewResidence(v.proposal).counter)
+      .sort(([a, va], [b, vb]) => {
+        const ra = conceptOrder.indexOf(a), rb = conceptOrder.indexOf(b);
+        return (ra === -1 ? 99 : ra) - (rb === -1 ? 99 : rb) || va.score - vb.score;
+      });
+    for (const [cid, v] of conceptAlts.slice(0, 2)) {
+      alternatives.push({
+        ...v.proposal,
+        plan: { ...v.proposal.plan, id: `${best.plan.id}-${cid}` },
+      });
+    }
+    if (!conceptAlts.length) {
+      const distinct = [...variants.values()]
+        .sort((a, b) => a.score - b.score)
+        .find(
+          (v) =>
+            v.proposal !== best &&
+            v.score <= min + 1.6 &&
+            JSON.stringify(v.proposal.spatialGrid?.cells) !== JSON.stringify(best?.spatialGrid?.cells) &&
+            reviewResidence(v.proposal).counter,
+        );
+      if (distinct) alternatives.push({ ...distinct.proposal, plan: { ...distinct.proposal.plan, id: best.plan.id + '-wing' } });
+    }
   }
   return best;
 }
@@ -287,8 +354,10 @@ function quietKitchen(q: FloorPlanProposal) {
   };
   try {
     const proposal = evaluate(
-      { archetype, estimate: q.metrics.netAreaM2, grossAreaM2: q.metrics.grossAreaM2 },
+      { archetype, estimate: q.metrics.netAreaM2, grossAreaM2: q.metrics.grossAreaM2, spatialConcept: q.spatialConcept },
       q.axiomPlan,
+      q.spatialIntent,
+      q.realLayerDirectives,
     );
     if (!proposal.topologyAudit?.ok || !reviewResidence(proposal).counter) return;
     return { ...proposal, plan: { ...proposal.plan, id: q.plan.id + '-single' } };
@@ -298,9 +367,18 @@ function quietKitchen(q: FloorPlanProposal) {
 }
 
 export function expandAndSynthesizePlans(match: AxiomMatchPlan) {
+  const intent = deriveSpatialIntent(match.program, match.constraints);
+  const wantNonCourtyardLead =
+    !!match.program.spatialIntent &&
+    match.program.spatialIntent.primaryConcept !== 'courtyard-pavilion' &&
+    !match.constraints.courtyard;
+  const seeds = [...rankSeeds(match)];
+  if (wantNonCourtyardLead) {
+    seeds.sort((a, b) => Number(a.affinity.includes('courtyard')) - Number(b.affinity.includes('courtyard')));
+  }
   const proposals: FloorPlanProposal[] = [];
   const alternatives: FloorPlanProposal[] = [];
-  for (const seed of rankSeeds(match)) {
+  for (const seed of seeds) {
     try {
       const candidate = choose(seed, match, alternatives);
       if (candidate) proposals.push(candidate);
@@ -318,7 +396,40 @@ export function expandAndSynthesizePlans(match: AxiomMatchPlan) {
         topologyGed(q.topologyGraph!, requested).normalizedGed;
       return distance(a) - distance(b);
     });
-  if (proposals.length === 1) {
+  // Promote genuinely contrasting SpatialConcepts so users always compare distinct architectural schemes!
+  const seenConcepts = new Set(proposals.map((q) => q.spatialConcept));
+  const distinctConceptAlts = alternatives.filter(
+    (alt) => alt.spatialConcept && !seenConcepts.has(alt.spatialConcept),
+  );
+  // If user requested a specific non-courtyard SpatialConcept, ensure contrasting rectangular concepts join the shortlist!
+  if (wantNonCourtyardLead && distinctConceptAlts.length) {
+    const lead = proposals.find((q) => q.spatialConcept === intent.primaryConcept) ?? proposals[0];
+    const pool = [lead, ...distinctConceptAlts, ...proposals.filter((q) => q !== lead)].filter(Boolean);
+    const deduped: FloorPlanProposal[] = [];
+    const seenIds = new Set<string>();
+    const seenC = new Set<string>();
+    for (const item of pool) {
+      if (seenIds.has(item.plan.id)) continue;
+      if (item.spatialConcept && seenC.has(item.spatialConcept) && deduped.length < 3 && distinctConceptAlts.length >= 1) continue;
+      seenIds.add(item.plan.id);
+      if (item.spatialConcept) seenC.add(item.spatialConcept);
+      deduped.push(item);
+      if (deduped.length === 3) break;
+    }
+    if (deduped.length) {
+      proposals.length = 0;
+      proposals.push(...deduped);
+    }
+  } else {
+    for (const alt of distinctConceptAlts) {
+      if (proposals.length >= 3) break;
+      seenConcepts.add(alt.spatialConcept);
+      proposals.push(alt);
+    }
+  }
+  // If user strongly prefers closed single-door kitchen (or only 1 distinct concept fit an ultra-tight site),
+  // include the single-door kitchen variant & remaining wing alternative so strict-envelope briefs keep rich options.
+  if (proposals.length === 1 || (match.constraints.kitchen === 'closed' && proposals.length < 3)) {
     const other = quietKitchen(proposals[0]);
     if (
       other &&
@@ -326,10 +437,13 @@ export function expandAndSynthesizePlans(match: AxiomMatchPlan) {
         match.constraints.kitchen === 'closed')
     )
       proposals.unshift(other);
-    else if (other) proposals.push(other);
-    if (alternatives.length) proposals.push(alternatives[0]);
+    else if (other && proposals.length < 3) proposals.push(other);
+    for (const alt of alternatives) {
+      if (proposals.length >= 3) break;
+      if (!proposals.some((q) => q.plan.id === alt.plan.id)) proposals.push(alt);
+    }
   }
-  return proposals;
+  return proposals.slice(0, 3);
 }
 
 export function generatePlanCandidates(p: ResidentialProgram) {

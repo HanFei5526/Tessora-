@@ -21,11 +21,14 @@ export function householdReview(q: FloorPlanProposal) {
 export function compareResidence(q: FloorPlanProposal) {
   const { review, walks, issues, seats } = householdReview(q);
   const missing = walks.filter((w) => !w.points.length).length;
+  const intentBonus =
+    q.spatialConcept && q.spatialConcept === q.axiomPlan.program.spatialIntent?.primaryConcept ? -1.6 : 0;
   return (
     10 * missing +
     review.penalty +
     issues.length * 0.5 +
     Math.max(0, Math.min(4, q.axiomPlan.program.bedrooms + 1) - seats) * 0.35 +
-    walks.reduce((sum, w) => sum + w.lengthMm, 0) / 100000
+    walks.reduce((sum, w) => sum + w.lengthMm, 0) / 100000 +
+    intentBonus
   );
 }

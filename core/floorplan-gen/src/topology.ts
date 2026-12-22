@@ -1,5 +1,5 @@
 import type {
-  AxiomMatchPlan, FloorPlanProposal, ResidentialProgram, SpatialTopologyGraph, TopologyAuditReport, TopologyEdge,
+  AxiomMatchPlan, FloorPlanProposal, RealLayerDirectives, ResidentialProgram, SpatialIntent, SpatialTopologyGraph, TopologyAuditReport, TopologyEdge,
 } from '@tessora/contracts';
 import { pointInPolygon, polygonArea } from '@tessora/spatial';
 import { onCorridorBoundary } from './compiler';
@@ -7,7 +7,12 @@ import { makeTopology, topologyNode, validTopologyShape } from './topology-runti
 
 export { validFacade, validTopologyShape } from './topology-runtime.mjs';
 
-export function synthesizeProgramTopology(p: ResidentialProgram, constraints?: AxiomMatchPlan['constraints']): SpatialTopologyGraph {
+export function synthesizeProgramTopology(
+  p: ResidentialProgram,
+  constraints?: AxiomMatchPlan['constraints'],
+  intent?: SpatialIntent,
+  directives?: RealLayerDirectives,
+): SpatialTopologyGraph {
   const ids = ['L', 'G', 'S', 'A', 'R', ...['B', 'C', 'F'].slice(0, p.bedrooms - 1)];
   if (p.bathrooms >= 2) ids.push('D');
   if (p.bathrooms === 3) ids.push('T');
@@ -21,7 +26,14 @@ export function synthesizeProgramTopology(p: ResidentialProgram, constraints?: A
     && p.entryFacade === 'south'
     && !!p.footprintM
     && p.footprintM.widthM / p.footprintM.depthM < 0.8;
-  const graph = makeTopology(p.entryFacade ?? (p.singleStorey && p.footprintM && p.footprintM.depthM > p.footprintM.widthM * 1.6 ? 'south' : 'north'), shape, ids, narrowSouth ? 'vestibule return' : 'return', {
+  // Layer 1 + Layer 2 pre-guidance: real-layer directives & spatial intent shape topology flags BEFORE geometry!
+  const loopFlag = directives?.preferSingleDoorKitchen ? '' : 'return';
+  const conceptFlags = [
+    narrowSouth || intent?.thresholdPrivacy === 'buffered-turn' ? 'vestibule' : '',
+    loopFlag,
+    intent?.primaryConcept === 'island-core' ? 'podloop' : '',
+  ].filter(Boolean).join(' ');
+  const graph = makeTopology(p.entryFacade ?? (p.singleStorey && p.footprintM && p.footprintM.depthM > p.footprintM.widthM * 1.6 ? 'south' : 'north'), shape, ids, conceptFlags || 'return', {
     A: b?.master, B: b?.secondaryBedroom, C: b?.secondaryBedroom, F: b?.secondaryBedroom,
     S: b?.bathroom, D: b?.bathroom, T: b?.bathroom, W: b?.study, K: b?.kitchen,
     L: (b?.living ?? p.areaM2 * 0.23) + (b?.dining ?? p.areaM2 * 0.1),

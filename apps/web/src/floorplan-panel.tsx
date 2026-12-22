@@ -1,7 +1,7 @@
 import { useMemo, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { createFloorPlanAgent, type FloorPlanRun } from '@tessora/ai';
-import { clearRectangles, traitLabels } from '@tessora/floorplan-gen';
+import { clearRectangles, spatialConceptCatalog, traitLabels } from '@tessora/floorplan-gen';
 import type {
   FloorPlanProposal,
   Polygon,
@@ -689,8 +689,21 @@ export function FloorPlanPanel(props: { workspace: Workspace; apply: (proposal: 
                   const { archetype: a, metrics: m } = c;
                   return (
                     <article key={c.plan.id+'-'+request.current}>
-                      <h3>方案 {i+1} · {a.name}</h3>
-                      <small>{c.plan.id.endsWith('-wing')?'分区变化 · ':''}{!c.plan.rooms.some(r=>r.id==='K')?'开放餐厨':c.plan.connections.filter(v=>v.rooms.includes('K')).length===1?'单门厨房':'双门厨房'}</small>
+                      <h3>方案 {i+1} · {c.conceptLabel ?? a.name}</h3>
+                      <div className="fp-concept-tags">
+                        {c.spatialConcept && (
+                          <span className="fp-concept-pill">
+                            {{
+                              'island-core': '中岛洄游',
+                              'axial-gallery': '轴线框景',
+                              'light-slit': '双端光缝',
+                              'service-poche': '厚墙通厅',
+                              'courtyard-pavilion': '围院生活亭',
+                            }[c.spatialConcept]}
+                          </span>
+                        )}
+                        <small>{c.plan.id.endsWith('-wing')?'分区变化 · ':''}{!c.plan.rooms.some(r=>r.id==='K')?'开放餐厨':c.plan.connections.filter(v=>v.rooms.includes('K')).length===1?'单门厨房':'双门厨房'}</small>
+                      </div>
                       {c.topologyGraph && c.topologyAudit && c.topologyGed && (
                         <p title={`最接近的先例转译图 · ${c.topologyGed.matchedWork}`}>
                           {{ north: '北', south: '南', east: '东', west: '西' }[c.topologyGraph.entryFacade]}向入户
@@ -720,6 +733,23 @@ export function FloorPlanPanel(props: { workspace: Workspace; apply: (proposal: 
                         {c.strategy}
 
                       </p>
+                      {c.spatialConcept && c.realLayerDirectives && (() => {
+                        const spec = spatialConceptCatalog[c.spatialConcept];
+                        const usePromptIntent = c.spatialIntent?.primaryConcept === c.spatialConcept;
+                        return (
+                          <details className="fp-layers">
+                            <summary>三层设计推演（意象 → 真实约束 → 拓扑）</summary>
+                            <p><strong>入口体验：</strong>{usePromptIntent ? c.spatialIntent!.arrivalExperience : spec.arrivalExperience}</p>
+                            <p><strong>视线通轴：</strong>{usePromptIntent ? c.spatialIntent!.sightlineAxis : spec.sightlineAxis}</p>
+                            <p><strong>空间趣味：</strong>{usePromptIntent ? c.spatialIntent!.spatialDelight : spec.spatialDelight}</p>
+                            <ul>
+                              {c.realLayerDirectives.guidanceNotes.map((note) => (
+                                <li key={note}>{note}</li>
+                              ))}
+                            </ul>
+                          </details>
+                        );
+                      })()}
                       <small className="fp-source">{c.architecturalRationale.precedents.join(' / ')}</small>
                       <button
                         className="fp-primary"

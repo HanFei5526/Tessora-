@@ -12,6 +12,32 @@ export type LifestyleTrait =
   | 'frequent-hosting';
 export type BuildingType = 'detached' | 'apartment';
 export type PlanShape = 'rectangular' | 'l-shape' | 'u-shape';
+export type SpatialConceptId =
+  | 'island-core'
+  | 'axial-gallery'
+  | 'service-poche'
+  | 'light-slit'
+  | 'courtyard-pavilion';
+export interface SpatialIntent {
+  readonly primaryConcept: SpatialConceptId;
+  readonly alternateConcepts: readonly SpatialConceptId[];
+  readonly arrivalExperience: string;
+  readonly sightlineAxis: string;
+  readonly spatialDelight: string;
+  readonly preferredCoreStyle: 'island' | 'poche-spine' | 'split-wings' | 'courtyard-wrap';
+  readonly thresholdPrivacy: 'buffered-turn' | 'gallery-axis' | 'direct-open';
+}
+export interface RealLayerDirectives {
+  readonly minKitchenAisleMm: number;
+  readonly minLivingWidthMm: number;
+  readonly minDiningClearMm: number;
+  readonly requireQuietBedroomFromStair: boolean;
+  readonly requireStaggeredKitchenBath: boolean;
+  readonly requireDirectCourtyardAccess: boolean;
+  readonly preferRingCirculation: boolean;
+  readonly preferSingleDoorKitchen: boolean;
+  readonly guidanceNotes: readonly string[];
+}
 export type RoomBudgetKey = 'master' | 'living' | 'dining' | 'kitchen' | 'secondaryBedroom' | 'study' | 'bathroom';
 export type FacadeDirection = 'north' | 'south' | 'east' | 'west';
 export type TopologyZone = 'public' | 'private' | 'service' | 'circulation' | 'outdoor';
@@ -80,6 +106,7 @@ export interface ResidentialProgram {
   readonly entryFacade?: FacadeDirection;
   readonly topologyGraph?: SpatialTopologyGraph;
   readonly spatialGrid?: SpatialGrid;
+  readonly spatialIntent?: SpatialIntent;
   readonly planShape?: PlanShape;
   readonly footprintM?: { readonly widthM: number; readonly depthM: number };
   readonly preferredStrategy?: 'detached-l-garden' | 'detached-u-courtyard' | 'detached-compact-villa'
@@ -207,6 +234,10 @@ export interface FloorPlanProposal {
   readonly topologyAudit?: TopologyAuditReport;
   readonly topologyGed?: TopologyGedResult;
   readonly spatialGrid?: SpatialGrid;
+  readonly spatialConcept?: SpatialConceptId;
+  readonly conceptLabel?: string;
+  readonly spatialIntent?: SpatialIntent;
+  readonly realLayerDirectives?: RealLayerDirectives;
   readonly requirements: readonly ProgramRequirement[];
   readonly axiomPlan: AxiomMatchPlan;
   readonly audit: ArchitecturalAudit;

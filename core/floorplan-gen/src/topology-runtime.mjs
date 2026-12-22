@@ -37,6 +37,17 @@ export function validSpatialGrid(g) {
   }
   return true;
 }
+const spatialConcepts = ['island-core', 'axial-gallery', 'service-poche', 'light-slit', 'courtyard-pavilion'];
+const coreStyles = ['island', 'poche-spine', 'split-wings', 'courtyard-wrap'];
+const thresholdPrivacies = ['buffered-turn', 'gallery-axis', 'direct-open'];
+export function validSpatialIntent(v) {
+  return fields(v, ['primaryConcept', 'alternateConcepts', 'arrivalExperience', 'sightlineAxis', 'spatialDelight', 'preferredCoreStyle', 'thresholdPrivacy'])
+    && spatialConcepts.includes(v.primaryConcept)
+    && list(v.alternateConcepts, 4, id => spatialConcepts.includes(id))
+    && ['arrivalExperience', 'sightlineAxis', 'spatialDelight'].every(k => typeof v[k] === 'string' && v[k].trim().length > 0 && v[k].length <= 160)
+    && coreStyles.includes(v.preferredCoreStyle)
+    && thresholdPrivacies.includes(v.thresholdPrivacy);
+}
 export function validTopologyShape(g) {
   return fields(g, ['entryFacade', 'envelope', 'nodes', 'edges', 'circulationLoops']) && validFacade(g.entryFacade)
     && ['rectangular', 'l-shape', 'u-shape'].includes(g.envelope)

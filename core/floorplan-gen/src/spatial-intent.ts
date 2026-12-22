@@ -1,0 +1,241 @@
+import type {
+  AxiomMatchPlan,
+  RealLayerDirectives,
+  ResidentialProgram,
+  SpatialConceptId,
+  SpatialIntent,
+} from '@tessora/contracts';
+
+export interface SpatialConceptSpec {
+  readonly id: SpatialConceptId;
+  readonly label: string;
+  readonly tagline: string;
+  readonly coreStyle: SpatialIntent['preferredCoreStyle'];
+  readonly thresholdPrivacy: SpatialIntent['thresholdPrivacy'];
+  readonly arrivalExperience: string;
+  readonly sightlineAxis: string;
+  readonly spatialDelight: string;
+  readonly precedents: readonly string[];
+}
+
+export const spatialConceptCatalog: Readonly<Record<SpatialConceptId, SpatialConceptSpec>> = {
+  'island-core': {
+    id: 'island-core',
+    label: '居中服务岛核 · 360° 自由洄游',
+    tagline: '将厨卫收拢为独立居中服务体块，客餐厅与明窗环廊绕核自由流动',
+    coreStyle: 'island',
+    thresholdPrivacy: 'buffered-turn',
+    arrivalExperience: '入户绕过居中服务岛核转入通厅，自然避让卧门与灶台直视',
+    sightlineAxis: '入口玄关 → 全深采光画廊厅 → 对端落地景窗',
+    spatialDelight: '围绕居中服务岛核形成 360° 自由漫游环路，消除封闭单直廊的压抑感',
+    precedents: ['Mies van der Rohe · Villa Tugendhat', 'Louis Kahn · Servant Pod', '参考图 4/5 · 中岛洄游宅'],
+  },
+  'axial-gallery': {
+    id: 'axial-gallery',
+    label: '轴线画廊通厅 · 入口框景分翼',
+    tagline: '一侧服务厚墙收拢厨卫梯，中轴南北贯通大通厅，另一侧独立静谧寝区',
+    coreStyle: 'poche-spine',
+    thresholdPrivacy: 'gallery-axis',
+    arrivalExperience: '入口沿中轴进入通透餐客厅，借错位墙端与衣帽玄关屏蔽卧室视线',
+    sightlineAxis: '北向入口/餐区 → 中央南北贯通大通厅 → 南向大景窗',
+    spatialDelight: '南北贯通轴线框景带来强仪式感，楼梯与厨卫全收于对侧厚墙零扰卧',
+    precedents: ['Mies van der Rohe · Haus Lange', '参考图 8 · 轴线门廊宅', 'Peter Märkli · Trübbach'],
+  },
+  'light-slit': {
+    id: 'light-slit',
+    label: '双端光缝切分 · 零共墙分寝静翼',
+    tagline: '东西双端采光缝横贯全宅，卧室分居不同静角互不共墙，居中阳光大通厅',
+    coreStyle: 'split-wings',
+    thresholdPrivacy: 'buffered-turn',
+    arrivalExperience: '由中轴通厅转入双端见光采光廊，明暗过渡清晰，各代际寝区互不干扰',
+    sightlineAxis: '南北贯通大通厅 × 东西双端见光采光缝（十字双轴对景）',
+    spatialDelight: '以十字光轴拉开各卧室声学距离，三向采光与移步换景兼得',
+    precedents: ['张永和 · 二分宅 (Split House)', '张雷 / AZL · 混凝土缝之住宅', '参考图 7 · 动静分翼宅'],
+  },
+  'service-poche': {
+    id: 'service-poche',
+    label: '单侧服务厚墙 · 满深无柱大通厅',
+    tagline: '辅助空间紧凑打包成服务厚墙，释放一整翼完整纯粹的画廊级客餐厅',
+    coreStyle: 'poche-spine',
+    thresholdPrivacy: 'direct-open',
+    arrivalExperience: '入口即览整翼无遮挡大通厅，家具围合明确，卧区退守内侧明廊之后',
+    sightlineAxis: '入口门厅 → 餐桌中岛 → 满深大客厅三面采光景窗',
+    spatialDelight: '最大化被服务空间占比，客餐厅 100% 纯矩形零死角，极易布置大型家具',
+    precedents: ['Louis Kahn · Fisher House', '参考图 1/9 · 边缘通行大通厅', 'AMUNT · JustK'],
+  },
+  'courtyard-pavilion': {
+    id: 'courtyard-pavilion',
+    label: 'L/U 型围院生活亭 · 观景与出院分流',
+    tagline: '建筑双翼围合私密花园，区分客厅纯观景落地窗与餐厨直通庭院的生活门',
+    coreStyle: 'courtyard-wrap',
+    thresholdPrivacy: 'gallery-axis',
+    arrivalExperience: '入户先借院景转向共享客餐厅，卧室退入高私密内翼，夜行不穿公区',
+    sightlineAxis: '入口灰空间 → 连续客餐厅 → 私密生活庭院',
+    spatialDelight: '室内外视线与步行动线交织，餐厨贴院用餐，客厅大窗框取四季园景',
+    precedents: ['Alvar Aalto · Villa Mairea', 'Valerio Olgiati · Villa Além', '参考图 3 · 围院混凝土宅'],
+  },
+};
+
+export const validSpatialConceptIds: readonly SpatialConceptId[] = [
+  'island-core',
+  'axial-gallery',
+  'service-poche',
+  'light-slit',
+  'courtyard-pavilion',
+];
+
+const conceptTextPatterns: readonly [SpatialConceptId, RegExp][] = [
+  ['courtyard-pavilion', /围院|庭院|花园|院子|院落|中庭|露台|courtyard|garden|patio/i],
+  ['island-core', /洄游|环游|绕核|岛核|居中核心|自由平面|绕着走|360|island[- ]?core|ring[- ]?loop|free[- ]?plan/i],
+  ['light-slit', /光缝|采光缝|天井|双翼|分寝|互不打扰|多代|长辈同住|三代|独立静翼|light[- ]?slit|split[- ]?wing/i],
+  ['axial-gallery', /框景|轴线|画廊|仪式感|对景|玄关转折|移步换景|门廊|sightline|gallery|axial|enfilade/i],
+  ['service-poche', /大通厅|大客厅|极简|厚墙|去走廊|满深|清爽|无柱|poche|open[- ]?hall/i],
+];
+
+export function parseSpatialConceptHint(text: string): SpatialConceptId | undefined {
+  const clean = text.replace(/(?:不要|不需要|无需|不想要|no |without )[^，,。;；\n]*/g, '');
+  for (const [id, re] of conceptTextPatterns) {
+    if (re.test(clean)) return id;
+  }
+  return undefined;
+}
+
+export function validSpatialIntent(value: unknown): value is SpatialIntent {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const v = value as Record<string, unknown>;
+  const allowed = [
+    'primaryConcept',
+    'alternateConcepts',
+    'arrivalExperience',
+    'sightlineAxis',
+    'spatialDelight',
+    'preferredCoreStyle',
+    'thresholdPrivacy',
+  ];
+  if (Object.keys(v).some((k) => !allowed.includes(k))) return false;
+  if (!validSpatialConceptIds.includes(v.primaryConcept as SpatialConceptId)) return false;
+  if (
+    !Array.isArray(v.alternateConcepts) ||
+    v.alternateConcepts.length > 4 ||
+    !v.alternateConcepts.every((id) => validSpatialConceptIds.includes(id as SpatialConceptId))
+  )
+    return false;
+  for (const k of ['arrivalExperience', 'sightlineAxis', 'spatialDelight'] as const) {
+    if (typeof v[k] !== 'string' || !v[k].trim() || (v[k] as string).length > 160) return false;
+  }
+  if (!['island', 'poche-spine', 'split-wings', 'courtyard-wrap'].includes(String(v.preferredCoreStyle))) return false;
+  if (!['buffered-turn', 'gallery-axis', 'direct-open'].includes(String(v.thresholdPrivacy))) return false;
+  return true;
+}
+
+export function buildSpatialIntentFromConcept(
+  primary: SpatialConceptId,
+  alternates: readonly SpatialConceptId[],
+  overrides?: Partial<Pick<SpatialIntent, 'arrivalExperience' | 'sightlineAxis' | 'spatialDelight'>>,
+): SpatialIntent {
+  const spec = spatialConceptCatalog[primary];
+  const dedupedAlts = alternates.filter((id, i, arr) => id !== primary && arr.indexOf(id) === i);
+  return {
+    primaryConcept: primary,
+    alternateConcepts: dedupedAlts,
+    arrivalExperience: overrides?.arrivalExperience?.trim() || spec.arrivalExperience,
+    sightlineAxis: overrides?.sightlineAxis?.trim() || spec.sightlineAxis,
+    spatialDelight: overrides?.spatialDelight?.trim() || spec.spatialDelight,
+    preferredCoreStyle: spec.coreStyle,
+    thresholdPrivacy: spec.thresholdPrivacy,
+  };
+}
+
+/**
+ * Layer 1 (Spatial Concept & Experiential Intent):
+ * Resolves the user's experiential spatial concept + two contrasting architectural alternates
+ * so every multi-candidate generation offers genuinely different spatial experiences.
+ */
+export function deriveSpatialIntent(
+  p: ResidentialProgram,
+  constraints: AxiomMatchPlan['constraints'],
+): SpatialIntent {
+  const courtyard = constraints.courtyard || p.planShape === 'l-shape' || p.planShape === 'u-shape';
+  const strictRect = p.planShape === 'rectangular' || p.buildingType === 'apartment';
+  const ratio = p.footprintM ? p.footprintM.widthM / p.footprintM.depthM : 1.15;
+  const extremeLong = Math.max(ratio, 1 / ratio) > 1.75;
+
+  const pool: SpatialConceptId[] = courtyard
+    ? ['courtyard-pavilion', 'axial-gallery', 'island-core', 'light-slit']
+    : extremeLong
+      ? ['service-poche', 'axial-gallery', 'island-core']
+      : p.bedrooms >= 3 && (constraints.splitSuites || p.traits.includes('multi-generational'))
+        ? ['light-slit', 'axial-gallery', 'island-core', 'service-poche']
+        : constraints.gallery || p.traits.includes('sightline-order')
+          ? ['axial-gallery', 'island-core', 'light-slit', 'service-poche']
+          : constraints.hosting || p.traits.includes('frequent-hosting')
+            ? ['island-core', 'axial-gallery', 'service-poche', 'light-slit']
+            : p.buildingType === 'detached' && p.areaM2 >= 95
+              ? ['island-core', 'axial-gallery', 'light-slit', 'service-poche']
+              : ['service-poche', 'island-core', 'axial-gallery', 'light-slit'];
+
+  const requested = p.spatialIntent?.primaryConcept;
+  const usableRequested =
+    requested && !(strictRect && requested === 'courtyard-pavilion') ? requested : undefined;
+  const primary = usableRequested ?? pool[0];
+  const rawAlts = [
+    ...(p.spatialIntent?.alternateConcepts ?? []),
+    ...pool,
+  ].filter((id) => !(strictRect && id === 'courtyard-pavilion') && id !== primary);
+
+  return buildSpatialIntentFromConcept(primary, rawAlts.slice(0, 3), p.spatialIntent);
+}
+
+/**
+ * Layer 2 (Reality / Behavioral & Physical Pre-Constraint Layer):
+ * Computes concrete physical, ergonomic, acoustic, and circulation directives BEFORE
+ * topology & grid generation so the real layer actively guides topology and solver axes.
+ */
+export function deriveRealLayerDirectives(
+  p: ResidentialProgram,
+  constraints: AxiomMatchPlan['constraints'],
+  intent: SpatialIntent,
+): RealLayerDirectives {
+  const minKitchenAisleMm = constraints.accessible ? 1200 : constraints.hosting ? 1050 : 950;
+  const minLivingWidthMm = p.areaM2 < 85 ? 3400 : constraints.hosting ? 4000 : 3650;
+  const minDiningClearMm = constraints.hosting ? 3000 : 2650;
+  const requireQuietBedroomFromStair = p.buildingType === 'detached' && !p.singleStorey;
+  const requireStaggeredKitchenBath = constraints.kitchen !== 'open';
+  const requireDirectCourtyardAccess = constraints.courtyard;
+  const preferSingleDoorKitchen = constraints.kitchen === 'closed';
+  const preferRingCirculation =
+    !preferSingleDoorKitchen &&
+    (intent.primaryConcept === 'island-core' || constraints.hosting || p.buildingType === 'detached');
+
+  const guidanceNotes: string[] = [
+    `操作台面与过道前置约束：厨房台面前净通道 ≥ ${minKitchenAisleMm} mm（避免仅靠事后告警）`,
+    `起居主景家具前置约束：客餐厅核心净宽 ≥ ${(minLivingWidthMm / 1000).toFixed(2)} m，保证沙发—茶几—电视墙完整对位`,
+  ];
+  if (requireQuietBedroomFromStair) {
+    guidanceNotes.push('声学隔离前置约束：楼梯间优先远离卧室床头墙（由衣帽间/卫浴/服务核缓冲）');
+  }
+  if (requireStaggeredKitchenBath) {
+    guidanceNotes.push('厨卫门轴前置约束：厨房与客卫可共给排水墙但门位错开、互不对视');
+  }
+  if (intent.primaryConcept === 'island-core') {
+    guidanceNotes.push('空间母题驱动拓扑：以居中服务岛核组织 360° 自由洄游环廊');
+  } else if (intent.primaryConcept === 'axial-gallery') {
+    guidanceNotes.push('空间母题驱动拓扑：一侧服务厚墙 + 中轴南北贯通框景通厅');
+  } else if (intent.primaryConcept === 'light-slit') {
+    guidanceNotes.push('空间母题驱动拓扑：东西双端见光采光缝 + 卧室分居对角零共墙');
+  } else if (intent.primaryConcept === 'courtyard-pavilion') {
+    guidanceNotes.push('空间母题驱动拓扑：区分客厅纯观景窗与餐厨直达庭院的生活门');
+  }
+
+  return {
+    minKitchenAisleMm,
+    minLivingWidthMm,
+    minDiningClearMm,
+    requireQuietBedroomFromStair,
+    requireStaggeredKitchenBath,
+    requireDirectCourtyardAccess,
+    preferRingCirculation,
+    preferSingleDoorKitchen,
+    guidanceNotes,
+  };
+}

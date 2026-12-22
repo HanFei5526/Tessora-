@@ -1,4 +1,5 @@
 import type { LifestyleTrait, ResidentialProgram, ProgramDecomposition } from '@tessora/contracts';
+import { buildSpatialIntentFromConcept, parseSpatialConceptHint } from './spatial-intent';
 
 export const traitLabels: Record<LifestyleTrait, string> = {
   courtyard: '庭院花园',
@@ -81,6 +82,7 @@ export function parseResidentialProgram(text: string): Partial<ResidentialProgra
       : /矩形|长方形|正方形|方正|rectangular|square/i.test(preferences) || footprintM
         ? 'rectangular'
         : undefined;
+  const conceptHint = parseSpatialConceptHint(text);
   return {
     ...(singleStorey && {singleStorey}),
     ...(footprintMode && {footprintMode}),
@@ -90,6 +92,7 @@ export function parseResidentialProgram(text: string): Partial<ResidentialProgra
     ...(bath && { bathrooms: Number(bath[1]) }),
     ...(planShape && { planShape }),
     ...(footprintM && { footprintM }),
+    ...(conceptHint && { spatialIntent: buildSpatialIntentFromConcept(conceptHint, []) }),
     buildingType,
     traits: (Object.keys(patterns) as LifestyleTrait[]).filter((t) => patterns[t].test(preferences)),
   };
@@ -105,6 +108,7 @@ export function decomposeResidentialProgram(input: ResidentialProgram | string):
     ...(p.entryFacade && { entryFacade: p.entryFacade }),
     ...(p.topologyGraph && { topologyGraph: p.topologyGraph }),
     ...(p.spatialGrid && { spatialGrid: p.spatialGrid }),
+    ...(p.spatialIntent && { spatialIntent: p.spatialIntent }),
     ...(p.planShape && { planShape: p.planShape }),
     ...(p.footprintM && { footprintM: { ...p.footprintM } }),
     ...(p.preferredStrategy && { preferredStrategy: p.preferredStrategy }),

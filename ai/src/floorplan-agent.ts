@@ -16,6 +16,7 @@ import {
   validDesignGuidance,
   validFacade,
   validSpatialGrid,
+  validSpatialIntent,
   validateTopologyGraph,
   synthesizeProgramTopology,
 } from '@tessora/floorplan-gen';
@@ -30,12 +31,13 @@ export function validateResidentialProgram(value: unknown): ValidationResult<Res
   if (!value || typeof value !== 'object' || Array.isArray(value)) return invalid('请提供住宅需求。');
   const p = value as ResidentialProgram;
   if (
-    Object.keys(p).some((k) => !['areaM2', 'bedrooms', 'bathrooms', 'traits', 'buildingType', 'preferredStrategy', 'designReasoning', 'planShape', 'footprintM', 'entryFacade', 'topologyGraph', 'spatialGrid','singleStorey','footprintMode'].includes(k)) ||
+    Object.keys(p).some((k) => !['areaM2', 'bedrooms', 'bathrooms', 'traits', 'buildingType', 'preferredStrategy', 'designReasoning', 'planShape', 'footprintM', 'entryFacade', 'topologyGraph', 'spatialGrid', 'spatialIntent', 'singleStorey', 'footprintMode'].includes(k)) ||
     ('singleStorey' in p && typeof p.singleStorey !== 'boolean') ||
     ('footprintMode' in p && (!p.footprintM || !['fit','limit'].includes(p.footprintMode!))) ||
     !validDesignGuidance(p) ||
     ('entryFacade' in p && !validFacade(p.entryFacade)) ||
     ('spatialGrid' in p && !validSpatialGrid(p.spatialGrid)) ||
+    ('spatialIntent' in p && !validSpatialIntent(p.spatialIntent)) ||
     !['detached', 'apartment'].includes(p.buildingType) ||
     !Array.isArray(p.traits) ||
     new Set(p.traits).size !== p.traits.length ||
@@ -69,6 +71,7 @@ export function validateResidentialProgram(value: unknown): ValidationResult<Res
       ...(p.entryFacade && { entryFacade: p.entryFacade }),
       ...(p.topologyGraph && { topologyGraph: copy(p.topologyGraph) }),
       ...(p.spatialGrid && { spatialGrid: copy(p.spatialGrid) }),
+      ...(p.spatialIntent && { spatialIntent: copy(p.spatialIntent) }),
       ...(p.planShape && { planShape: p.planShape }),
       ...(p.footprintM && { footprintM: { ...p.footprintM } }),
       ...(p.preferredStrategy && { preferredStrategy: p.preferredStrategy }),
@@ -153,7 +156,7 @@ const gatewayErrors = new Map([
   ['invalid-request', '请移除工程数据、坐标或密钥后再试。'],
 ]);
 
-type InferredField = Exclude<keyof ResidentialProgram, 'preferredStrategy' | 'designReasoning' | 'entryFacade' | 'topologyGraph' | 'spatialGrid' | 'singleStorey' | 'footprintMode'>;
+type InferredField = Exclude<keyof ResidentialProgram, 'preferredStrategy' | 'designReasoning' | 'entryFacade' | 'topologyGraph' | 'spatialGrid' | 'spatialIntent' | 'singleStorey' | 'footprintMode'>;
 export interface FloorPlanRun {
   readonly assumptions?: readonly InferredField[];
   readonly gatewayFailed?: boolean;
@@ -277,17 +280,19 @@ export function createFloorPlanAgent(
               if (explicit.entryFacade) obj.entryFacade = explicit.entryFacade;
               if (explicit.planShape) obj.planShape = explicit.planShape;
               if (explicit.footprintM) obj.footprintM = explicit.footprintM;
+              if (explicit.spatialIntent && !validSpatialIntent(obj.spatialIntent)) obj.spatialIntent = explicit.spatialIntent;
             }
           } else raw = parseResidentialProgram(text);
         }
         if (stage === 'gateway.program' && raw && typeof raw === 'object') {
-          const { topologyGraph, spatialGrid, ...fields } = raw as Record<string, unknown>;
+          const { topologyGraph, spatialGrid, spatialIntent, ...fields } = raw as Record<string, unknown>;
           const safeGrid = spatialGrid && validSpatialGrid(spatialGrid) ? { spatialGrid } : {};
-          const base = validateResidentialProgram({ ...fields, ...safeGrid });
-          if (base.ok && (!topologyGraph || !validateResidentialProgram({ ...fields, ...safeGrid, topologyGraph }).ok)) {
+          const safeIntent = spatialIntent && validSpatialIntent(spatialIntent) ? { spatialIntent } : {};
+          const base = validateResidentialProgram({ ...fields, ...safeGrid, ...safeIntent });
+          if (base.ok && (!topologyGraph || !validateResidentialProgram({ ...fields, ...safeGrid, ...safeIntent, topologyGraph }).ok)) {
             diagnostics.push(topologyGraph ? '拓扑校验未通过，已本地合成' : '模型未提供可用拓扑，已本地合成');
-            raw = { ...base.value, topologyGraph: synthesizeProgramTopology(base.value) };
-          } else if (base.ok && spatialGrid && !validSpatialGrid(spatialGrid)) {
+            raw = { ...base.value, topologyGraph: synthesizeProgramTopology(base.value, undefined, base.value.spatialIntent) };
+          } else if (base.ok && ((spatialGrid && !validSpatialGrid(spatialGrid)) || (spatialIntent && !validSpatialIntent(spatialIntent)))) {
             raw = { ...base.value, ...(topologyGraph ? { topologyGraph } : {}) };
           }
         }

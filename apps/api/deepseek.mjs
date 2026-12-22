@@ -42,7 +42,17 @@ traits 只允许 open-kitchen（开放厨房）、heavy-cooking（明确重油�
    ③ 公共空间（客厅）是否清爽：客餐厅本体尽量为 100% 满宽纯矩形、无厨房旁废角死烟囱、视线通透无碎墙；
    ④ 一层到二层楼梯方向是否正确：楼梯入口朝向公共区/通廊起始平台端头（不拦腰堵台阶、不贴卧室门扰眠），上下楼方向顺应归家动线；
    ⑤ 被服务空间是否最大且辅助核打包不扰卧：尽可能把面积留给客厅与卧室（最大化被服务空间占比），把厨/卫/梯等辅助空间打包收拢为紧凑服务核，使用时噪音、油烟与开门互不影响卧室。手法服务于好住，勿照搬。
-正常响应必须在基础字段外加 preferredStrategy 和 designReasoning（如用户指定形状或尺寸再加 planShape 和 footprintM）。从以下骨架中按类型、形状、面积、居卫数和家庭习惯择优，庭院只选前两种，矩形只选后三种。数字依次为套内㎡、卧室、卫浴。
+正常响应必须在基础字段外加 preferredStrategy、designReasoning 和 spatialIntent（如用户指定形状或尺寸再加 planShape 和 footprintM）。
+必须先理解用户想要的空间趣味、氛围与视觉体验，输出结构化 spatialIntent（三层架构第1层：意象层，将前置驱动真实约束层与拓扑生成）：
+spatialIntent 格式 {"primaryConcept":"island-core","alternateConcepts":["axial-gallery","light-slit"],"arrivalExperience":"入户绕过居中服务岛核转入通厅，自然避让卧门与灶台","sightlineAxis":"入口玄关 → 全深采光画廊厅 → 对端落地景窗","spatialDelight":"围绕居中服务岛核360°自由漫游，消除死板单直廊","preferredCoreStyle":"island","thresholdPrivacy":"buffered-turn"}。
+primaryConcept 与 alternateConcepts 仅限五种建筑空间母题：
+- island-core（居中服务岛核·360°自由洄游，preferredCoreStyle="island"，适合追求空间趣味/洄游/聚餐待客）；
+- axial-gallery（轴线画廊通厅·入口框景分翼，preferredCoreStyle="poche-spine"，适合追求仪式感/南北通透对景/视线画廊）；
+- light-slit（双端光缝切分·零共墙分寝静翼，preferredCoreStyle="split-wings"，适合多代同堂/三居以上各卧互不打扰/移步换景）；
+- service-poche（单侧服务厚墙·满深无柱大通厅，preferredCoreStyle="poche-spine"，适合极简大客厅或窄深/紧凑地块）；
+- courtyard-pavilion（L/U型围院生活亭·观景与出院分流，preferredCoreStyle="courtyard-wrap"，仅用于带庭院/L/U形）。
+thresholdPrivacy 仅限 buffered-turn / gallery-axis / direct-open。矩形需求不得将 primaryConcept 设为 courtyard-pavilion。
+从以下骨架中按类型、形状、面积、居卫数和家庭习惯择优，庭院只选前两种，矩形只选后三种。数字依次为套内㎡、卧室、卫浴。
 detached-l-garden 115–210/3–4/2–3，标准6角齐平L型独栋自建房（零凹凸外墙）+内置北向双跑楼梯间+整体纯矩形主卧套间+按通行条件选择厨房门数+东南规整花园。
 detached-u-courtyard 125–240/3–4/2–3，标准齐平U型围院独栋自建房+内置北向双跑楼梯间+整体纯矩形主卧套间+按通行条件选择厨房门数+南向中庭。
 detached-compact-villa 85–145/2–3/1–2，100%齐平4角矩形独栋自建房（原生支持 10×10m 方形与 6×15m/7×14m 窄面宽大进深条形宅基地，北向窄面宽入户），整体纯矩形主卧套间+双跑楼梯与厨卫服务核+按通行条件选择厨房门数。

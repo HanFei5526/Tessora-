@@ -1,0 +1,4 @@
+interface:
+  display_name: "Tessora 住宅设计评审"
+  short_description: "根据先例分析住宅空间关系，沿住户动线复核平面并给出调整建议"
+  default_prompt: "请用 $tessora-residential-review 评审当前住宅候选，指出空间关系和日常通行问题，给出可复测的改进建议。"

@@ -62,11 +62,17 @@ export function parseResidentialProgram(text: string): Partial<ResidentialProgra
   const rawD = dim ? Number(dim[2]) : undefined;
   const hintW = facadeHint ? Number(facadeHint[1] ?? facadeHint[2]) : undefined;
   const footprintM =
-    rawW !== undefined && rawD !== undefined && rawW >= 5 && rawW <= 30 && rawD >= 5 && rawD <= 30
+    rawW !== undefined && rawD !== undefined
       ? hintW !== undefined && Math.abs(hintW - rawD) < 0.1 && Math.abs(hintW - rawW) >= 0.1
         ? { widthM: rawD, depthM: rawW }
         : { widthM: rawW, depthM: rawD }
       : undefined;
+  const singleStorey = /单层|(?:仅|只建|只有|仅建)1层|平房|single[- ]stor(?:ey|y)/i.test(preferences) ||
+    /(?:不要|无需|不设|不需要|不留|无)(?:室内)?楼梯/.test(normalized);
+  const net = /套内|净面积|使用面积/.test(normalized);
+  const footprintMode = footprintM && !/比例参考|仅参考比例/.test(normalized)
+    ? area && (net || Math.abs(Number(area[1])-footprintM.widthM*footprintM.depthM)>0.01) ? 'limit' : 'fit'
+    : undefined;
   const inferredArea = area ? Number(area[1]) : footprintM ? Math.round(footprintM.widthM * footprintM.depthM) : undefined;
   const planShape = /u型|u形|围院|中庭|三合院|u-shape/i.test(preferences)
     ? 'u-shape'
@@ -76,6 +82,8 @@ export function parseResidentialProgram(text: string): Partial<ResidentialProgra
         ? 'rectangular'
         : undefined;
   return {
+    ...(singleStorey && {singleStorey}),
+    ...(footprintMode && {footprintMode}),
     ...(entryFacade && { entryFacade }),
     ...(inferredArea !== undefined && { areaM2: inferredArea }),
     ...(bed && { bedrooms: Number(bed[1]) }),
@@ -92,6 +100,8 @@ export function decomposeResidentialProgram(input: ResidentialProgram | string):
   if (p.areaM2 === undefined || p.bedrooms === undefined || p.bathrooms === undefined)
     throw Error('请补充套内面积、卧室数和卫浴数。');
   const program: ResidentialProgram = {
+    ...(p.singleStorey && {singleStorey:true}),
+    ...(p.footprintMode && {footprintMode:p.footprintMode}),
     ...(p.entryFacade && { entryFacade: p.entryFacade }),
     ...(p.topologyGraph && { topologyGraph: p.topologyGraph }),
     ...(p.spatialGrid && { spatialGrid: p.spatialGrid }),
@@ -104,7 +114,7 @@ export function decomposeResidentialProgram(input: ResidentialProgram | string):
   };
   return { program, requirements: [
     { key: 'buildingType', label: program.buildingType === 'detached' ? '独栋住宅' : '集合公寓' },
-    { key: 'areaM2', label: '套内净面积 ' + program.areaM2 + ' ㎡' },
+    { key: 'areaM2', label: program.footprintMode === 'fit' ? '按外墙上限回算净面积' : '套内净面积 ' + program.areaM2 + ' ㎡' },
     { key: 'bedrooms', label: program.bedrooms + ' 间卧室' },
     { key: 'bathrooms', label: program.bathrooms + ' 间卫浴' },
     ...program.traits.map((key) => ({ key, label: traitLabels[key] })),

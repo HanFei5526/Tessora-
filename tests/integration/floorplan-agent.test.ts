@@ -368,7 +368,12 @@ it('parses rectangular footprint dimensions, preserves shape through gateway and
   expect(run.program?.planShape).toBe('rectangular');
   expect(run.program?.footprintM).toEqual({ widthM: 10, depthM: 10 });
   expect(run.program?.designReasoning?.spatialSimulation).toHaveLength(2);
-  expect(run.candidates).toHaveLength(1);
+  expect(run.candidates.length).toBeGreaterThanOrEqual(2);
+  expect(new Set(run.candidates.map(q=>q.plan.id)).size).toBe(run.candidates.length);
+  for(const q of run.candidates) {
+    expect(q.metrics.netAreaM2).toBeLessThan(100);
+    expect(q.plan.walls.every(w=>w.axis.every(([x,y])=>x<=9900 && y<=9900))).toBe(true);
+  }
   const c = run.candidates[0];
   const xs = c.plan.walls.flatMap((w) => w.axis.map(([x]) => x));
   const ys = c.plan.walls.flatMap((w) => w.axis.map(([, y]) => y));

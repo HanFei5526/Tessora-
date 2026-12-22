@@ -30,7 +30,9 @@ export function validateResidentialProgram(value: unknown): ValidationResult<Res
   if (!value || typeof value !== 'object' || Array.isArray(value)) return invalid('请提供住宅需求。');
   const p = value as ResidentialProgram;
   if (
-    Object.keys(p).some((k) => !['areaM2', 'bedrooms', 'bathrooms', 'traits', 'buildingType', 'preferredStrategy', 'designReasoning', 'planShape', 'footprintM', 'entryFacade', 'topologyGraph', 'spatialGrid'].includes(k)) ||
+    Object.keys(p).some((k) => !['areaM2', 'bedrooms', 'bathrooms', 'traits', 'buildingType', 'preferredStrategy', 'designReasoning', 'planShape', 'footprintM', 'entryFacade', 'topologyGraph', 'spatialGrid','singleStorey','footprintMode'].includes(k)) ||
+    ('singleStorey' in p && typeof p.singleStorey !== 'boolean') ||
+    ('footprintMode' in p && (!p.footprintM || !['fit','limit'].includes(p.footprintMode!))) ||
     !validDesignGuidance(p) ||
     ('entryFacade' in p && !validFacade(p.entryFacade)) ||
     ('spatialGrid' in p && !validSpatialGrid(p.spatialGrid)) ||
@@ -57,6 +59,8 @@ export function validateResidentialProgram(value: unknown): ValidationResult<Res
   return {
     ok: true,
     value: {
+      ...(p.singleStorey && {singleStorey:true}),
+      ...(p.footprintMode && {footprintMode:p.footprintMode}),
       areaM2: p.areaM2,
       bedrooms: p.bedrooms,
       bathrooms: p.bathrooms,
@@ -149,7 +153,7 @@ const gatewayErrors = new Map([
   ['invalid-request', '请移除工程数据、坐标或密钥后再试。'],
 ]);
 
-type InferredField = Exclude<keyof ResidentialProgram, 'preferredStrategy' | 'designReasoning' | 'entryFacade' | 'topologyGraph' | 'spatialGrid'>;
+type InferredField = Exclude<keyof ResidentialProgram, 'preferredStrategy' | 'designReasoning' | 'entryFacade' | 'topologyGraph' | 'spatialGrid' | 'singleStorey' | 'footprintMode'>;
 export interface FloorPlanRun {
   readonly assumptions?: readonly InferredField[];
   readonly gatewayFailed?: boolean;
@@ -244,6 +248,8 @@ export function createFloorPlanAgent(
             }
             // Mark implicit quantities even if the provider omitted its annotations.
             const explicit = parseResidentialProgram(text);
+            if (raw && typeof raw === 'object' && explicit.footprintMode === 'fit')
+              raw = {...raw, areaM2:explicit.areaM2};
             for (const key of ['areaM2', 'bedrooms', 'bathrooms'] as const) {
               if (explicit[key] === undefined && !assumptions.includes(key)) assumptions.push(key);
               if (
@@ -266,6 +272,8 @@ export function createFloorPlanAgent(
             if (raw && typeof raw === 'object') {
               const obj: Record<string, unknown> = { ...raw };
               raw = obj;
+              if (explicit.singleStorey) obj.singleStorey = true;
+              if (explicit.footprintMode) obj.footprintMode = explicit.footprintMode;
               if (explicit.entryFacade) obj.entryFacade = explicit.entryFacade;
               if (explicit.planShape) obj.planShape = explicit.planShape;
               if (explicit.footprintM) obj.footprintM = explicit.footprintM;
@@ -301,7 +309,7 @@ export function createFloorPlanAgent(
         if (stale()) return result('cancelled');
         if (!candidates.length)
           return {
-            ...result('clarification', '当前面积下无法同时满足房间数、采光和净空。请增加面积或减少独立房间。'),
+            ...result('clarification', program.footprintMode ? '在外墙宽深上限内未找到通过审计的方案。请检查净面积、层数和房间需求，未放宽边界。' : '当前面积下无法同时满足房间数、采光和净空。请增加面积或减少独立房间。'),
             program,
           };
         pending = { version: { ...version }, candidates: copy(candidates), seen: new Set(), audit };

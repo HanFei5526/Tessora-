@@ -73,6 +73,10 @@ export interface SpatialGrid {
   readonly rowWeights?: readonly number[];
 }
 export interface ResidentialProgram {
+  /** Explicit single-level brief. Existing multi-level detached projects keep their stair. */
+  readonly singleStorey?: boolean;
+  /** Absent for legacy proportion hints. Fit derives net area, limit also enforces an explicit net target. */
+  readonly footprintMode?: 'fit' | 'limit';
   readonly entryFacade?: FacadeDirection;
   readonly topologyGraph?: SpatialTopologyGraph;
   readonly spatialGrid?: SpatialGrid;

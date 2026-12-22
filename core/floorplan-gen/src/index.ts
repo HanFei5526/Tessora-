@@ -10,6 +10,7 @@ import { solveTopologyGrid } from './topology-solver';
 import { extractSpatialGrid, solveFromBubbleGrids } from './grid-solver';
 import { evaluateTopologyAgainstPrecedents, topologyGed } from './topology-eval';
 import { validateTopologyGraph, extractPlanTopology, synthesizeProgramTopology } from './topology';
+import { fitEnvelope } from './envelope';
 import { rankSeeds } from './matcher';
 import { budgetFit, sizeWings } from './solver';
 import { compilePlan } from './compiler';
@@ -18,6 +19,9 @@ import { auditArchitecturalPlan } from './audit';
 import { matchDesignAxioms } from './design-knowledge';
 import { decomposeResidentialProgram } from './program-parser';
 
+import { reviewResidence } from './residential-review';
+export * from './residential-review';
+export * from './equipment';
 export * from './precedent-corpus';
 export * from './topology';
 export * from './topology-eval';
@@ -103,6 +107,10 @@ function evaluate(
   axiomPlan: AxiomMatchPlan,
 ): FloorPlanProposal {
   const wide = axiomPlan.constraints.accessible;
+  if (axiomPlan.program.footprintMode) {
+    archetype = fitEnvelope(archetype,axiomPlan.program);
+    grossAreaM2 = archetype.rooms.flatMap(r=>r.boxes).reduce((s,[x,y,u,v])=>s+(u-x)*(v-y),0)/1e6;
+  }
   const { plan, details } = compilePlan(archetype, wide);
   const courtyards: Courtyard[] = archetype.gardens.map((boundary) => {
     return { name: '花园', boundary, areaM2: polygonArea(boundary) / 1e6 };
@@ -122,11 +130,17 @@ function evaluate(
   const failed = Object.entries(audit.checks).filter(([, ok]) => !ok);
   if (failed.length) throw new RangeError(archetype.id + ' 未通过 ' + failed.map(([id]) => id).join('、'));
   const { circulationSummary } = audit;
-  const { strategy, precedents } = archetype;
+  const { precedents } = archetype;
+  const kitchenDoors=plan.connections.filter(c=>c.rooms.includes('K')).length;
+  const strategy=[
+    axiomPlan.program.singleStorey?'单层无楼梯':archetype.buildingType==='apartment'?'公寓':'独栋',
+    courtyards.length?'围绕庭院分区':'公私区域经开放过道分流',
+    kitchenDoors===0?'开放餐厨，复核排烟条件':kitchenDoors===1?'单门厨房，减少穿行':'双门厨房，比较备餐与归家路径',
+  ].join('，')+'。';
   const { requirements } = axiomPlan;
   for (const r of archetype.rooms.filter((r) => ['W', 'N', 'P', 'R'].includes(r.id)))
     changes.push('分翼布置' + r.name);
-  if (audit.showerReserve) changes.push('客卫东侧预留 850 mm 无门槛淋浴带，与门扇错开。回转校核按空房净面计算');
+  if (audit.showerReserve) changes.push('客卫可预留 850 mm 淋浴带，实际布置与回转需结合洁具复核。');
   if (wide) changes.push('采用 1000 mm 门洞与 1500 mm 回转尺度');
   const architecturalRationale = {
     zoning: strategy,
@@ -142,7 +156,7 @@ function evaluate(
       (plan.windows?.length ?? 0) +
       ' 扇整窗。',
     furniture:
-      '南向主卧为最大卧室，次卧净矩形至少 2.9 × 3.0 m，卧室和书房均留 1.8 m 实墙。' +
+      '主卧为最大卧室，次卧净矩形至少 2.9 × 3.0 m，卧室和书房均留 1.8 m 实墙。' +
       (wide ? '前厅与卫浴校核 1.5 m 净空，未计洁具。' : ''),
   };
   const topologyGraph = extractPlanTopology(evidence);
@@ -162,26 +176,27 @@ export function generatePlan(seed: PlanArchetype, p: ResidentialProgram) {
   if (!rankSeeds(match).some((a) => a.id === seed.id)) throw Error('需求与原型不匹配');
   // Preserve the calibrated, explicitly selected catalogue samples. Directional,
   // wide-site and graph requests always use the audited candidate competition.
-  if (!p.entryFacade && !p.topologyGraph && !p.spatialGrid && (!p.footprintM || p.footprintM.widthM / p.footprintM.depthM <= 1.45))
+  if (!p.singleStorey && !p.footprintMode && !p.entryFacade && !p.topologyGraph && !p.spatialGrid && (!p.footprintM || p.footprintM.widthM / p.footprintM.depthM <= 1.45))
     return synthesize(seed, match);
   const result = choose(seed, match);
   if (!result) throw new RangeError('找不到满足拓扑与净空的方案');
   return result;
 }
 
-function choose(seed: PlanArchetype, match: AxiomMatchPlan) {
+function choose(seed: PlanArchetype, match: AxiomMatchPlan, alternatives?: FloorPlanProposal[]) {
   const p = match.program;
   const graph = p.topologyGraph ?? synthesizeProgramTopology(p, match.constraints);
   if (!validateTopologyGraph(graph, p).ok) return;
   let best: FloorPlanProposal | undefined;
   let min = Infinity;
+  const variants = new Map<string,{score:number;proposal:FloorPlanProposal}>();
   function consider(build: () => FloorPlanProposal) {
     try {
       const proposal = build();
       const { metrics: m, topologyGed: ged, topologyGraph: actual, topologyAudit: report } = proposal;
       if (!report?.ok || !ged || !actual || actual.entryFacade !== graph.entryFacade) return;
-      if (p.buildingType === 'detached' && !m.rooms.some(r => r.role === 'stair' && r.windowIds.length)) return;
-      if (match.constraints.kitchen !== 'open' && !report.metrics.ringLoopCount) return;
+      if (p.buildingType === 'detached' && !p.singleStorey && !m.rooms.some(r => r.role === 'stair' && r.windowIds.length)) return;
+      if (p.singleStorey && report.metrics.stairPresent) return;
       const axes = proposal.plan.walls.flatMap(w => w.axis);
       const maxX = Math.max(...axes.map(v => v[0])), maxY = Math.max(...axes.map(v => v[1]));
       const ratio = maxX / maxY;
@@ -221,9 +236,15 @@ function choose(seed: PlanArchetype, match: AxiomMatchPlan) {
           if (Math.hypot(kx - sx, ky - sy) < 1350) return 1.2;
         return 0;
       })();
-      const score = 5 * shapeError + Math.abs(m.netAreaM2 / p.areaM2 - 1) * 10 + m.corridorRatio * 2 + wastePenalty + servedPenalty + ksDoorPenalty + facadePenalty + ged.normalizedGed
+      const review = reviewResidence(proposal);
+      if (p.singleStorey && (!review.baths.some(b=>b.layout?.shower) || review.baths.some(b=>!b.layout))) return;
+      const score = review.penalty + 18 * shapeError + Math.abs(m.netAreaM2 / p.areaM2 - 1) * 10 + m.corridorRatio * 2 + wastePenalty + servedPenalty + ksDoorPenalty + facadePenalty + ged.normalizedGed
         + topologyGed(actual, graph).normalizedGed + (actual.envelope === graph.envelope ? 0 : 1)
         + (p.designReasoning ? budgetFit(proposal).error : 0);
+      if (alternatives && proposal.spatialGrid) {
+        const key=JSON.stringify(proposal.spatialGrid.cells);
+        if(score<(variants.get(key)?.score??Infinity))variants.set(key,{score,proposal});
+      }
       if (score < min) { min = score; best = proposal; }
     } catch (error) {
       if (!(error instanceof RangeError)) throw error;
@@ -245,14 +266,43 @@ function choose(seed: PlanArchetype, match: AxiomMatchPlan) {
     consider(() => evaluate(size, match));
     if (best && ++count >= 3) break;
   }
+  if (best && alternatives) {
+    const distinct=[...variants.values()].sort((a,b)=>a.score-b.score)
+      .find(v=>v.proposal!==best && v.score<=min+1.6
+        && JSON.stringify(v.proposal.spatialGrid?.cells)!==JSON.stringify(best?.spatialGrid?.cells)
+        && reviewResidence(v.proposal).counter);
+    if(distinct)alternatives.push({...distinct.proposal,plan:{...distinct.proposal.plan,id:best.plan.id+'-wing'}});
+  }
   return best;
+}
+
+// Remove a real door and recompile walls, connections, fixtures and topology from scratch.
+// One-door kitchens trade a shorter service loop for more continuous wall.
+function quietKitchen(q: FloorPlanProposal) {
+  if (!q.archetype.openings.some((o) => o.id === 'door-KL')) return;
+  const archetype = {
+    ...q.archetype,
+    strategy: '单门厨房，减少穿行，保留连续工作墙。',
+    openings: q.archetype.openings.filter((o) => o.id !== 'door-KL'),
+  };
+  try {
+    const proposal = evaluate(
+      { archetype, estimate: q.metrics.netAreaM2, grossAreaM2: q.metrics.grossAreaM2 },
+      q.axiomPlan,
+    );
+    if (!proposal.topologyAudit?.ok || !reviewResidence(proposal).counter) return;
+    return { ...proposal, plan: { ...proposal.plan, id: q.plan.id + '-single' } };
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error;
+  }
 }
 
 export function expandAndSynthesizePlans(match: AxiomMatchPlan) {
   const proposals: FloorPlanProposal[] = [];
+  const alternatives: FloorPlanProposal[] = [];
   for (const seed of rankSeeds(match)) {
     try {
-      const candidate = choose(seed, match);
+      const candidate = choose(seed, match, alternatives);
       if (candidate) proposals.push(candidate);
     } catch (error) {
       if (!(error instanceof RangeError)) throw error;
@@ -260,12 +310,25 @@ export function expandAndSynthesizePlans(match: AxiomMatchPlan) {
     if (proposals.length === 3) break;
   }
   const requested = match.program.topologyGraph;
-  if (requested) proposals.sort((a, b) => {
-    const distance = (q: FloorPlanProposal) => Number(q.archetype.id !== match.program.preferredStrategy) * 2
-      + Number(q.topologyGraph!.envelope !== requested.envelope)
-      + topologyGed(q.topologyGraph!, requested).normalizedGed;
-    return distance(a) - distance(b);
-  });
+  if (requested)
+    proposals.sort((a, b) => {
+      const distance = (q: FloorPlanProposal) =>
+        Number(q.archetype.id !== match.program.preferredStrategy) * 2 +
+        Number(q.topologyGraph!.envelope !== requested.envelope) +
+        topologyGed(q.topologyGraph!, requested).normalizedGed;
+      return distance(a) - distance(b);
+    });
+  if (proposals.length === 1) {
+    const other = quietKitchen(proposals[0]);
+    if (
+      other &&
+      (reviewResidence(other).penalty + 0.3 < reviewResidence(proposals[0]).penalty ||
+        match.constraints.kitchen === 'closed')
+    )
+      proposals.unshift(other);
+    else if (other) proposals.push(other);
+    if (alternatives.length) proposals.push(alternatives[0]);
+  }
   return proposals;
 }
 

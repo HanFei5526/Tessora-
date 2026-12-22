@@ -11,7 +11,7 @@ export function synthesizeProgramTopology(p: ResidentialProgram, constraints?: A
   const ids = ['L', 'G', 'S', 'A', 'R', ...['B', 'C', 'F'].slice(0, p.bedrooms - 1)];
   if (p.bathrooms >= 2) ids.push('D');
   if (p.bathrooms === 3) ids.push('T');
-  if (p.buildingType === 'detached') ids.push('ST');
+  if (p.buildingType === 'detached' && !p.singleStorey) ids.push('ST');
   if (constraints?.study ?? p.traits.includes('work-from-home')) ids.push('W');
   if ((constraints ? constraints.kitchen !== 'open' : !p.traits.includes('open-kitchen'))) ids.push('K');
   const b = p.designReasoning?.roomBudgetsM2;
@@ -21,7 +21,7 @@ export function synthesizeProgramTopology(p: ResidentialProgram, constraints?: A
     && p.entryFacade === 'south'
     && !!p.footprintM
     && p.footprintM.widthM / p.footprintM.depthM < 0.8;
-  const graph = makeTopology(p.entryFacade ?? 'north', shape, ids, narrowSouth ? 'vestibule return' : 'return', {
+  const graph = makeTopology(p.entryFacade ?? (p.singleStorey && p.footprintM && p.footprintM.depthM > p.footprintM.widthM * 1.6 ? 'south' : 'north'), shape, ids, narrowSouth ? 'vestibule return' : 'return', {
     A: b?.master, B: b?.secondaryBedroom, C: b?.secondaryBedroom, F: b?.secondaryBedroom,
     S: b?.bathroom, D: b?.bathroom, T: b?.bathroom, W: b?.study, K: b?.kitchen,
     L: (b?.living ?? p.areaM2 * 0.23) + (b?.dining ?? p.areaM2 * 0.1),
@@ -68,7 +68,8 @@ export function validateTopologyGraph(g: SpatialTopologyGraph, p: ResidentialPro
     fail('program', '起居、卧室或卫浴数量与需求不符');
   if (p.traits.includes('work-from-home') && !roleCount('study')) fail('study', '缺少独立工作室');
   const stairPresent = roleCount('stair') > 0;
-  if (p.buildingType === 'detached' && !stairPresent) fail('stair', '独栋缺少楼梯间');
+  if (p.singleStorey && stairPresent) fail('stair','单层需求不设楼梯');
+  if (p.buildingType === 'detached' && !p.singleStorey && !stairPresent) fail('stair', '独栋缺少楼梯间');
   const open = p.traits.includes('open-kitchen');
   if (roleCount('kitchen') !== (open ? 0 : 1) || (open && nodes.has('K'))) fail('kitchen', '厨房类型与需求不符');
   let privateBuffered = true, masterSuiteEnclosed = true;

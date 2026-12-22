@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useMemo, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { createFloorPlanAgent, type FloorPlanRun } from '@tessora/ai';
 import { clearRectangles, traitLabels } from '@tessora/floorplan-gen';
@@ -13,7 +13,7 @@ import type {
 import { axis, bounds } from './building';
 import { workspaceVersion, type Workspace } from './workspace';
 import { StudioIcon } from './studio-icon';
-import { furnishFloorPlan } from './floorplan-furnish';
+import { compareResidence, householdReview } from './household-review';
 import { PlanFixtures } from './plan-fixtures';
 import { Projection } from './projection';
 import './floorplan-panel.css';
@@ -98,10 +98,13 @@ function PlanLabel({ boundary, name, garden }: { boundary: Polygon; name: string
   );
 }
 
-function MiniPlan({ plan, archetype, courtyards, details }: FloorPlanProposal) {
+function MiniPlan({ proposal,items,walk }: {
+  proposal:FloorPlanProposal;
+  items:ReturnType<typeof householdReview>['items'];
+  walk?:ReturnType<typeof householdReview>['walks'][number];
+}) {
+  const {plan,archetype,courtyards,details}=proposal;
   const { w, h } = bounds([...plan.walls.flatMap((w) => w.axis), ...courtyards.flatMap((c) => c.boundary.outer)]);
-  const roles = Object.fromEntries(archetype.rooms.map((r) => [r.id, r.role]));
-  const items = furnishFloorPlan(plan, details, roles);
   return (
     <svg
       viewBox={[-340, -h - 340, w + 680, h + 680].join(' ')}
@@ -206,7 +209,91 @@ function MiniPlan({ plan, archetype, courtyards, details }: FloorPlanProposal) {
       {courtyards.map((c, i) => (
         <PlanLabel key={i} name={c.name} boundary={c.boundary} garden />
       ))}
+      {walk && walk.points.length>0 && <g transform="scale(1,-1)" fill="#097a6e" stroke="white" strokeWidth={22}>
+        <polyline points={walk.points.join(' ')} fill="none" stroke="white" strokeWidth={95}/>
+        <polyline points={walk.points.join(' ')} fill="none" stroke="#097a6e" strokeWidth={60} strokeDasharray="135 42"/>
+        <circle cx={walk.points[0][0]} cy={walk.points[0][1]} r={100} fill="white" stroke="#097a6e" strokeWidth={40}/>
+        <circle cx={walk.points.at(-1)![0]} cy={walk.points.at(-1)![1]} r={115}/>
+      </g>}
     </svg>
+  );
+}
+
+function ReviewPlan({ q }: { q: FloorPlanProposal }) {
+  const { items, walks, seats, review, issues } = useMemo(() => householdReview(q), [q]);
+  const card = useRef<HTMLDivElement>(null);
+  const [selected, setSelected] = useState('');
+  const walk = walks.find((w) => w.name === selected);
+  const pts = q.plan.walls.flatMap((w) => w.axis);
+  const size = [0, 1].map((i) => (Math.max(...pts.map((p) => p[i])) + 200) / 1000);
+  function exportReview() {
+    const svg = card.current?.querySelector('svg')?.cloneNode(true) as SVGSVGElement | undefined;
+    if (!svg) return;
+    svg.setAttribute('width', '1600');
+    svg.setAttribute('height', String(Math.round((1600 * svg.viewBox.baseVal.height) / svg.viewBox.baseVal.width)));
+    for (const g of svg.querySelectorAll('.plan-fixtures,.furnish')) g.setAttribute('stroke-width', '20');
+    const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml' }));
+    const a = document.createElement('a');
+    a.download = q.plan.id + '-' + (selected || '平面') + '.svg';
+    a.href = url;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  return (
+    <div className="fp-review" ref={card}>
+      <MiniPlan proposal={q} items={items} walk={walk} />
+      <div className="fp-walks" aria-label="住户流线">
+        {walks.map((w) => (
+          <button
+            key={w.name}
+            type="button"
+            aria-pressed={selected === w.name}
+            onClick={() => setSelected(w.name === selected ? '' : w.name)}
+          >
+            {w.name}
+            {!w.points.length ? ' · 待核' : ''}
+          </button>
+        ))}
+      </div>
+      <p aria-live="polite">
+        {walk
+          ? walk.points.length
+            ? !walk.lengthMm
+              ? '两处接近区相邻，需核对实际使用净空。'
+              : walk.name + ' · 公共区路径约 ' + (walk.lengthMm / 1000).toFixed(1) + ' m，实心点为终点'
+            : '当前门扇与家具条件下未找到路径，请复核。'
+          : '选择日常活动，在图上查看路径。'}
+      </p>
+      <small>
+        外墙范围 {size.join(' × ')} m · 餐椅 {seats} 把 · 三件卫浴试排{' '}
+        {review.baths.filter((b) => b.layout?.shower).length} 间
+      </small>
+      {issues.map((msg) => (
+        <p className="fp-risk" key={msg}>
+          {msg}
+        </p>
+      ))}
+      <details>
+        <summary>空间关系与检查依据</summary>
+        <button onClick={exportReview}>保存当前审图 SVG</button>
+        {review.observations.map((msg) => (
+          <p key={msg}>{msg}</p>
+        ))}
+        {review.lessons.map(([id, idea]) => (
+          <p key={id}>
+            参考图 {id} · {idea}
+          </p>
+        ))}
+        <p>
+          按公共区门口或家具近旁估算，100 mm 网格，预留半宽 {q.axiomPlan.constraints.accessible ? 400 : 250}{' '}
+          mm。计入已摆家具与打开的门扇。未模拟卧室内部、拉椅、轮椅转弯及多人交会。
+        </p>
+        <p>
+          参考 GB 55038-2025 第 4.1.4、4.1.6、4.1.14
+          条初筛部分面积、洁具和门宽。通行净宽、采光通风、设备安装及地方要求需专业复核。
+        </p>
+      </details>
+    </div>
   );
 }
 
@@ -403,11 +490,15 @@ export function FloorPlanPanel(props: { workspace: Workspace; apply: (proposal: 
     const response = await agent.run(fromText ? { text, gateway } : { program });
     if (id !== request.current) return;
     setBusy(false);
-    setRun(response);
+    if(response.state==='ready') {
+      const candidates=response.candidates.map(q=>({q,cost:compareResidence(q)}))
+        .sort((a,b)=>a.cost-b.cost).map(v=>v.q);
+      setRun({...response,candidates});
+    } else setRun(response);
     if (response.program) {
       // Manual regeneration only uses editable fields, never stale model guidance.
-      const { buildingType, areaM2, bedrooms, bathrooms, traits } = response.program;
-      setProgram({ buildingType, areaM2, bedrooms, bathrooms, traits });
+      const { preferredStrategy, designReasoning, spatialGrid, topologyGraph, ...editable } = response.program;
+      setProgram(editable);
     }
     if (response.gatewayFailed) setConnection('网关请求失败');
     else if (fromText && gateway && response.state !== 'cancelled') setConnection('DeepSeek 已连接');
@@ -483,13 +574,13 @@ export function FloorPlanPanel(props: { workspace: Workspace; apply: (proposal: 
             <div>
               <div className="fp-fields">
                 <label>
-                  目标面积 (㎡)
+                  {program.footprintMode==='fit'?'外框面积 (㎡)':'目标净面积 (㎡)'}
                   <input
                     type="number"
                     min="50"
                     max="240"
                     value={program.areaM2 || ''}
-                    onChange={(e) => change({ areaM2: Number(e.target.value) })}
+                    onChange={(e) => change({ areaM2: Number(e.target.value),...(program.footprintMode?{footprintMode:'limit' as const}:{}) })}
                   />
                 </label>
                 {(['bedrooms', 'bathrooms'] as const).map((k) => (
@@ -518,6 +609,9 @@ export function FloorPlanPanel(props: { workspace: Workspace; apply: (proposal: 
                   </select>
                 </label>
               </div>
+              {program.footprintM && <p>宽深 {program.footprintM.widthM} × {program.footprintM.depthM} m · {program.footprintMode==='fit'?'按外墙上限回算净面积':program.footprintMode?'同时限制外墙与净面积':'比例参考'}
+                <button onClick={()=>{reset();const {footprintM,footprintMode,...rest}=program;setProgram(rest)}}>解除宽深限制</button></p>}
+              {program.buildingType==='detached' && <button aria-pressed={!!program.singleStorey} onClick={()=>change({singleStorey:!program.singleStorey})}>单层无楼梯</button>}
               <div className="fp-traits">
                 {(Object.keys(traitLabels) as LifestyleTrait[]).map((t) => {
                   const active = program.traits.includes(t);
@@ -594,8 +688,9 @@ export function FloorPlanPanel(props: { workspace: Workspace; apply: (proposal: 
                 {run.candidates.map((c, i) => {
                   const { archetype: a, metrics: m } = c;
                   return (
-                    <article key={c.plan.id}>
-                      <h3>{run.program?.designReasoning && '方案 ' + (i + 1) + ' · '}{a.name}</h3>
+                    <article key={c.plan.id+'-'+request.current}>
+                      <h3>方案 {i+1} · {a.name}</h3>
+                      <small>{c.plan.id.endsWith('-wing')?'分区变化 · ':''}{!c.plan.rooms.some(r=>r.id==='K')?'开放餐厨':c.plan.connections.filter(v=>v.rooms.includes('K')).length===1?'单门厨房':'双门厨房'}</small>
                       {c.topologyGraph && c.topologyAudit && c.topologyGed && (
                         <p title={`最接近的先例转译图 · ${c.topologyGed.matchedWork}`}>
                           {{ north: '北', south: '南', east: '东', west: '西' }[c.topologyGraph.entryFacade]}向入户
@@ -604,12 +699,12 @@ export function FloorPlanPanel(props: { workspace: Workspace; apply: (proposal: 
                           {c.spatialGrid && ` · ${c.spatialGrid.cells.length}×${c.spatialGrid.cells[0].length} 气泡网格`}
                         </p>
                       )}
-                      <MiniPlan {...c} />
+                      <ReviewPlan q={c} />
                       <dl>
                         {[
                           ['净面积', m.netAreaM2.toFixed(1) + ' ㎡'],
                           ['走廊率', percent(m.corridorRatio)],
-                          ['采光率', percent(m.daylightRatio)],
+                          ['有窗面积占比', percent(m.daylightRatio)],
                           [
                             c.courtyards[0]?.name === '檐廊' ? '檐廊' : '庭院',
                             m.courtyardAreaM2.toFixed(1) + ' ㎡',
@@ -623,7 +718,7 @@ export function FloorPlanPanel(props: { workspace: Workspace; apply: (proposal: 
                       </dl>
                       <p>
                         {c.strategy}
-                        {c.audit.showerReserve && ' 客卫虚线区为淋浴预留。'}
+
                       </p>
                       <small className="fp-source">{c.architecturalRationale.precedents.join(' / ')}</small>
                       <button
@@ -685,8 +780,8 @@ export function FloorPlanPanel(props: { workspace: Workspace; apply: (proposal: 
                 })}
               </div>
               <small>
-                目标面积按套内净面积计算（误差 ±3%
-                内）。门厅、客厅与餐厅开放连通（靠家具分区），无门哑口接入独立走廊，所有卧室与客卫均由走廊进出。
+                {run.program?.footprintMode==='fit'?'已按外墙宽深上限回算室内净面积。':'目标面积按套内净面积计算，误差 ±3% 以内。'}
+                仅供方案比较。预览中的厨卫符号用于空间复核，不代表设备施工图。
               </small>
             </>
           )}

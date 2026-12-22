@@ -1,5 +1,5 @@
-import type { FloorPlan, FloorPlanProposal, Point, Polygon, Room } from '@tessora/contracts';
-import { clearRectangles } from '@tessora/floorplan-gen';
+import type { WingBox, FloorPlan, FloorPlanProposal, Point, Polygon, Room } from '@tessora/contracts';
+import { clearRectangles, planCounter, traceHousehold } from '@tessora/floorplan-gen';
 import { axis, inside, type Details } from './building';
 import { separation, swings } from './layout-check';
 import { clearOf, dimensions, footprint, overview, type Item, type SceneData } from './lens';
@@ -53,8 +53,16 @@ export function furnishFloorPlan(
   plan: FloorPlan,
   details: Details,
   roles?: Readonly<Record<string, string>>,
+  shift=0,
+  lateral=0,
+  edge?: { end: number; offset: number },
 ): Item[] {
   const doorSwings = [...swings(plan, details), ...portalZones(plan)];
+  const run = planCounter(plan, details);
+  if (run && plan.rooms.some(r=>r.name==='客餐厨厅')) {
+    const [x,y,u,v]=run;
+    doorSwings.push([[x,y],[u,y],[u,v],[x,v]]);
+  }
   const items: Item[] = [];
   const rings: Point[][] = [];
   let seq = 1;
@@ -125,7 +133,7 @@ export function furnishFloorPlan(
     const rect = bestRect(room);
     if (!rect) continue;
     const { x, y, w, h } = rect;
-    const cx = x + w / 2;
+    const cx = x + w / 2 + (role==='living'?lateral:0);
     const cy = y + h / 2;
     const win = roomWallsWithWindow(plan, room);
 
@@ -139,6 +147,45 @@ export function furnishFloorPlan(
       const chrDim = dimensions({ id: '', asset: 'chair_line', x: 0, y: 0, angle: 0, scale: 1 });
       const conDim = dimensions({ id: '', asset: 'console_line', x: 0, y: 0, angle: 0, scale: 1 });
 
+      if (edge) {
+        // Keep the middle free for the entrance and the bedroom branch.
+        const { end, offset } = edge;
+        const px = x + w / 2,
+          py = y + h / 2;
+        const side = deepNS ? h : w;
+        const tx = deepNS ? px + offset : px + end * (side / 2 - 1250);
+        const ty = deepNS ? py + end * (side / 2 - 1250) : py + offset;
+        const table = tryPlace('table_round_line', tx, ty, 0, room.boundary);
+        if (table) {
+          const r = dimensions(table).w / 2 + chrDim.d / 2 + 80;
+          for (const [dx, dy, angle] of [
+            [0, r, 0],
+            [0, -r, 180],
+            [-r, 0, 90],
+            [r, 0, -90],
+          ])
+            tryPlace('chair_line', tx + dx, ty + dy, angle, room.boundary);
+        }
+        const along = end * (side / 2 - 600);
+        const face = deepNS ? (end > 0 ? 180 : 0) : end > 0 ? 90 : -90;
+        for (const off of [0, -500, 500, -850, 850]) {
+          const sx = deepNS ? px + off : px - along,
+            sy = deepNS ? py - along : py + off;
+          if (
+            tryPlace('sofa_line', sx, sy, face, room.boundary) ||
+            tryPlace('sofa_duo_line', sx, sy, face, room.boundary)
+          )
+            break;
+        }
+        if (!items.some((i) => i.asset.startsWith('sofa_'))) {
+          for (const dir of [-1, 1]) {
+            const sx = deepNS ? px + dir * (w / 2 - 600) : px - end * (w / 2 - 1550);
+            const sy = deepNS ? py - end * (h / 2 - 1550) : py + dir * (h / 2 - 600);
+            if (tryPlace('sofa_duo_line', sx, sy, deepNS ? -dir * 90 : dir > 0 ? 0 : 180, room.boundary)) break;
+          }
+        }
+        continue;
+      }
       if (deepNS) {
         // Deep N-S rectangular hall (e.g. 4.3m × 10m, or 4.0m × 5.2m in 6×15m narrow-deep): South = Living, North = Dining + Entry Console
         const compactDeep = h < 6200;
@@ -179,7 +226,7 @@ export function furnishFloorPlan(
         }
 
         // Dining zone in North half of pavilion (clear of front entry door swing at North wall!)
-        const dinY = compactDeep ? y + Math.min(h - 1750, Math.max(h * 0.7, livY + 1550)) : y + Math.max(h * 0.72, h - 2550);
+        const dinY = shift + (compactDeep ? y + Math.min(h - 1750, Math.max(h * 0.7, livY + 1550)) : y + Math.max(h * 0.72, h - 2550));
         const tbl = tryAny(
           [
             { asset: 'table_line', x: cx, y: dinY, angle: 0 },
@@ -243,8 +290,8 @@ export function furnishFloorPlan(
             tryPlace('tvunit_line', x + w - tvDim.d / 2 - 100, sofa.y, -90, room.boundary);
           }
         }
-        const dinX = x + w * 0.72;
-        const dinY = y + h * 0.65;
+        const dinX = x + w * 0.72 + lateral;
+        const dinY = y + h * 0.65 + shift;
         const tbl = tryAny(
           [
             { asset: 'table_line', x: dinX, y: dinY, angle: 90 },
@@ -269,6 +316,41 @@ export function furnishFloorPlan(
             tryPlace('chair_line', tbl.x - offA, tbl.y - offB, 180, room.boundary, { itemGap: 20 });
             tryPlace('chair_line', tbl.x + offA, tbl.y - offB, 180, room.boundary, { itemGap: 20 });
           }
+        }
+      }
+      // If the first pass lost dining, search the remaining clear floor as a table + seats group.
+      if (!items.some((i) => i.asset === 'chair_line' && inside([i.x, i.y], room.boundary))) {
+        const old = items.findIndex((i) => i.asset.startsWith('table_') && inside([i.x, i.y], room.boundary));
+        const snapshot = items.slice(),
+          saved = rings.slice();
+        if (old >= 0) {
+          items.splice(old, 1);
+          rings.splice(old, 1);
+        }
+        const start = items.length;
+        search: for (const b of clearRectangles(room.boundary).sort((a, b) => b.w * b.h - a.w * a.h)) {
+          if (Math.min(b.w, b.h) < 1600) continue;
+          for (const f of [0.5, 0.3, 0.7, 0.2, 0.8])
+            for (const g of [0.65, 0.5, 0.35, 0.8, 0.2]) {
+              const tx = b.x + b.w * f,
+                ty = b.y + b.h * g;
+              const t = tryPlace('table_round_line', tx, ty, 0, room.boundary);
+              if (!t) continue;
+              const r = dimensions(t).w / 2 + chrDim.d / 2 + 80;
+              for (const [dx, dy, angle] of [
+                [0, r, 0],
+                [0, -r, 180],
+                [-r, 0, 90],
+                [r, 0, -90],
+              ])
+                tryPlace('chair_line', tx + dx, ty + dy, angle, room.boundary);
+              if (items.length >= start + 3) break search;
+              items.length = rings.length = start;
+            }
+        }
+        if (items.length === start) {
+          items.splice(0, items.length, ...snapshot);
+          rings.splice(0, rings.length, ...saved);
         }
       }
     } else if (role === 'bedroom') {
@@ -372,9 +454,82 @@ export function furnishFloorPlan(
   return items;
 }
 
+export function assessFurniture(q: FloorPlanProposal, items: Item[]) {
+  const hall = q.plan.rooms.find((r) => r.id === 'L')!;
+  const objects = items
+    .filter((i) => inside([i.x, i.y], hall.boundary))
+    .map((i) => {
+      const poly = footprint(i).outer,
+        x = poly.map((p) => p[0]),
+        y = poly.map((p) => p[1]);
+      const box: WingBox = [Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)];
+      const kind = i.asset.startsWith('table_')
+        ? 'table'
+        : i.asset.startsWith('sofa_')
+          ? 'sofa'
+          : i.asset === 'chair_line'
+            ? 'seat'
+            : 'other';
+      return { kind, box } as const;
+    });
+  const walks = traceHousehold(q, objects);
+  return { objects, walks };
+}
+
+export function furnishProposal(q: FloorPlanProposal) {
+  const roles = Object.fromEntries(q.archetype.rooms.map((r) => [r.id, r.role]));
+  let best = furnishFloorPlan(q.plan, q.details, roles);
+  function score(items: Item[]) {
+    const { walks, objects } = assessFurniture(q, items);
+    const seats = objects.filter((o) => o.kind === 'seat').length;
+    return (
+      10 * walks.filter((w) => !w.points.length).length +
+      (seats < 2 ? 20 : 0) +
+      (objects.some((o) => o.kind === 'sofa') ? 0 : 20) +
+      Math.max(0, 4 - seats)
+    );
+  }
+  let min = score(best);
+  if (min >= 10)
+    for (const [shift, lateral] of [
+      [0, 0],
+      [-450, 0],
+      [450, 0],
+      [-800, 0],
+      [800, 0],
+      [-650, -550],
+      [350, 600],
+      [0, -750],
+      [0, 750],
+    ]) {
+      const trial = furnishFloorPlan(q.plan, q.details, roles, shift, lateral);
+      const trimmed = trial.filter((i) => !['club_line', 'lamp_line', 'console_line', 'tvunit_line'].includes(i.asset));
+      for (const items of [trial, trimmed, trimmed.filter((i) => i.asset !== 'coffee_line')]) {
+        const penalty = score(items) + (trial.length - items.length) * 0.05;
+        if (penalty < min) {
+          best = items;
+          min = penalty;
+        }
+      }
+      if (min < 1) break;
+    }
+  if (min >= 10) {
+    for (const end of [1, -1])
+      for (const offset of [0, -500, 500, -850, 850]) {
+        const trial = furnishFloorPlan(q.plan, q.details, roles, 0, 0, { end, offset });
+        const penalty = score(trial);
+        if (penalty < min) {
+          best = trial;
+          min = penalty;
+        }
+        if (min === 0) return best;
+      }
+  }
+  return best;
+}
+
 export function buildProposalScene(proposal: FloorPlanProposal, revision: string): SceneData {
-  const roles = Object.fromEntries(proposal.archetype.rooms.map((r) => [r.id, r.role]));
-  const items = furnishFloorPlan(proposal.plan, proposal.details, roles);
+  const items = furnishProposal(proposal);
   const focusRoom = proposal.plan.rooms.find((r) => r.id === 'L') ?? proposal.plan.rooms[0];
   return {
     id: 'ai-scene-' + revision,

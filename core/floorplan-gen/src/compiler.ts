@@ -273,6 +273,12 @@ export function compilePlan(a: PlanArchetype, wide: boolean) {
       )
       .sort((l, r) => {
         // Place front entry door on the northmost, narrowest entry alcove, not the kitchen window wall.
+        // A door swinging into the narrow cross-gallery can sever an entire wing.
+        // Prefer a living-room host on the same requested facade when available.
+        if(!to && a.corridorBoxes?.length) {
+          const risk=(e:typeof l)=>Number(onCorridorBoundary(e.wall,a.corridorBoxes!));
+          if(risk(l)!==risk(r))return risk(l)-risk(r);
+        }
         if (!to) return r.wall.axis[0][1] - l.wall.axis[0][1] || l.length - r.length || l.wall.axis[0][0] - r.wall.axis[0][0];
         if (portal && id !== 'portal-LST') return l.length - r.length;
         return r.length - l.length;
@@ -315,7 +321,7 @@ export function compilePlan(a: PlanArchetype, wide: boolean) {
       const isK = from === 'K' || to === 'K';
       const isS = from === 'S' || to === 'S';
       if ((isK || isS) && centers.length > 1) {
-        const rivalIds = isK ? ['door-LS', 'door-SL'] : ['door-KL', 'door-LK'];
+        const rivalIds = isK ? ['door-LS', 'door-SL'] : ['door-LR', 'door-LA','door-KL', 'door-LK'];
         const rivalCoords = openings
           .filter((o) => rivalIds.includes(o.id))
           .map((o) => {
@@ -334,7 +340,14 @@ export function compilePlan(a: PlanArchetype, wide: boolean) {
           centers.sort((c1, c2) => minDist(c2) - minDist(c1));
         }
       }
-      const preferred = edge.right === (to ?? from);
+      // Both kitchen doors should swing into the kitchen, including K → L.
+      // Kitchen along the courtyard: reserve its opposite end for the worktop.
+      if (id==='door-LK' && a.gardens.length && wall.axis[0][0]===wall.axis[1][0])
+        centers.sort((a,b)=>b-a);
+      // In shallow end kitchens keep the long back wall available for the counter.
+      if (id==='door-KL' && length<2300 && wall.axis[0][0]===wall.axis[1][0])
+        centers.sort((a,b)=>a-b);
+      const preferred = edge.right === (isK ? 'K' : to ?? from);
       for (const center of alignAxisId ? [length / 2] : centers)
         for (const flip of to ? [preferred, !preferred] : [preferred])
           for (const reverse of [center > length / 2, center <= length / 2]) {

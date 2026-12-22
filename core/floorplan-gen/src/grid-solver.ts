@@ -130,7 +130,7 @@ export function compileSpatialGrid(
   // Verify required program rooms are present in the bubble grid.
   const expectedBedrooms = ['A', 'B', 'C', 'F'].slice(0, p.bedrooms);
   if (!expectedBedrooms.every((id) => roomMap.has(id))) return undefined;
-  if (p.buildingType === 'detached' && !roomMap.has('ST')) return undefined;
+  if (p.buildingType === 'detached' && roomMap.has('ST') === !!p.singleStorey) return undefined;
   if (c.kitchen !== 'open' && !roomMap.has('K')) return undefined;
   if (c.study && !roomMap.has('W')) return undefined;
   if (p.bathrooms >= 1 && !roomMap.has('S')) return undefined;
@@ -243,8 +243,8 @@ export function compileSpatialGrid(
     entryFacade: graph.entryFacade,
     strategy:
       (isPureL ? '功能方块气泡网格求解，客餐厅为 100% 纯矩形零死角，' : '功能方块气泡网格求解，零废角对齐轴网，') +
-      (p.buildingType === 'detached' ? '楼梯与厨卫服务核集中对齐，' : '') +
-      (c.kitchen === 'open' ? '餐厨向起居区敞开。' : '双口厨房连接餐区与明廊形成 360° 洄游。'),
+      (roomMap.has('ST') ? '设独立楼梯，' : '') +
+      (c.kitchen === 'open' ? '餐厨向起居区敞开。' : '独立厨房与公共区相连。'),
     rooms,
     corridorBoxes,
     gardens,
@@ -506,7 +506,7 @@ export function generateZeroWasteBubbleGrids(
   }
   if (c.courtyard) return grids;
 
-  const detached = p.buildingType === 'detached';
+  const detached = p.buildingType === 'detached' && !p.singleStorey;
   const ratio = p.footprintM ? p.footprintM.widthM / p.footprintM.depthM : 1.15;
   const secondaries = [...['B', 'C', 'F'].slice(0, p.bedrooms - 1), ...(c.study ? ['W'] : [])];
   const hasD = p.bathrooms >= 2;
@@ -612,6 +612,125 @@ export function solveFromBubbleGrids(
 ): GridLayoutCandidate[] {
   if (seed.affinity.includes('courtyard')) return [];
   const all: GridLayoutCandidate[] = [];
+  const p = match.program;
+  // In a long narrow house the stair shares a landing with the kitchen. Offset the
+  // bathroom across the private branch so the two bedroom doors lead to the hall.
+  if (
+    p.footprintMode &&
+    p.footprintM &&
+    !p.singleStorey &&
+    p.buildingType === 'detached' &&
+    p.bedrooms === 2 &&
+    p.bathrooms <= 2 &&
+    !match.constraints.study
+  ) {
+    const { widthM, depthM } = p.footprintM;
+    const wide = widthM > depthM;
+    const reverse = wide ? graph.entryFacade === 'west' : graph.entryFacade !== 'south';
+    const sideEntry = wide
+      ? ['north', 'south'].includes(graph.entryFacade)
+      : ['east', 'west'].includes(graph.entryFacade);
+    const grid = {
+      cells: [
+        ['A', 'A', 'A', p.bathrooms === 2 ? 'D' : 'R'],
+        ['S', 'G', 'G', 'G'],
+        ['B', 'B', 'G', 'K'],
+        ['ST', 'ST', 'G', 'K'],
+        ['L', 'L', 'L', 'L'],
+      ],
+    };
+    if (Math.max(widthM, depthM) / Math.min(widthM, depthM) > 1.8) {
+      for (const shift of sideEntry ? [reverse, !reverse] : [reverse])
+        for (const mirror of [false, true]) {
+          const dx = [2050, 1150, 1050, 1550],
+            dy = [3850, 2150, 3200, 2050, 3550];
+          const side = mirror ? mirrorGridHorizontal(grid) : grid;
+          const source = shift ? flipGridVertical(side) : side;
+          if (mirror) dx.reverse();
+          if (shift) dy.reverse();
+          const layout = wide
+            ? compileSpatialGrid(
+                { cells: dx.map((_, i) => source.cells.map((row) => row[i])) },
+                [...dy].reverse(),
+                [...dx].reverse(),
+                seed,
+                match,
+                graph,
+              )
+            : compileSpatialGrid(source, dx, dy, seed, match, graph);
+          if (layout) all.push(layout);
+        }
+    }
+  }
+  // Compact shared-axis alternative. Use the same public edge for dining and entry,
+  // with a single private branch and the wet core opposite the sleeping wing.
+  if (p.bedrooms === 2 && p.bathrooms <= 2 && !match.constraints.study) {
+    const second = p.singleStorey || p.buildingType === 'apartment' ? (p.bathrooms === 2 ? 'D' : 'R') : 'ST';
+    const grid = {
+      cells: [
+        ['B', 'K', 'L'],
+        ['G', 'G', 'L'],
+        ['A', 'S', 'L'],
+        ['A', second, 'L'],
+      ],
+    };
+    const f = p.footprintM;
+    const width =
+      f && p.footprintMode ? Math.floor((f.widthM * 1000 - 200) / 50) * 50 : snap(Math.sqrt(p.areaM2 * 1.11) * 1000);
+    const height =
+      f && p.footprintMode ? Math.floor((f.depthM * 1000 - 200) / 50) * 50 : snap((p.areaM2 * 1.11e6) / width);
+    const service = second === 'ST' ? 2050 : 2000;
+    const sleeping = Math.max(3500, snap(width * 0.36));
+    const traffic = match.constraints.accessible ? 1650 : 1300;
+    const depth = Math.max(3150, snap(height * 0.35));
+    for (const mirrored of [false, true]) {
+      const dx = [sleeping, service, width - sleeping - service];
+      const layout = compileSpatialGrid(
+        mirrored ? mirrorGridHorizontal(grid) : grid,
+        mirrored ? dx.reverse() : dx,
+        [height - traffic - depth - 1950, 1950, traffic, depth],
+        seed,
+        match,
+        graph,
+      );
+      if (layout) all.push(layout);
+    }
+  }
+  if (
+    p.singleStorey &&
+    p.footprintM &&
+    p.footprintM.widthM / p.footprintM.depthM < 0.65 &&
+    p.bedrooms === 2 &&
+    p.bathrooms <= 2 &&
+    !match.constraints.study
+  ) {
+    // Full-width day room, flank kitchen, side-lit sleeping wing and an offset vestibule.
+    const grid = {
+      cells: [
+        ['A', 'A', p.bathrooms === 2 ? 'D' : 'R'],
+        ['A', 'A', 'R'],
+        ['B', 'G', 'G'],
+        ['B', 'G', 'S'],
+        ['K', 'L', 'L'],
+        ['L', 'L', 'L'],
+      ],
+    };
+    const north = graph.entryFacade === 'north';
+    for (const mirrored of [false, true]) {
+      const source = north ? flipGridVertical(grid) : grid;
+      const dx = [3100, 1150, 1550],
+        dy = [4450, 2250, 2200, 1200, 1400, 3300];
+      const layout = compileSpatialGrid(
+        mirrored ? mirrorGridHorizontal(source) : source,
+        mirrored ? dx.reverse() : dx,
+        north ? dy.reverse() : dy,
+        seed,
+        match,
+        graph,
+      );
+      if (layout) all.push(layout);
+    }
+  }
   for (const grid of generateZeroWasteBubbleGrids(match, graph)) {
     all.push(...optimizeSpatialGrid(grid, seed, match, graph));
   }

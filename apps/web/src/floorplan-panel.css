@@ -305,3 +305,21 @@
   display: block;
   margin-top: 6px;
 }
+
+.fp-review .fp-walks {
+  display:flex;
+  flex-wrap:wrap;
+  gap:5px;
+  margin-top:8px;
+}
+.fp-review .fp-walks button {
+  font-size:12px;
+  padding:4px 8px;
+  width:auto;
+  margin:0;
+}
+.fp-review .fp-risk {
+  color:#9b431e;
+  border-left:2px solid #c57946;
+  padding-left:8px;
+}

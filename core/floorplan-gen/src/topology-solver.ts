@@ -9,7 +9,7 @@ type Layout = { archetype: PlanArchetype; grossAreaM2: number; estimate: number 
 
 function layout(seed: PlanArchetype, match: AxiomMatchPlan, graph: SpatialTopologyGraph, pattern: Pattern, axes: Axes): Layout {
   const { program: p, constraints: c } = match;
-  const detached = p.buildingType === 'detached';
+  const detached = p.buildingType === 'detached' && !p.singleStorey;
   const rooms: ArchetypeRoom[] = [];
   const narrowSouth = graph.entryFacade === 'south'
     || (graph.nodes.find(n => n.id === 'A')?.preferredFacades?.includes('north')
@@ -41,7 +41,7 @@ function layout(seed: PlanArchetype, match: AxiomMatchPlan, graph: SpatialTopolo
     // Northern agents share a single depth. K returns to the gallery and dining.
     const south = m + k;
     room('A', [0, 0, m, h]);
-    const d = k < 2200 ? 2250 : 2200;
+    const d = k <= 2000 ? 2500 : k < 2200 ? 2250 : 2200;
     if (bath) room('D', [m, 0, south, d], 'A');
     room('R', [m, bath ? d : 0, south, h], 'A', true);
     const top = h + g + b;
@@ -221,7 +221,7 @@ export function solveTopologyGrid(seed: PlanArchetype, match: AxiomMatchPlan, gr
   const patterns: Pattern[] = ['cross'];
   if (p.bedrooms + Number(c.study) === 3 && p.bathrooms <= 2) patterns.push('paired');
   if (p.bathrooms <= 2 && ratio > 1.45) patterns.unshift('wide');
-  if (p.buildingType === 'detached' && p.bedrooms === 2 && !c.study && p.bathrooms <= 2 && ratio < 0.8) patterns.unshift('deep');
+  if (p.buildingType === 'detached' && !p.singleStorey && p.bedrooms === 2 && !c.study && p.bathrooms <= 2 && ratio < 0.8) patterns.unshift('deep');
   const candidates = new Map<string, { cost: number; candidate: Layout }>();
   for (const pattern of patterns) for (const shift of [0, 150, -100]) {
     const paired = pattern === 'paired';
@@ -244,11 +244,11 @@ export function solveTopologyGrid(seed: PlanArchetype, match: AxiomMatchPlan, gr
     if (cross) {
       const count = p.bedrooms - 1 + Number(c.study);
       const bay = Math.max(3100, snap(wing * 0.96));
-      axes.width = Math.max(width, axes.master + core + (paired ? (p.buildingType === 'detached' ? 2050 : 0) : Math.floor(count / 2) * bay) + (p.bathrooms === 3 ? 1900 : 0) + 4200,
-        paired ? 11600 : Math.ceil(count / 2) * bay + (p.buildingType === 'detached' ? 2100 : 0) + 1900 + core + 1550);
+      axes.width = Math.max(width, axes.master + core + (paired ? (p.buildingType === 'detached' && !p.singleStorey ? 2050 : 0) : Math.floor(count / 2) * bay) + (p.bathrooms === 3 ? 1900 : 0) + 4200,
+        paired ? 11600 : Math.ceil(count / 2) * bay + (p.buildingType === 'detached' && !p.singleStorey ? 2100 : 0) + 1900 + core + 1550);
     }
     const secondaryCount = p.bedrooms - 1 + Number(c.study);
-    const serviceSpan = (c.accessible ? 2000 : 1900) + (p.buildingType === 'detached' ? 2100 : 0);
+    const serviceSpan = (c.accessible ? 2000 : 1900) + (p.buildingType === 'detached' && !p.singleStorey ? 2100 : 0);
     if (pattern === 'wide') axes.width = Math.max(width, axes.master + secondaryCount * wing + serviceSpan + 4200);
     const score = (x: Axes) => {
       const candidate = layout(seed, match, graph, pattern, x);
@@ -283,6 +283,23 @@ export function solveTopologyGrid(seed: PlanArchetype, match: AxiomMatchPlan, gr
         axes = next;
       }
     }
+  }
+  if (p.footprintMode === 'fit' && p.footprintM && patterns.includes('paired')) {
+    // Explore a compact paired wing directly in the available envelope. Scaling a free
+    // solution often shrinks the common wall of the kitchen or the bathroom below door size.
+    const width=Math.floor((p.footprintM.widthM*1000-200)/50)*50;
+    const height=Math.floor((p.footprintM.depthM*1000-200)/50)*50;
+    const gallery=c.accessible?1650:1150;
+    const compact:Layout[]=[];
+    for(const wing of [3200,3300,3400]) {
+      const depth=height-gallery-wing;
+      if(depth<4000 || width<11600) continue;
+      for(const master of [3550,3650,3750]){
+        const candidate=layout(seed,match,graph,'paired',{width,depth,master,wing,gallery,core:2000});
+        if(candidate.archetype.rooms.every(r=>r.boxes.every(([x,y,u,v])=>x<u&&y<v)))compact.push(candidate);
+      }
+    }
+    if(compact.length)return compact;
   }
   return [...candidates.values()].sort((a, b) => a.cost - b.cost).slice(0, 20).map(v => v.candidate);
 }

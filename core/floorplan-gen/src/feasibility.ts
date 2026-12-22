@@ -21,6 +21,9 @@ export function supports(a: PlanArchetype, p: ResidentialProgram) {
 
 export function checkProgramFeasibility(p: ResidentialProgram): ProgramFeasibilityResult {
   const suggestions: string[] = [];
+  if (p.footprintMode === 'limit' && p.footprintM &&
+    p.areaM2 * 0.97 > (p.footprintM.widthM - 0.4) * (p.footprintM.depthM - 0.4))
+    suggestions.push('套内净面积与外墙边界冲突，请扣除外墙和内隔墙占地。');
   const apartment = p.buildingType === 'apartment';
   if (!['apartment', 'detached'].includes(p.buildingType)) suggestions.push('请选择住宅类型。');
   if (!Number.isFinite(p.areaM2) || p.areaM2 < (apartment ? 50 : 85) || p.areaM2 > (apartment ? 145 : 240))

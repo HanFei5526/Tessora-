@@ -493,7 +493,9 @@ export function sizeWings(
         : needP
           ? Math.min(stRight + maxFW, eastEnd - doorSlack)
           : eastEnd;
-      add('ST', [hRight, corrTop, stRight, top], 'L', true);
+      // A single-storey court needs no stair. Extend the entry bay into a daylit lobby.
+      if(p.singleStorey)lBoxes.push([hRight,corrTop,stRight,top]);
+      else add('ST', [hRight, corrTop, stRight, top], 'L', true);
       kitBox = [pubX, gardenTop, actualKitEnd, corrBot];
       const eastStart = Math.min(pubX, stRight);
       const eastArm: WingBox = [eastStart, corrBot, eastEnd, corrTop];
@@ -538,7 +540,9 @@ export function sizeWings(
         : needNorthP
           ? Math.min(stRight + maxFW, eastEnd - doorSlack)
           : eastEnd;
-      add('ST', [hRight, corrTop, stRight, top], 'L', true);
+      // A single-storey court needs no stair. Extend the entry bay into a daylit lobby.
+      if(p.singleStorey)lBoxes.push([hRight,corrTop,stRight,top]);
+      else add('ST', [hRight, corrTop, stRight, top], 'L', true);
       kitBox = [pubX, corrBot - kitD, kitEnd, corrBot];
       const eastArms: readonly WingBox[] = [
         [hRight, corrBot, eastEnd, corrTop],

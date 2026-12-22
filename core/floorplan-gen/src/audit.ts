@@ -117,6 +117,8 @@ export function auditArchitecturalPlan(input: Evidence): ArchitecturalAudit {
     axiomPlan: { constraints: c, program: p },
   } = input;
   const wide = c.accessible;
+  // Area bands refer to usable area. A fit brief only supplies outside dimensions.
+  const usableArea = p.footprintMode === 'fit' ? m.netAreaM2 : p.areaM2;
   const host = (id: string) => plan.walls.find((w) => w.id === id)!;
   const role = (id: string | null) => a.rooms.find((r) => r.id === id)?.role;
   const bedroomDoors: Record<string, number> = {};
@@ -222,15 +224,15 @@ export function auditArchitecturalPlan(input: Evidence): ArchitecturalAudit {
     const ratio = box ? Math.max(box.w / box.h, box.h / box.w) : Infinity;
     if (room.id === 'A') {
       masterArea = area;
-      sleep &&= ratio <= 1.45 && area >= (p.areaM2 < 90 ? 12.5 : 14);
+      sleep &&= ratio <= 1.45 && area >= (usableArea < 90 ? 12.5 : 14);
     } else if (kind === 'bedroom' || kind === 'study') {
       if (kind === 'bedroom') largestOther = Math.max(largestOther, area);
       sleep &&= ratio <= 1.5 && fits(2900, kind === 'study' ? 2600 : 3000);
     }
     if (room.id === 'D' && kind === 'bathroom') bathArea = area;
     if (kind === 'living') {
-      const min = p.areaM2 < 85 ? 3400 : 4000;
-      const minOpenArea = p.areaM2 < 85 ? 21 : 27;
+      const min = usableArea < 85 ? 3400 : 4000;
+      const minOpenArea = usableArea < 85 ? 21 : 27;
       day &&= ratio <= 2.6 && area >= minOpenArea && fits(min, min);
     }
     if (kind === 'dining') day &&= fits(3000, 3000);
@@ -239,7 +241,7 @@ export function auditArchitecturalPlan(input: Evidence): ArchitecturalAudit {
       // Corridors stay crisp passageways (never bloated > 2.4 m wide dead rooms).
       traffic &&= rectangles.every((rect) => Math.min(rect.w, rect.h) <= 2400);
     }
-    if (room.id === 'S' && a.id === 'detached-compact-villa' && box) {
+    if (room.id === 'S' && a.id === 'detached-compact-villa' && box && !(p.singleStorey && p.bathrooms > 1)) {
       // Reserve an 850 mm flush shower strip along whichever side of the guest bath
       // clears the full 90-degree door sweep.
       const { x, y, w, h } = box;
@@ -392,6 +394,9 @@ export function auditArchitecturalPlan(input: Evidence): ArchitecturalAudit {
   const masterLit = south || (a.entryFacade === 'south' && livingAtSouth && masterCornerLit);
   const checks = {
     site:
+      (!p.footprintMode || (!!p.footprintM && plan.walls.every(w => w.axis.every(([x,y]) =>
+        x <= p.footprintM!.widthM*1000 - 100 && y <= p.footprintM!.depthM*1000 - 100)))) &&
+      (!p.singleStorey || !a.rooms.some(r => r.role === 'stair')) &&
       shapeValid &&
       a.rooms.length === plan.rooms.length &&
       a.rooms.every((r) => plan.rooms.some((v) => v.id === r.id)) &&
@@ -425,7 +430,7 @@ export function auditArchitecturalPlan(input: Evidence): ArchitecturalAudit {
       Object.values(bedroomDoors).every((n) => n === 1),
     doors: anchored && clearance && !swingCollisions,
     windows: realFacade && daylight && !fragmentedWindows,
-    area: Math.abs(net - m.netAreaM2) < 1e-6 && Math.abs(net / p.areaM2 - 1) <= 0.03,
+    area: Math.abs(net - m.netAreaM2) < 1e-6 && (p.footprintMode === 'fit' || Math.abs(net / p.areaM2 - 1) <= 0.03),
     routes: circulationSummary.connected,
   };
   return {

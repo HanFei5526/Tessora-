@@ -59,3 +59,4 @@ CTRL-002 清单保留为历史议题，其状态以以上 ADR 为准。验证细
 ## 已实施草稿（待验收）
 
 - [ADR-0018 显式空间拓扑、GED 与正交轴网求解](ADR-0018-topology-graph-abm-solver.md)
+- [ADR-0019 住宅边界、空间关系与摆入家具后的通行复核](ADR-0019-residential-review.md)

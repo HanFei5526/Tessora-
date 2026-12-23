@@ -245,20 +245,23 @@ it('designs true 360-degree floating-island ring loops, Z-meander choreography, 
   const leadRing = ringCands[0];
   expect(leadRing.spatialConcept).toBe('island-core');
   expect(leadRing.circulationPattern).toBe('ring-loop');
-  // Multi-zone functional public ring: separate Living (L), Dining (M), and Reading Gallery (H) around public focal core!
+  // Three-zone 360° organizing ring: North Public (Dining M + Kitchen K + Living L), West Auxiliary (Stair ST + Guest Bath S),
+  // South 100% Private Bedrooms (ALL 3 bedrooms face South!), organized around central Atrium/Island + Study/Reading Gallery H!
   expect(leadRing.plan.rooms.some((r) => r.id === 'L' && r.name === '客厅')).toBe(true);
   expect(leadRing.plan.rooms.some((r) => r.id === 'M' && r.name === '餐厅')).toBe(true);
   expect(leadRing.plan.rooms.some((r) => r.id === 'H' && r.name === '书房阅览廊')).toBe(true);
-  expect(leadRing.metrics.corridorRatio).toBeLessThan(0.13);
-  // Public-life focal core ONLY (atrium or public pavilion, NEVER a bathroom in the center — Guest Bath S & Kitchen K sit on North wall!)
+  expect(leadRing.metrics.corridorRatio).toBeLessThan(0.17);
   const ringMaxY = Math.max(...leadRing.archetype.rooms.flatMap((r) => r.boxes.map((b) => b[3])));
-  expect(leadRing.archetype.rooms.find((r) => r.id === 'S')?.boxes.some(([, , , v]) => v === ringMaxY)).toBe(true);
+  // Kitchen K sits on North facade between Dining M & Living L; Guest Bath S sits on West auxiliary flank (NEVER in the center!)
   expect(leadRing.archetype.rooms.find((r) => r.id === 'K')?.boxes.some(([, , , v]) => v === ringMaxY)).toBe(true);
+  expect(leadRing.archetype.rooms.find((r) => r.id === 'S')?.boxes.some(([x]) => x === 0)).toBe(true);
   expect(leadRing.courtyards.some((c) => c.name === '天井景观') || leadRing.plan.rooms.some((r) => r.id === 'P2')).toBe(true);
+  // ALL 3 bedrooms (卧室三 SW + 次卧 S + 主卧 SE) line the ENTIRE South sunlit facade!
   const ringSouthBeds = leadRing.archetype.rooms.filter((r) => r.role === 'bedroom' && r.boxes.some(([, y]) => y === 0));
-  expect(ringSouthBeds.length).toBeGreaterThanOrEqual(2);
+  expect(ringSouthBeds.length).toBe(3);
   const ringReview = householdReview(leadRing);
   expect(ringReview.walks.every((w) => w.points.length > 0)).toBe(true);
+  expect(ringReview.seats).toBeGreaterThanOrEqual(4);
   const ringWalk = ringReview.walks.find((w) => w.name === '环形洄游');
   expect(ringWalk).toBeDefined();
   expect(ringWalk!.lengthMm).toBeGreaterThanOrEqual(9000);

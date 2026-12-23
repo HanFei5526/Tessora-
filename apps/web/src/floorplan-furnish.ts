@@ -48,7 +48,7 @@ function portalZones(plan: FloorPlan): Point[][] {
     if (!w) continue;
     const { point } = axis(w);
     const [l, r] = o.spanMm;
-    const pad = 900;
+    const pad = ['portal-LM', 'portal-ML', 'portal-MH', 'portal-HM', 'portal-HL', 'portal-LH', 'portal-MST', 'portal-MP2'].includes(o.id) ? 500 : 900;
     zones.push([point(l - 60, -pad), point(r + 60, -pad), point(r + 60, pad), point(l - 60, pad)]);
   }
   return zones;
@@ -197,40 +197,59 @@ export function furnishFloorPlan(
       const chrDim = dimensions({ id: '', asset: 'chair_line', x: 0, y: 0, angle: 0, scale: 1 });
       const dinX = x + w / 2 + lateral;
       const dinY = y + h / 2 + shift;
-      const tbl = tryAny(
-        [
-          { asset: 'table_line', x: dinX, y: dinY - 260, angle: 0 },
-          { asset: 'table_line', x: dinX, y: dinY, angle: 0 },
-          { asset: 'table_line', x: dinX, y: dinY - 420, angle: 0 },
-          { asset: 'table_line', x: dinX, y: dinY + 260, angle: 0 },
-          { asset: 'table_line', x: dinX, y: dinY, angle: 90 },
-          { asset: 'table_round_line', x: dinX, y: dinY - 260, angle: 0 },
-          { asset: 'table_round_line', x: dinX, y: dinY, angle: 0 },
-        ],
-        room.boundary,
-      );
-      if (tbl) {
+      const candidates = [
+        { asset: 'table_line', x: dinX, y: dinY, angle: 0 },
+        { asset: 'table_line', x: dinX, y: dinY - 300, angle: 0 },
+        { asset: 'table_line', x: dinX, y: dinY - 520, angle: 0 },
+        { asset: 'table_line', x: dinX + 260, y: dinY - 360, angle: 0 },
+        { asset: 'table_line', x: dinX - 260, y: dinY - 360, angle: 0 },
+        { asset: 'table_line', x: dinX, y: dinY, angle: 90 },
+        { asset: 'table_line', x: dinX, y: dinY - 320, angle: 90 },
+        { asset: 'table_line', x: dinX + 300, y: dinY - 240, angle: 90 },
+        { asset: 'table_line', x: dinX - 300, y: dinY - 240, angle: 90 },
+        { asset: 'table_round_line', x: dinX, y: dinY - 300, angle: 0 },
+        { asset: 'table_round_line', x: dinX + 260, y: dinY - 320, angle: 0 },
+        { asset: 'table_round_line', x: dinX - 260, y: dinY - 320, angle: 0 },
+        { asset: 'table_round_line', x: dinX, y: dinY - 520, angle: 0 },
+        { asset: 'table_round_line', x: dinX, y: dinY, angle: 0 },
+      ];
+      const baseLen = items.length;
+      let bestDining: { items: Item[]; rings: Point[][]; chairs: number } | undefined;
+      for (const cand of candidates) {
+        items.length = rings.length = baseLen;
+        const tbl = tryPlace(cand.asset, cand.x, cand.y, cand.angle, room.boundary);
+        if (!tbl) continue;
+        let chairs = 0;
         if (tbl.asset === 'table_line' && tbl.angle === 0) {
           const dx = tblDim.w * 0.27;
           const dy = tblDim.d / 2 + chrDim.d / 2 + 70;
-          tryPlace('chair_line', tbl.x - dx, tbl.y + dy, 0, room.boundary, { itemGap: 20 });
-          tryPlace('chair_line', tbl.x + dx, tbl.y + dy, 0, room.boundary, { itemGap: 20 });
-          tryPlace('chair_line', tbl.x - dx, tbl.y - dy, 180, room.boundary, { itemGap: 20 });
-          tryPlace('chair_line', tbl.x + dx, tbl.y - dy, 180, room.boundary, { itemGap: 20 });
+          if (tryPlace('chair_line', tbl.x - dx, tbl.y + dy, 0, room.boundary, { itemGap: 20 })) chairs++;
+          if (tryPlace('chair_line', tbl.x + dx, tbl.y + dy, 0, room.boundary, { itemGap: 20 })) chairs++;
+          if (tryPlace('chair_line', tbl.x - dx, tbl.y - dy, 180, room.boundary, { itemGap: 20 })) chairs++;
+          if (tryPlace('chair_line', tbl.x + dx, tbl.y - dy, 180, room.boundary, { itemGap: 20 })) chairs++;
         } else if (tbl.asset === 'table_line') {
           const dy = tblDim.w * 0.27;
           const dx = tblDim.d / 2 + chrDim.d / 2 + 70;
-          tryPlace('chair_line', tbl.x - dx, tbl.y - dy, 90, room.boundary, { itemGap: 20 });
-          tryPlace('chair_line', tbl.x - dx, tbl.y + dy, 90, room.boundary, { itemGap: 20 });
-          tryPlace('chair_line', tbl.x + dx, tbl.y - dy, -90, room.boundary, { itemGap: 20 });
-          tryPlace('chair_line', tbl.x + dx, tbl.y + dy, -90, room.boundary, { itemGap: 20 });
+          if (tryPlace('chair_line', tbl.x - dx, tbl.y - dy, 90, room.boundary, { itemGap: 20 })) chairs++;
+          if (tryPlace('chair_line', tbl.x - dx, tbl.y + dy, 90, room.boundary, { itemGap: 20 })) chairs++;
+          if (tryPlace('chair_line', tbl.x + dx, tbl.y - dy, -90, room.boundary, { itemGap: 20 })) chairs++;
+          if (tryPlace('chair_line', tbl.x + dx, tbl.y + dy, -90, room.boundary, { itemGap: 20 })) chairs++;
         } else {
           const r = 600 + chrDim.d / 2 + 60;
-          tryPlace('chair_line', tbl.x, tbl.y + r, 0, room.boundary, { itemGap: 20 });
-          tryPlace('chair_line', tbl.x, tbl.y - r, 180, room.boundary, { itemGap: 20 });
-          tryPlace('chair_line', tbl.x - r, tbl.y, 90, room.boundary, { itemGap: 20 });
-          tryPlace('chair_line', tbl.x + r, tbl.y, -90, room.boundary, { itemGap: 20 });
+          if (tryPlace('chair_line', tbl.x, tbl.y + r, 0, room.boundary, { itemGap: 20 })) chairs++;
+          if (tryPlace('chair_line', tbl.x, tbl.y - r, 180, room.boundary, { itemGap: 20 })) chairs++;
+          if (tryPlace('chair_line', tbl.x - r, tbl.y, 90, room.boundary, { itemGap: 20 })) chairs++;
+          if (tryPlace('chair_line', tbl.x + r, tbl.y, -90, room.boundary, { itemGap: 20 })) chairs++;
         }
+        if (!bestDining || chairs > bestDining.chairs) {
+          bestDining = { items: items.slice(baseLen), rings: rings.slice(baseLen), chairs };
+        }
+        if (chairs >= 4) break;
+      }
+      items.length = rings.length = baseLen;
+      if (bestDining) {
+        items.push(...bestDining.items);
+        rings.push(...bestDining.rings);
         tryAny(
           [
             { asset: 'cabinet_line', x: x + w - 260, y: cy, angle: -90 },

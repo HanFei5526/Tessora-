@@ -456,6 +456,15 @@ export function auditArchitecturalPlan(input: Evidence): ArchitecturalAudit {
       && entryCenter[0] >= x - 50 && entryCenter[0] <= u + 50
       && entryCenter[1] >= y - 50 && entryCenter[1] <= v + 50;
     if (hostsEntry) return false;
+    // A full-width half of a wide >= 2.5m bay (sharing >= 2.5m seam with another L box) is NOT a narrow chimney!
+    const sharesWideLivingSeam = allLBoxes
+      .filter((o) => o !== box)
+      .some(
+        ([ox, oy, ou, ov]) =>
+          ((ov === y || oy === v) && Math.min(u, ou) - Math.max(x, ox) >= 2500) ||
+          ((ou === x || ox === u) && Math.min(v, ov) - Math.max(y, oy) >= 2500),
+      );
+    if (sharesWideLivingSeam) return false;
     // Count how many distinct sides of this box connect to other open public boxes (L, dining M, or open ring hall H).
     let sidesConnected = 0;
     const openHallBoxes = a.rooms.filter((r) => r.role === 'hall' || r.role === 'dining').flatMap((r) => r.boxes);

@@ -187,10 +187,10 @@ export function compileSpatialGrid(
   const touchesFacade = (boxes: readonly WingBox[], facade: SpatialTopologyGraph['entryFacade']) =>
     boxes.some(([x, y, u, v]) => ({ north: v === H, south: y === 0, east: u === W, west: x === 0 })[facade]);
   const entryRoom =
-    touchesFacade(livingBoxes, graph.entryFacade)
-      ? 'L'
-      : hasDining && touchesFacade([roomMap.get('M')!], graph.entryFacade)
-        ? 'M'
+    hasDining && touchesFacade([roomMap.get('M')!], graph.entryFacade)
+      ? 'M'
+      : touchesFacade(livingBoxes, graph.entryFacade)
+        ? 'L'
         : 'L';
   const lTouchesFullNorth = livingBoxes.some(([x, , u, v]) => v === H && u - x >= W - 50);
   const lTouchesFullSouth = livingBoxes.some(([x, y, u]) => y === 0 && u - x >= W - 50);
@@ -340,7 +340,7 @@ export function compileSpatialGrid(
     entryFacade: graph.entryFacade,
     ...(conceptSpec ? { precedents: conceptSpec.precedents } : {}),
     strategy: conceptSpec
-      ? `${conceptId === 'island-core' ? (hasInteriorAtrium ? '客厅影音区、独立餐厅与书房阅览廊围绕中心天井景观形成 360° 公共生活闭环，厨卫梯优先北置、主次卧与客厅朝南' : hasPublicIslandBox ? '客厅影音区、独立餐厅与书房阅览廊围绕公共中岛/西厨构筑物形成 360° 公共生活闭环，厨卫梯优先北置、主次卧与客厅朝南' : conceptSpec.tagline) : conceptSpec.tagline}；${roomMap.has('ST') ? '独立楼梯间与卧区声学分离，' : ''}${c.kitchen === 'open' ? '餐厨向起居区敞开。' : '明厨与餐区短接。'}`
+      ? `${conceptId === 'island-core' ? (hasInteriorAtrium ? '以中心天井与 360° 环廊组织三分格局：北翼公共区（餐厅+明厨+客厅）、西翼辅助区（楼梯+客卫）、南翼全南向私密寝区（三卧全朝南）' : hasPublicIslandBox ? '以中心公共岛核与 360° 环廊组织三分格局：北翼公共区（餐厅+明厨+客厅）、西翼辅助区（楼梯+客卫）、南翼全南向私密寝区' : conceptSpec.tagline) : conceptSpec.tagline}；${roomMap.has('ST') ? '独立楼梯间与卧区声学分离，' : ''}${c.kitchen === 'open' ? '餐厨向起居区敞开。' : '明厨与餐区短接。'}`
       : (isPureL ? '功能方块气泡网格求解，客餐厅为 100% 纯矩形零死角，' : '功能方块气泡网格求解，零废角对齐轴网，') +
         (roomMap.has('ST') ? '设独立楼梯，' : '') +
         (c.kitchen === 'open' ? '餐厨向起居区敞开。' : '独立厨房与公共区相连。'),
@@ -611,6 +611,8 @@ export function optimizeSpatialGrid(
       maxW = 3600;
     } else if (toks.has('K')) {
       minW = minKAxis; initW = Math.max(2250, minKAxis); maxW = 3600;
+    } else if (toks.has('D') && toks.has('L') && hasRingHall) {
+      minW = 2300; initW = 2500; maxW = 3600;
     } else if (toks.has('D') || toks.has('S')) {
       minW = 1950; initW = 2150; maxW = 3600;
     } else if (toks.has('M') && toks.has('P2')) {
@@ -627,11 +629,19 @@ export function optimizeSpatialGrid(
       minW = Math.max(minW, minKAxis);
       initW = Math.max(initW, minKAxis);
     }
-    // Keep vertical gallery columns <= 2350mm (only when the column doesn't hold the main living hall L!)
+    // Keep vertical gallery columns <= 2350mm (or <= 2450mm when carrying K + ring H so H clear width stays <= 2400mm!)
     if (hasVerticalCorr && lCount === 0) {
       maxW = Math.min(maxW, 2350);
       initW = Math.min(initW, maxW);
       minW = Math.min(minW, maxW);
+    } else if (hasVerticalCorr && hasRingHall && !singleCol('L')) {
+      maxW = Math.min(maxW, 2450);
+      initW = Math.min(initW, maxW);
+      minW = Math.min(minW, maxW);
+    }
+    if (hasVerticalCorr && hasRingHall && toks.has('M') && !toks.has('K')) {
+      minW = Math.min(minW, 1550);
+      initW = Math.min(initW, 1700);
     }
     colLimits.push([minW, maxW]);
     dx0.push(initW);
@@ -678,9 +688,9 @@ export function optimizeSpatialGrid(
       minH = 1750; initH = 2050; maxH = 3000;
     }
     if (singleRow('K')) minH = Math.max(minH, (directives?.minKitchenAisleMm ?? 950) + 800);
-    if (hasRingHall && toks.has('M') && toks.has('H') && !singleRow('M')) {
-      minH = Math.max(minH, c.accessible ? 2000 : 1900);
-      initH = Math.max(initH, 1950);
+    if (hasRingHall && toks.has('M') && (toks.has('H') || toks.has('L')) && !singleRow('M')) {
+      minH = Math.max(minH, c.accessible ? 2000 : 1950);
+      initH = Math.max(initH, 2100);
     }
     if (hasHorizCorr) {
       maxH = Math.min(maxH, 2350);
@@ -892,32 +902,27 @@ export function generateConceptBubbleGrids(
     }
   } else if (p.bathrooms <= 2 && secondaries.length === 2) {
     const [s1, s2] = secondaries;
-    // 1) island-core (5×6 TRUE Multi-Zone 360° Public-Program Ring around Public Focal Core — Atrium 'OUT' or Island Pavilion 'P2'!
-    //    Connects DISTINCT public living zones: Living/AV (L, SW) ↔ Dining (M, NW beside K) ↔ Reading Gallery (H, East) ↔ L!
-    //    North wall packs [K, S]; South wall puts BOTH s1 & A + Living L facing SOUTH! Zero empty 17m² hallway!):
-    const ring3Row0 = detached
-      ? [hasK ? 'K' : 'ST', 'M', 'M', 'S', s2, s2]
-      : [hasK ? 'K' : 'M', 'M', 'M', 'S', s2, s2];
-    const ring3Row1 = detached
-      ? ['ST', 'M', 'M', 'H', s2, s2]
-      : [hasK ? 'K' : 'M', 'M', 'M', 'H', s2, s2];
-    const ring3Row2 = detached
-      ? [hasK ? 'ST' : 'L', 'L', centerCore, 'H', 'R', D]
-      : ['L', 'L', centerCore, 'H', 'R', D];
+    // 1) island-core (5×6 THREE-ZONE 360° ORGANIZING RING around Public Focal Core — Atrium 'OUT' or Island Pavilion 'P2'!
+    //    - NORTH PUBLIC ZONE: Dining M + Kitchen K (North window, between M & L!) + Living/AV L (NE corner panoramic light)
+    //    - WEST AUXILIARY ZONE: Stair ST (NW, zero bedroom wall) + Guest Bath S (West window, buffered by H, zero conflict with K)
+    //    - SOUTH PRIVATE ZONE: 100% ALL THREE BEDROOMS (s2 SW + s1 S + Master Suite A SE) line the ENTIRE South sunlit facade!
+    //    - CENTER 360° RING (H + M + L): organizes and buffers Public / Auxiliary / Private cleanly around the central core!):
+    const ring3Row0 = [detached ? 'ST' : 'M', 'M', 'M', hasK ? 'K' : 'L', 'L', 'L'];
+    const ring3Row1 = [detached ? 'ST' : 'M', 'M', 'M', 'L', 'L', 'L'];
     push('island-core', [
       ring3Row0,
       ring3Row1,
-      ring3Row2,
-      ['L', 'L', 'H', 'H', 'A', 'A'],
-      ['L', 'L', s1, s1, 'A', 'A'],
+      ['S', 'H', centerCore, 'H', 'R', D],
+      ['H', 'H', 'H', 'H', 'A', 'A'],
+      [s2, s2, s1, s1, 'A', 'A'],
     ], false);
     if (allowAtrium) {
       push('island-core', [
         ring3Row0,
         ring3Row1,
-        detached ? [hasK ? 'ST' : 'L', 'L', 'P2', 'H', 'R', D] : ['L', 'L', 'P2', 'H', 'R', D],
-        ['L', 'L', 'H', 'H', 'A', 'A'],
-        ['L', 'L', s1, s1, 'A', 'A'],
+        ['S', 'H', 'P2', 'H', 'R', D],
+        ['H', 'H', 'H', 'H', 'A', 'A'],
+        [s2, s2, s1, s1, 'A', 'A'],
       ], false);
     }
 

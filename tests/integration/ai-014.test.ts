@@ -298,3 +298,48 @@ it('designs true 360-degree floating-island ring loops, Z-meander choreography, 
   expect(zNorthSvc.length).toBeGreaterThanOrEqual(3);
   expect(householdReview(leadZ).walks.find((w) => w.name === 'Z型漫游')?.lengthMm).toBeGreaterThan(8000);
 });
+
+it('generates audited plans for arbitrary custom rectangular footprints including 7x15m ring-loop', async () => {
+  const { householdReview, compareResidence } = await import('../../apps/web/src/household-review');
+  const parsed = parseResidentialProgram('一家三口，7m x 15m 105平方米的矩形基地，环形流线');
+  expect(parsed.footprintM).toEqual({ widthM: 7, depthM: 15 });
+  expect(parsed.spatialIntent?.primaryConcept).toBe('island-core');
+  const ring7x15 = generatePlanCandidates({
+    buildingType: 'detached',
+    areaM2: 105,
+    bedrooms: 2,
+    bathrooms: 1,
+    traits: [],
+    planShape: 'rectangular',
+    footprintM: { widthM: 7, depthM: 15 },
+    footprintMode: 'fit',
+    spatialIntent: parsed.spatialIntent,
+  }).sort((a, b) => compareResidence(a) - compareResidence(b));
+  expect(ring7x15.length).toBeGreaterThanOrEqual(2);
+  expect(ring7x15[0].spatialConcept).toBe('island-core');
+  expect(ring7x15[0].audit.checks.site).toBe(true);
+  const rev7x15 = householdReview(ring7x15[0]);
+  expect(rev7x15.walks.every((w) => w.points.length > 0)).toBe(true);
+  expect(rev7x15.walks.some((w) => w.name === '环形洄游')).toBe(true);
+
+  // Verify additional user-defined rectangular footprints fit strictly inside their outer bounds.
+  for (const [widthM, depthM, bedrooms, bathrooms] of [
+    [7, 15, 2, 2],
+    [7, 14, 2, 2],
+    [8, 12, 2, 2],
+    [11, 10, 3, 2],
+  ] as const) {
+    const cands = generatePlanCandidates({
+      buildingType: 'detached',
+      areaM2: widthM * depthM,
+      bedrooms,
+      bathrooms,
+      traits: [],
+      planShape: 'rectangular',
+      footprintM: { widthM, depthM },
+      footprintMode: 'fit',
+    });
+    expect(cands.length, `${widthM}x${depthM} ${bedrooms}b${bathrooms}ba`).toBeGreaterThanOrEqual(1);
+    expect(cands[0].audit.checks.site).toBe(true);
+  }
+});

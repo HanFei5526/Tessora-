@@ -451,6 +451,7 @@ function gridEnergy(
     }
   }
 
+  const HARD_PENALTY = 1e5;
   for (const r of a.rooms) {
     const node = graph.nodes.find((n) => n.id === r.id);
     if (r.id === 'L') {
@@ -458,6 +459,7 @@ function gridEnergy(
       const openBoxes = a.rooms[0].boxes;
       // Compute largest unobstructed clear living rectangle (merging aligned L+G strips for bridged concepts).
       let hasBigBay = false;
+      let minBayDeficit = Infinity;
       let maxLivingW = 0;
       let bestBayArea = 0;
       let bestBayRatio = Infinity;
@@ -465,6 +467,8 @@ function gridEnergy(
         if (wClear <= 0 || hClear <= 0) return;
         const areaRect = wClear * hClear;
         const rAsp = Math.max(wClear / hClear, hClear / wClear);
+        const deficit = Math.max(0, minBay - wClear) + Math.max(0, minBay - hClear);
+        if (deficit < minBayDeficit) minBayDeficit = deficit;
         if (areaRect > bestBayArea) {
           bestBayArea = areaRect;
           bestBayRatio = rAsp;
@@ -480,7 +484,7 @@ function gridEnergy(
         for (let i = 0; i < xs.length; i++) {
           for (let j = i + 1; j < xs.length; j++) {
             const wStrip = xs[j] - xs[i] - 160;
-            if (wStrip < minBay) continue;
+            if (wStrip <= 0) continue;
             const covering = openBoxes
               .filter(([x, , u]) => x <= xs[i] && u >= xs[j])
               .sort((a, b) => a[1] - b[1]);
@@ -493,7 +497,7 @@ function gridEnergy(
           }
         }
       }
-      if (!hasBigBay) return Infinity;
+      if (!hasBigBay) cost += HARD_PENALTY + (Number.isFinite(minBayDeficit) ? minBayDeficit * 2 : 5000);
       if (bestBayRatio > 2.52) cost += (bestBayRatio - 2.52) * 55;
       if (directives && maxLivingW < directives.minLivingWidthMm) {
         cost += ((directives.minLivingWidthMm - maxLivingW) / 100) * 1.8;
@@ -512,12 +516,38 @@ function gridEnergy(
     if (w <= 0 || h <= 0) return Infinity;
     const net = (w * h) / 1e6;
     const asp = Math.max(w / h, h / w);
-    if (r.id === 'A' && (net < (targetArea < 90 ? 12.5 : 14) || asp > 1.45)) return Infinity;
-    if (r.role === 'dining' && (w < 3000 || h < 3000 || asp > 1.85)) return Infinity;
-    if (r.role === 'bedroom' && r.id !== 'A' && (w < 2900 || h < 3000 || asp > 1.5)) return Infinity;
-    if (r.role === 'study' && (w < 2900 || h < 2600 || asp > 1.5)) return Infinity;
-    if (r.id === 'D' && (net < 4.2 || net > 7.0)) return Infinity;
-    if (r.role === 'stair' && !((w >= 1900 && h >= 2900) || (w >= 2900 && h >= 1900))) return Infinity;
+    if (r.id === 'A') {
+      const minA = targetArea < 90 ? 12.5 : 14;
+      if (net < minA) cost += HARD_PENALTY + (minA - net) * 500;
+      if (asp > 1.45) cost += HARD_PENALTY + (asp - 1.45) * 2000;
+    }
+    if (r.role === 'dining') {
+      if (w < 3000 || h < 3000) cost += HARD_PENALTY + Math.max(0, 3000 - w) + Math.max(0, 3000 - h);
+      if (asp > 1.85) cost += HARD_PENALTY + (asp - 1.85) * 2000;
+    }
+    if (r.role === 'bedroom' && r.id !== 'A') {
+      const fitNorm = w >= 2900 && h >= 3000;
+      const fitSwap = w >= 3000 && h >= 2900;
+      if (!fitNorm && !fitSwap) {
+        cost += HARD_PENALTY + Math.min(Math.max(0, 2900 - w) + Math.max(0, 3000 - h), Math.max(0, 3000 - w) + Math.max(0, 2900 - h));
+      }
+      if (asp > 1.5) cost += HARD_PENALTY + (asp - 1.5) * 2000;
+    }
+    if (r.role === 'study') {
+      if (w < 2900 || h < 2600) cost += HARD_PENALTY + Math.max(0, 2900 - w) + Math.max(0, 2600 - h);
+      if (asp > 1.5) cost += HARD_PENALTY + (asp - 1.5) * 2000;
+    }
+    if (r.id === 'D') {
+      if (net < 4.2) cost += HARD_PENALTY + (4.2 - net) * 1000;
+      if (net > 7.0) cost += HARD_PENALTY + (net - 7.0) * 1000;
+    }
+    if (r.role === 'stair') {
+      const okV = w >= 1900 && h >= 2900;
+      const okH = w >= 2900 && h >= 1900;
+      if (!okV && !okH) {
+        cost += HARD_PENALTY + Math.min(Math.max(0, 1900 - w) + Math.max(0, 2900 - h), Math.max(0, 2900 - w) + Math.max(0, 1900 - h));
+      }
+    }
     // Layer 2 (Real-Layer Pre-Constraint): enforce ergonomic kitchen aisle clearance during solving!
     if (r.id === 'K' && directives) {
       const aisleMm = Math.min(w, h) - (directives.counterDepthMm ?? 600);
@@ -550,10 +580,13 @@ export function optimizeSpatialGrid(
   const R = grid.cells.length;
   const C = grid.cells[0].length;
   const hasRingHall = grid.cells.some((row) => row.includes('H'));
-  const gMin = Math.max(c.accessible ? 1650 : hasRingHall ? 1350 : 1150, Math.ceil(((directives?.corridorClearWidthMinMm ?? 1050) + 120) / 50) * 50);
+  const gMin = Math.max(
+    c.accessible ? 1650 : hasRingHall ? 1350 : p.footprintMode ? 1250 : 1150,
+    Math.ceil(((directives?.corridorClearWidthMinMm ?? 1050) + (p.footprintMode ? 160 : 120)) / 50) * 50,
+  );
   const gMax = c.accessible ? 1850 : hasRingHall ? 1750 : 1650;
   // Layer 2 (Real-Layer Pre-Constraint): Guarantee real 2000mm+ continuous counter wall & ergonomic aisle BEFORE solving!
-  const minKAxis = Math.max(p.areaM2 >= 95 ? 2250 : 2200, snap((directives?.counterDepthMm ?? 600) + (directives?.minKitchenAisleMm ?? 950) + 200));
+  const minKAxis = Math.max(p.areaM2 >= 95 && !p.footprintMode ? 2250 : 2200, snap((directives?.counterDepthMm ?? 600) + (directives?.minKitchenAisleMm ?? 950) + 200));
 
   // Infer per-column and per-row structural bounds purely from cell occupancy!
   const colLimits: [number, number][] = [];
@@ -574,13 +607,18 @@ export function optimizeSpatialGrid(
       dx0.push(gMin);
       continue;
     }
-    let minW = 1950, initW = 2200, maxW = 6200;
+    const gridHasR = grid.cells.some((row) => row.includes('R'));
+    let minW = hasVerticalCorr ? gMin : 1950;
+    let initW = hasVerticalCorr ? (toks.has('A') && !gridHasR && !hasRingHall ? 1900 : Math.max(gMin, 1450)) : 2200;
+    let maxW = 6200;
     const singleCol = (t: string) =>
       toks.has(t) &&
       !grid.cells.some((row) => col > 0 && row[col] === t && row[col - 1] === t) &&
       !grid.cells.some((row) => col + 1 < C && row[col] === t && row[col + 1] === t);
     if (singleCol('A')) {
-      minW = Math.max(3550, 2000 + 2 * (directives?.bedSideClearMinMm ?? 550)); initW = 3900; maxW = 5000;
+      minW = p.footprintMode ? 3300 : Math.max(3550, 2000 + 2 * (directives?.bedSideClearMinMm ?? 550));
+      initW = 3900;
+      maxW = 5000;
     } else if (['B', 'C', 'F', 'W'].some(singleCol)) {
       minW = 3100; initW = 3350; maxW = 4600;
     } else if (toks.has('L') && [...toks].every((t) => t === 'L' || isHall(t) || t === 'K' || t === 'OUT')) {
@@ -596,13 +634,17 @@ export function optimizeSpatialGrid(
         grid.cells.some(
           (row) => row[col] === 'L' && (col === 0 || row[col - 1] !== 'L') && (col + 1 === C || row[col + 1] !== 'L'),
         );
-      minW = hasNarrowL ? (p.areaM2 < 85 ? 3600 : 4150) : 1950;
-      initW = hasNarrowL ? 4450 : 2150;
+      minW = hasNarrowL ? (p.areaM2 < 85 ? 3600 : 4150) : hasVerticalCorr ? gMin : 1950;
+      initW = hasNarrowL ? 4450 : hasVerticalCorr ? (toks.has('A') && !gridHasR && !hasRingHall ? 1900 : Math.max(gMin, 1450)) : 2150;
       maxW = 7200;
     } else if (toks.has('ST')) {
       const multiColStair = grid.cells.some((row) => row[col] === 'ST' && row.filter((t) => t === 'ST').length >= 2);
+      const stairSharesBedRow = grid.cells.some(
+        (row) => row[col] === 'ST' && row.some((t) => ['A', 'B', 'C', 'F'].includes(t)),
+      );
       const horizStair =
         !multiColStair &&
+        !stairSharesBedRow &&
         grid.cells.some(
           (row, r) => row[col] === 'ST' && (r === 0 || grid.cells[r - 1][col] !== 'ST') && (r + 1 === R || grid.cells[r + 1][col] !== 'ST'),
         );
@@ -620,9 +662,15 @@ export function optimizeSpatialGrid(
     } else if (toks.has('M') && toks.has('L')) {
       minW = 1950; initW = 2150; maxW = 3400;
     } else if (toks.has('P2')) {
-      minW = 1750; initW = 2050; maxW = 3200;
+      minW = p.footprintM && p.footprintM.widthM <= 8 ? 1150 : 1750;
+      initW = p.footprintM && p.footprintM.widthM <= 8 ? 1300 : 2050;
+      maxW = 3200;
     } else if (toks.has('R')) {
       minW = 1600; initW = 1850; maxW = 3200;
+    } else if (hasVerticalCorr) {
+      minW = gMin;
+      initW = toks.has('A') && !gridHasR && !hasRingHall ? 1900 : Math.max(gMin, 1450);
+      maxW = 2450;
     }
     // Always honor Layer 2 Real-Layer kitchen counter/aisle width even when K shares a column with ST!
     if (toks.has('K')) {
@@ -658,21 +706,34 @@ export function optimizeSpatialGrid(
       continue;
     }
     const splitMultiBathRow = hasRingHall && [...toks].some(isHall) && toks.has('D') && !toks.has('C') && !toks.has('B');
-    let minH = splitMultiBathRow ? gMin : 1700,
-      initH = splitMultiBathRow ? Math.max(gMin, 1500) : 2250,
-      maxH = 6200;
     const singleRow = (t: string) =>
       toks.has(t) &&
       (r === 0 || !grid.cells[r - 1].includes(t)) &&
       (r + 1 === R || !grid.cells[r + 1].includes(t));
+    const hasAnySingleRow = [...toks].some(singleRow);
+    let minH = splitMultiBathRow ? gMin : !hasAnySingleRow ? 1150 : 1700,
+      initH = splitMultiBathRow ? Math.max(gMin, 1500) : !hasAnySingleRow ? 1850 : 2250,
+      maxH = 6200;
     if (singleRow('A')) {
       minH = 3450; initH = 3850; maxH = 5000;
     } else if (['B', 'C', 'F', 'W'].some(singleRow)) {
-      minH = 3150; initH = 3300; maxH = 4400;
+      minH = p.footprintMode === 'fit' ? 3050 : 3150;
+      initH = 3300;
+      maxH = 4400;
     } else if (singleRow('L') && [...toks].every((t) => t === 'L')) {
       minH = p.areaM2 < 85 ? 3600 : 4250; initH = 4600; maxH = 6800;
     } else if (singleRow('ST')) {
-      const horizStairRow = toks.has('D') || toks.has('R') || grid.cells[r].filter((t) => t === 'ST').length >= 2;
+      const stairCol = grid.cells[r].indexOf('ST');
+      const stairColWide =
+        stairCol >= 0 &&
+        grid.cells.some(
+          (row) =>
+            ['A', 'B', 'C', 'F', 'W'].includes(row[stairCol]) &&
+            (stairCol === 0 || row[stairCol - 1] !== row[stairCol]) &&
+            (stairCol + 1 === C || row[stairCol + 1] !== row[stairCol]),
+        );
+      const horizStairRow =
+        toks.has('D') || toks.has('R') || stairColWide || grid.cells[r].filter((t) => t === 'ST').length >= 2;
       minH = horizStairRow ? 2150 : 3050;
       initH = horizStairRow ? 2250 : 3200;
       maxH = horizStairRow ? 2800 : 4400;
@@ -681,7 +742,9 @@ export function optimizeSpatialGrid(
     } else if (singleRow('R')) {
       minH = 1650; initH = 1850; maxH = 2800;
     } else if (singleRow('K')) {
-      minH = Math.min(minKAxis, 2200); initH = Math.max(2200, minH); maxH = 3500;
+      minH = p.footprintMode ? 1950 : Math.min(minKAxis, 2200);
+      initH = Math.max(2150, minH);
+      maxH = 3500;
     } else if (singleRow('S')) {
       minH = 1950; initH = 2150; maxH = 3500;
     } else if (singleRow('P2')) {
@@ -707,29 +770,91 @@ export function optimizeSpatialGrid(
     Math.min(1.72, dx0.reduce((s, v) => s + v, 0) / Math.max(1, dy0.reduce((s, v) => s + v, 0))),
   );
   const ratio = p.footprintM ? p.footprintM.widthM / p.footprintM.depthM : naturalRatio;
+  const capW = p.footprintM && p.footprintMode ? Math.floor((p.footprintM.widthM * 1000 - 200) / 50) * 50 : undefined;
+  const capH = p.footprintM && p.footprintMode ? Math.floor((p.footprintM.depthM * 1000 - 200) / 50) * 50 : undefined;
+  const fitMode = p.footprintMode === 'fit' && capW !== undefined && capH !== undefined;
+  const limitMode = p.footprintMode === 'limit' && capW !== undefined && capH !== undefined;
+  const effectiveArea = fitMode ? ((capW * capH) / 1e6) * 0.92 : p.areaM2;
   const targetGross = p.areaM2 * 1.11e6;
-  const targetW = Math.sqrt(targetGross * ratio);
-  const targetH = Math.sqrt(targetGross / ratio);
+  const targetW = fitMode ? capW : limitMode ? Math.min(capW, Math.sqrt(targetGross * ratio)) : Math.sqrt(targetGross * ratio);
+  const targetH = fitMode ? capH : limitMode ? Math.min(capH, Math.sqrt(targetGross / ratio)) : Math.sqrt(targetGross / ratio);
+
   const scaleVec = (vec: number[], lims: [number, number][], target: number) => {
     const sum = vec.reduce((s, v) => s + v, 0);
     const factor = sum > 0 ? target / sum : 1;
     return vec.map((v, i) => {
       const [lo, hi] = lims[i];
-      if (hi - lo <= 550) return v;
+      if (!fitMode && !limitMode && hi - lo <= 550) return v;
       return Math.max(lo, Math.min(hi, snap(v * factor)));
     });
   };
+  const projectExactSum = (vec: number[], lims: [number, number][], exactSum: number): number[] | undefined => {
+    const minSum = lims.reduce((s, [lo]) => s + lo, 0);
+    const maxSum = lims.reduce((s, [, hi]) => s + hi, 0);
+    if (minSum > exactSum || maxSum < exactSum) return undefined;
+    const out = scaleVec(vec, lims, exactSum);
+    let diff = exactSum - out.reduce((s, v) => s + v, 0);
+    let guard = 0;
+    while (diff !== 0 && guard < 400) {
+      guard++;
+      const dir = diff > 0 ? 50 : -50;
+      let moved = false;
+      // Distribute residual across entries with the largest remaining slack in that direction.
+      const order = out
+        .map((v, idx) => ({ idx, slack: dir > 0 ? lims[idx][1] - v : v - lims[idx][0] }))
+        .filter((e) => e.slack >= 50)
+        .sort((a, b) => b.slack - a.slack);
+      for (const { idx } of order) {
+        if (diff === 0) break;
+        out[idx] += dir;
+        diff -= dir;
+        moved = true;
+      }
+      if (!moved) break;
+    }
+    return diff === 0 ? out : undefined;
+  };
 
   const results = new Map<string, { cost: number; candidate: GridLayoutCandidate }>();
-  for (const scaleBias of [1.0, 0.94, 1.06]) {
-    let dx = scaleVec(dx0, colLimits, targetW * scaleBias);
-    let dy = scaleVec(dy0, rowLimits, targetH / scaleBias);
+  const biases = fitMode ? [1.0, 0.9, 1.1] : [1.0, 0.94, 1.06];
+  for (const scaleBias of biases) {
+    let dx: number[];
+    let dy: number[];
+    if (fitMode) {
+      const seedX = dx0.map((v, i) => (i % 2 === 0 ? v * scaleBias : v / scaleBias));
+      const seedY = dy0.map((v, i) => (i % 2 === 0 ? v / scaleBias : v * scaleBias));
+      const px = projectExactSum(seedX, colLimits, capW);
+      const py = projectExactSum(seedY, rowLimits, capH);
+      if (!px || !py) continue;
+      dx = px;
+      dy = py;
+    } else {
+      dx = scaleVec(dx0, colLimits, targetW * scaleBias);
+      dy = scaleVec(dy0, rowLimits, targetH / scaleBias);
+      if (limitMode) {
+        const sumX = dx.reduce((s, v) => s + v, 0);
+        const sumY = dy.reduce((s, v) => s + v, 0);
+        if (sumX > capW) {
+          const px = projectExactSum(dx, colLimits, capW);
+          if (!px) continue;
+          dx = px;
+        }
+        if (sumY > capH) {
+          const py = projectExactSum(dy, rowLimits, capH);
+          if (!py) continue;
+          dy = py;
+        }
+      }
+    }
 
     const evaluateAxes = (vx: number[], vy: number[]) => {
+      if (limitMode && (vx.reduce((s, v) => s + v, 0) > capW || vy.reduce((s, v) => s + v, 0) > capH)) {
+        return Infinity;
+      }
       const cand = compileSpatialGrid(grid, vx, vy, seed, match, graph, conceptId);
       if (!cand) return Infinity;
-      const cost = gridEnergy(cand, graph, p.areaM2, ratio, directives);
-      if (Number.isFinite(cost) && Math.abs(cand.estimate / p.areaM2 - 1) < 0.085) {
+      const cost = gridEnergy(cand, graph, effectiveArea, ratio, directives);
+      if (cost < 50000 && (fitMode || Math.abs(cand.estimate / p.areaM2 - 1) < 0.085)) {
         results.set(vx.join(',') + '|' + vy.join(','), { cost, candidate: cand });
       }
       return cost;
@@ -739,31 +864,69 @@ export function optimizeSpatialGrid(
     for (const step of [500, 250, 100, 50]) {
       for (let round = 0; round < 6; round++) {
         let improved = false;
-        for (let i = 0; i < C; i++) {
-          for (const delta of [-step, step]) {
-            const val = dx[i] + delta;
-            if (val < colLimits[i][0] || val > colLimits[i][1]) continue;
-            const nx = [...dx];
-            nx[i] = val;
-            const cVal = evaluateAxes(nx, dy);
-            if (cVal < bestCost) {
-              bestCost = cVal;
-              dx = nx;
-              improved = true;
+        if (fitMode) {
+          // Pairwise zero-sum moves keep sum(dx) === capW and sum(dy) === capH exact!
+          for (let i = 0; i < C; i++) {
+            for (let j = 0; j < C; j++) {
+              if (i === j) continue;
+              const vi = dx[i] + step;
+              const vj = dx[j] - step;
+              if (vi > colLimits[i][1] || vj < colLimits[j][0]) continue;
+              const nx = [...dx];
+              nx[i] = vi;
+              nx[j] = vj;
+              const cVal = evaluateAxes(nx, dy);
+              if (cVal < bestCost) {
+                bestCost = cVal;
+                dx = nx;
+                improved = true;
+              }
             }
           }
-        }
-        for (let j = 0; j < R; j++) {
-          for (const delta of [-step, step]) {
-            const val = dy[j] + delta;
-            if (val < rowLimits[j][0] || val > rowLimits[j][1]) continue;
-            const ny = [...dy];
-            ny[j] = val;
-            const cVal = evaluateAxes(dx, ny);
-            if (cVal < bestCost) {
-              bestCost = cVal;
-              dy = ny;
-              improved = true;
+          for (let i = 0; i < R; i++) {
+            for (let j = 0; j < R; j++) {
+              if (i === j) continue;
+              const vi = dy[i] + step;
+              const vj = dy[j] - step;
+              if (vi > rowLimits[i][1] || vj < rowLimits[j][0]) continue;
+              const ny = [...dy];
+              ny[i] = vi;
+              ny[j] = vj;
+              const cVal = evaluateAxes(dx, ny);
+              if (cVal < bestCost) {
+                bestCost = cVal;
+                dy = ny;
+                improved = true;
+              }
+            }
+          }
+        } else {
+          for (let i = 0; i < C; i++) {
+            for (const delta of [-step, step]) {
+              const val = dx[i] + delta;
+              if (val < colLimits[i][0] || val > colLimits[i][1]) continue;
+              const nx = [...dx];
+              nx[i] = val;
+              const cVal = evaluateAxes(nx, dy);
+              if (cVal < bestCost) {
+                bestCost = cVal;
+                dx = nx;
+                improved = true;
+              }
+            }
+          }
+          for (let j = 0; j < R; j++) {
+            for (const delta of [-step, step]) {
+              const val = dy[j] + delta;
+              if (val < rowLimits[j][0] || val > rowLimits[j][1]) continue;
+              const ny = [...dy];
+              ny[j] = val;
+              const cVal = evaluateAxes(dx, ny);
+              if (cVal < bestCost) {
+                bestCost = cVal;
+                dy = ny;
+                improved = true;
+              }
             }
           }
         }
@@ -966,6 +1129,13 @@ export function generateConceptBubbleGrids(
         ['A', 'R', s2, s2, 'L'],
         ['A', D, s2, s2, 'L'],
       ]);
+      // Compact 4×4 3-bedroom grid (ALL 3 bedrooms South-facing! Fits square/near-square custom footprints like 11×10m, 12×9m!):
+      push('service-poche', [
+        ['ST', 'L', 'L', K],
+        ['ST', 'L', 'L', 'S'],
+        [D, 'G', 'G', 'G'],
+        ['A', 'A', s1, s2],
+      ], false);
     } else {
       push('service-poche', [
         [s1, 'S', K, 'L'],
@@ -1007,24 +1177,76 @@ export function generateConceptBubbleGrids(
     ], false);
   }
 
-  // Narrow-Deep Machiya + Kahn Servant-Spine Bubble Grid (width/depth < 0.85):
-  if (detached && secondaries.length === 1 && p.bathrooms <= 2 && ratio < 0.85) {
+  // Narrow-Deep Machiya + Kahn Servant-Spine + 360° Ring-Core Bubble Grids (width/depth < 0.85, e.g. 6×15m, 7×15m, 8×12m):
+  if (secondaries.length === 1 && p.bathrooms <= 2 && ratio < 0.85) {
     const sec = secondaries[0];
     const southFront =
       graph.entryFacade === 'south' ||
       (graph.nodes.find((n) => n.id === 'A')?.preferredFacades?.includes('north') &&
         !graph.nodes.find((n) => n.id === 'A')?.preferredFacades?.includes('south'));
-    const deepSouthGrid: SpatialGrid = {
+    // Narrow-deep TRUE 360° Ring Loop around central public island pavilion P2 (fits 7m×15m, 7m×14m, 8m×12m cleanly!):
+    // Both bedrooms (B + A) sit side-by-side on South facade; North holds ST + L entry + K; Center wraps P2 in a 360° ring!
+    const deepRingNorth: SpatialGrid = {
       cells: [
-        ['A', 'A', D],
-        ['A', 'A', 'R'],
-        [sec, 'G', 'G'],
-        [sec, 'G', 'S'],
-        ['ST', 'L', K],
-        ['L', 'L', 'L'],
+        [detached ? 'ST' : 'L', 'L', 'L', K],
+        [detached ? 'ST' : 'L', 'L', 'L', 'L'],
+        ['L', 'L', 'L', 'L'],
+        ['L', 'P2', 'H', 'S'],
+        ['H', 'H', 'H', hasD ? 'D' : 'R'],
+        [sec, sec, 'A', 'A'],
       ],
     };
-    tagged.push({ concept: 'service-poche', grid: southFront ? deepSouthGrid : flipGridVertical(deepSouthGrid) });
+    tagged.push({ concept: 'island-core', grid: southFront ? flipGridVertical(deepRingNorth) : deepRingNorth });
+    const deepMedium5x3: SpatialGrid = {
+      cells: [
+        [detached ? 'ST' : 'L', 'L', K],
+        [detached ? 'ST' : 'L', 'L', 'L'],
+        ['S', 'L', 'L'],
+        ['G', 'G', hasD ? 'D' : 'R'],
+        [sec, 'A', 'A'],
+      ],
+    };
+    tagged.push({ concept: 'service-poche', grid: southFront ? flipGridVertical(deepMedium5x3) : deepMedium5x3 });
+    if (detached) {
+      const deepSouthGrid: SpatialGrid = {
+        cells: [
+          ['A', 'A', D],
+          ['A', 'A', 'R'],
+          [sec, 'G', 'G'],
+          [sec, 'G', 'S'],
+          ['ST', 'L', K],
+          ['L', 'L', 'L'],
+        ],
+      };
+      tagged.push({ concept: 'service-poche', grid: southFront ? deepSouthGrid : flipGridVertical(deepSouthGrid) });
+    }
+  } else if (secondaries.length === 2 && p.bathrooms <= 2 && ratio < 0.85) {
+    const [s1, s2] = secondaries;
+    // Narrow-deep 3-bedroom grid (fits 8×12m, 8×14m, 9×13m rectangular footprints cleanly!)
+    const deep3North: SpatialGrid = {
+      cells: [
+        [detached ? 'ST' : 'L', 'L', 'L', K],
+        [detached ? 'ST' : 'L', 'L', 'L', 'L'],
+        ['G', 'G', 'G', 'S'],
+        [s2, 'G', 'R', D],
+        [s1, 'G', 'A', 'A'],
+        [s1, 'G', 'A', 'A'],
+      ],
+    };
+    // Narrow-deep 3-bedroom grid (fits 8×12m, 8×14m, 9×13m rectangular footprints cleanly!)
+    // Use G at (2, 2) + (3, 0..2) with wide col 2 (>= 1850mm) so A opens cleanly onto G!
+    const deep3Compact: SpatialGrid = {
+      cells: [
+        [detached ? 'ST' : 'L', 'L', 'L', K],
+        [detached ? 'ST' : 'L', 'L', 'L', 'L'],
+        [s2, s2, 'G', 'S'],
+        ['G', 'G', 'G', D],
+        [s1, s1, 'A', 'A'],
+      ],
+    };
+    const southFront = graph.entryFacade === 'south';
+    tagged.push({ concept: 'service-poche', grid: southFront ? flipGridVertical(deep3Compact) : deep3Compact });
+    tagged.push({ concept: 'axial-gallery', grid: southFront ? flipGridVertical(deep3North) : deep3North });
   }
 
   // Order concepts by Layer 1 SpatialIntent preference so primaryConcept is explored first!

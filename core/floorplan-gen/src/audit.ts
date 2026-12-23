@@ -221,7 +221,7 @@ export function auditArchitecturalPlan(input: Evidence): ArchitecturalAudit {
         vertical ? [u[0] - 110, u[1] + midpoint] : [u[0] + midpoint, u[1] + 110],
         room.boundary,
       );
-      const line = (vertical ? 'x' : 'y') + insideLeft;
+      const line = (vertical ? 'x' : 'y') + Math.round(vertical ? u[0] : u[1]) + insideLeft;
       if (room.id === 'A' && !vertical && insideLeft && wall.thickness === 200) south = true;
       if (facades.has(line) || pane.spanMm[1] - pane.spanMm[0] < 800) fragmentedWindows++;
       facades.add(line);
@@ -389,12 +389,16 @@ export function auditArchitecturalPlan(input: Evidence): ArchitecturalAudit {
       neighborsOf('D').every((id) => id === 'A' || id === 'R') &&
       (direct('A', 'D') || (direct('A', 'R') && direct('R', 'D'))));
   // Flush rectangle check: rectangular prototypes (or explicit planShape === 'rectangular') MUST fill 100% of their bounding box!
-  const footprint =
-    (Math.max(...plan.walls.flatMap((w) => w.axis.map(([x]) => x))) *
-      Math.max(...plan.walls.flatMap((w) => w.axis.map(([, y]) => y)))) /
-    1e6;
-  const isRectangular = p.planShape === 'rectangular' || !a.affinity.includes('courtyard');
-  const shapeValid = !isRectangular || Math.abs(m.grossAreaM2 - footprint) < 1e-4;
+  const maxX = Math.max(...plan.walls.flatMap((w) => w.axis.map(([x]) => x)));
+  const maxY = Math.max(...plan.walls.flatMap((w) => w.axis.map(([, y]) => y)));
+  const footprint = (maxX * maxY) / 1e6;
+  const hasInteriorAtrium =
+    a.gardens.length > 0 &&
+    a.gardens.every((g) => g.outer.every(([x, y]) => x > 0 && x < maxX && y > 0 && y < maxY));
+  const isRectangular = p.planShape === 'rectangular' || (!a.affinity.includes('courtyard') && !hasInteriorAtrium);
+  const shapeValid =
+    !isRectangular ||
+    Math.abs(m.grossAreaM2 + (hasInteriorAtrium && p.planShape !== 'rectangular' ? m.courtyardAreaM2 : 0) - footprint) < 1e-4;
   // Intimacy gradient (#127): exterior entry door must never sit right beside a bedroom door.
   const openingMid = (openingId: string): [number, number] | undefined => {
     const o = plan.openings.find((v) => v.id === openingId);
@@ -435,9 +439,10 @@ export function auditArchitecturalPlan(input: Evidence): ArchitecturalAudit {
       && entryCenter[0] >= x - 50 && entryCenter[0] <= u + 50
       && entryCenter[1] >= y - 50 && entryCenter[1] <= v + 50;
     if (hostsEntry) return false;
-    // Count how many distinct sides of this box connect to other boxes of L (including corridorBoxes).
+    // Count how many distinct sides of this box connect to other open public boxes (L or open ring hall H).
     let sidesConnected = 0;
-    const others = allLBoxes.filter((o) => o !== box);
+    const openHallBoxes = a.rooms.filter((r) => r.role === 'hall').flatMap((r) => r.boxes);
+    const others = [...allLBoxes.filter((o) => o !== box), ...openHallBoxes];
     if (others.some(([ox, , ou, ov]) => ov === y && Math.min(u, ou) > Math.max(x, ox))) sidesConnected++;
     if (others.some(([ox, oy, ou]) => oy === v && Math.min(u, ou) > Math.max(x, ox))) sidesConnected++;
     if (others.some(([, oy, ou, ov]) => ou === x && Math.min(v, ov) > Math.max(y, oy))) sidesConnected++;

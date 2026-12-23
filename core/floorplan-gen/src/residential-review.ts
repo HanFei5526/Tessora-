@@ -336,12 +336,13 @@ export function traceHousehold(q: Input & { spatialConcept?: FloorPlanProposal['
     );
   };
 
-  // Signature architectural choreography path (true 360° closed ring loop around floating island, Z-meander, etc.)
+  // Signature architectural choreography path (true 360° closed ring loop around floating public core, Z-meander, etc.)
   if (ringHall && openPortals.length >= 2) {
     const p0: WingBox = [...openPortals[0].mid, ...openPortals[0].mid];
     const p1: WingBox = [...openPortals[1].mid, ...openPortals[1].mid];
-    const legL = bfs(p0, p1, hall);
-    const legH = bfs(p1, p0, ringHall);
+    const portalPad = (box: WingBox): WingBox => [box[0] - 180, box[1] - 180, box[2] + 180, box[3] + 180];
+    const legL = bfs(portalPad(p0), portalPad(p1), hall);
+    const legH = bfs(portalPad(p1), portalPad(p0), ringHall);
     if (legL.points.length && legH.points.length) {
       const closed = [...legL.points, ...legH.points, legL.points[0]];
       paths.push({ name: '环形洄游', points: closed, lengthMm: legL.lengthMm + legH.lengthMm });

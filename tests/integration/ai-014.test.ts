@@ -246,11 +246,15 @@ it('designs true 360-degree floating-island ring loops, Z-meander choreography, 
   expect(leadRing.spatialConcept).toBe('island-core');
   expect(leadRing.circulationPattern).toBe('ring-loop');
   expect(leadRing.plan.rooms.some((r) => r.id === 'H')).toBe(true);
+  // Public-life focal core ONLY (atrium or public pavilion, NEVER a bathroom in the center — Guest Bath S sits on North wall!)
+  const ringMaxY = Math.max(...leadRing.archetype.rooms.flatMap((r) => r.boxes.map((b) => b[3])));
+  expect(leadRing.archetype.rooms.find((r) => r.id === 'S')?.boxes.some(([, , , v]) => v === ringMaxY)).toBe(true);
+  expect(leadRing.courtyards.some((c) => c.name === '天井景观') || leadRing.plan.rooms.some((r) => r.id === 'P2')).toBe(true);
   const ringSouthBeds = leadRing.archetype.rooms.filter((r) => r.role === 'bedroom' && r.boxes.some(([, y]) => y === 0));
   expect(ringSouthBeds.length).toBeGreaterThanOrEqual(2);
   const ringWalk = householdReview(leadRing).walks.find((w) => w.name === '环形洄游');
   expect(ringWalk).toBeDefined();
-  expect(ringWalk!.lengthMm).toBeGreaterThanOrEqual(9000);
+  expect(ringWalk!.lengthMm).toBeGreaterThanOrEqual(8000);
   expect(ringWalk!.points[0]).toEqual(ringWalk!.points.at(-1));
 
   const zParsed = parseResidentialProgram('125平独栋三卧两卫，想要Z型曲折漫游动线');

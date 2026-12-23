@@ -7,7 +7,7 @@ const fields = (v, keys) => !!v && typeof v === 'object' && Object.getPrototypeO
 const id = v => typeof v === 'string' && /^[A-Za-z][\w-]{0,31}$/.test(v) && v !== 'exterior';
 const list = (v, max, check) => Array.isArray(v) && v.length <= max && Array.from(v).every(check);
 export const validFacade = v => facades.includes(v);
-const gridTokens = new Set(['L', 'G', 'H', 'A', 'B', 'C', 'F', 'W', 'K', 'S', 'D', 'R', 'T', 'ST', 'OUT']);
+const gridTokens = new Set(['L', 'G', 'H', 'A', 'B', 'C', 'F', 'W', 'K', 'S', 'D', 'R', 'T', 'P2', 'ST', 'OUT']);
 export function validSpatialGrid(g) {
   if (!fields(g, ['cells', 'colWeights', 'rowWeights']) || !Array.isArray(g.cells) || g.cells.length < 2 || g.cells.length > 6) return false;
   const rows = g.cells.length;

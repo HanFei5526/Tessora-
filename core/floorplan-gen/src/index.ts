@@ -138,8 +138,11 @@ function evaluate(
     grossAreaM2 = archetype.rooms.flatMap(r=>r.boxes).reduce((s,[x,y,u,v])=>s+(u-x)*(v-y),0)/1e6;
   }
   const { plan, details } = compilePlan(archetype, wide);
+  const maxX = Math.max(...plan.walls.flatMap((w) => w.axis.map(([x]) => x)));
+  const maxY = Math.max(...plan.walls.flatMap((w) => w.axis.map(([, y]) => y)));
   const courtyards: Courtyard[] = archetype.gardens.map((boundary) => {
-    return { name: '花园', boundary, areaM2: polygonArea(boundary) / 1e6 };
+    const isInterior = boundary.outer.every(([x, y]) => x > 0 && x < maxX && y > 0 && y < maxY);
+    return { name: isInterior ? '天井景观' : '花园', boundary, areaM2: polygonArea(boundary) / 1e6 };
   });
   const metrics = measurePlan(
     plan,

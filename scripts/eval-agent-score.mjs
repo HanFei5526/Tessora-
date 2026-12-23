@@ -1,7 +1,32 @@
 import { pathToFileURL } from 'node:url';
+import { performance } from 'node:perf_hooks';
 import { createServer } from 'vite';
 import { scenarios, aggregate, profiles, formula, worst } from './agent-benchmark.mjs';
 import { programResponse } from '../apps/api/copilot-gateway.mjs';
+import { createDeepSeekAdapter } from '../apps/api/deepseek.mjs';
+
+export function summarizeLiveRows(rows) {
+  const liveRows = rows.filter((r) => r.llmStatus);
+  if (!liveRows.length) return undefined;
+  const count = (status) => liveRows.filter((r) => r.llmStatus === status).length;
+  const direct = count('direct-pass');
+  const repaired = count('repaired-pass');
+  const fallback = count('local-fallback');
+  const errors = count('error');
+  const meanLatencyMs = Math.round(liveRows.reduce((s, r) => s + (r.latencyMs ?? 0), 0) / liveRows.length);
+  return {
+    cases: liveRows.length,
+    directPass: direct,
+    repairedPass: repaired,
+    localFallback: fallback,
+    errors,
+    directPassRate: direct / liveRows.length,
+    repairedPassRate: repaired / liveRows.length,
+    llmEffectivePassRate: (direct + repaired) / liveRows.length,
+    fallbackRate: (fallback + errors) / liveRows.length,
+    meanLatencyMs,
+  };
+}
 
 export async function withEngine(callback) {
   const server = await createServer({
@@ -25,21 +50,105 @@ export async function withEngine(callback) {
       }
       return cache.get(key);
     }
-    async function evaluate(split, profile, live) {
-      const rows = [];
-      for (const { id, group, text, program } of scenarios.filter((s) => s.split === split)) {
+    async function evaluate(split, profile, live, options = {}) {
+      const allSplit = scenarios.filter((s) => s.split === split);
+      const selected =
+        options.limit && options.limit < allSplit.length
+          ? allSplit.filter((_, idx) => Math.floor((idx * options.limit) / allSplit.length) !== Math.floor(((idx - 1) * options.limit) / allSplit.length)).slice(0, options.limit)
+          : allSplit;
+      const concurrency = Math.max(1, Math.min(12, Math.trunc(options.concurrency ?? (live ? 6 : 1)) || 1));
+      const maxRepairRetries = Math.max(0, Math.min(2, Math.trunc(options.maxRepairRetries ?? 1)));
+      const rows = new Array(selected.length);
+      let cursor = 0;
+
+      async function evaluateOne(item) {
+        const { id, group, text, program } = item;
         const cards = engine.selectRelevantKnowledgeCards(text, 3, profile.cards);
         const refs = engine.selectRelevantPrecedents(text, 4, profile.precedents);
         let spec = program;
-        if (live) {
-          const output = programResponse(
-            await live.floorplanProgram({ text }, AbortSignal.timeout(55000), profile),
-          );
-          if (output.status) throw Error('Live model requested clarification for case ' + id);
-          // Freeze the scenario brief. Only design guidance is a variable.
-          const { topologyGraph, spatialGrid, spatialIntent, preferredStrategy, designReasoning } = output;
-          spec = { ...program, topologyGraph, spatialGrid, spatialIntent, preferredStrategy, designReasoning };
+        let llmStatus;
+        let repairAttempts = 0;
+        let latencyMs;
+        let liveError;
+
+        function mergeGuidance(output) {
+          const next = { ...program };
+          if (output.spatialIntent) next.spatialIntent = output.spatialIntent;
+          if (output.spatialGrid) next.spatialGrid = output.spatialGrid;
+          if (output.preferredStrategy) next.preferredStrategy = output.preferredStrategy;
+          if (output.designReasoning) next.designReasoning = output.designReasoning;
+          if (output.topologyGraph) next.topologyGraph = output.topologyGraph;
+          return next;
         }
+
+        function checkLiveSpec(candidateSpec) {
+          const topo = candidateSpec.topologyGraph
+            ? engine.validateTopologyGraph(candidateSpec.topologyGraph, candidateSpec)
+            : { ok: false, issues: [{ code: 'topologyGraph', message: 'missing' }] };
+          if (!topo.ok) return { ok: false, topo, solved: null };
+          const solved = solve(candidateSpec);
+          return { ok: solved.choices.length > 0, topo, solved };
+        }
+
+        if (live) {
+          const t0 = performance.now();
+          try {
+            const raw = await live.floorplanProgram({ text }, AbortSignal.timeout(95000), profile);
+            const output = programResponse(raw);
+            if (output.status) throw Error('clarification');
+            let currentSpec = mergeGuidance(output);
+            let check = checkLiveSpec(currentSpec);
+            if (check.ok) {
+              spec = currentSpec;
+              llmStatus = 'direct-pass';
+            } else {
+              let repairedOk = false;
+              let prevProgram = output;
+              for (let attempt = 1; attempt <= maxRepairRetries; attempt++) {
+                if (!live.repairFloorplanProgram) break;
+                repairAttempts = attempt;
+                const diag = engine.formatRepairDiagnostics({
+                  topology: check.topo,
+                  feasibility: engine.checkProgramFeasibility(currentSpec),
+                  failed_rules:
+                    check.topo.ok && (!check.solved || !check.solved.choices.length)
+                      ? [{ rule: 'hard_audit' }, ...(check.solved?.rejected?.values() ?? [])]
+                      : [],
+                });
+                const fixedRaw = await live.repairFloorplanProgram(
+                  { text, previousProgram: prevProgram, diagnostics: diag, attempt },
+                  AbortSignal.timeout(60000),
+                );
+                const fixed = programResponse(fixedRaw);
+                if (fixed.status) break;
+                prevProgram = fixed;
+                currentSpec = mergeGuidance(fixed);
+                check = checkLiveSpec(currentSpec);
+                if (check.ok) {
+                  spec = currentSpec;
+                  llmStatus = 'repaired-pass';
+                  repairedOk = true;
+                  break;
+                }
+              }
+              if (!repairedOk) {
+                const { topologyGraph, spatialGrid, ...safeBase } = currentSpec;
+                spec = {
+                  ...safeBase,
+                  topologyGraph: engine.synthesizeProgramTopology(safeBase, undefined, safeBase.spatialIntent),
+                };
+                llmStatus = 'local-fallback';
+              }
+            }
+          } catch (err) {
+            liveError = err instanceof Error ? err.message : String(err);
+            spec = program;
+            llmStatus = 'error';
+          } finally {
+            latencyMs = Math.round(performance.now() - t0);
+          }
+        }
+
         const { choices, rejected } = solve(spec);
         const rank = ({ q, cost }) => {
           const affinity = cards.reduce(
@@ -88,11 +197,22 @@ export async function withEngine(callback) {
             : null,
           cardIds: cards.map((c) => c.id),
           precedentIds: refs.map((p) => p.id),
+          ...(llmStatus && { llmStatus, repairAttempts, latencyMs }),
+          ...(liveError && { liveError }),
           ...diagnostics,
           weaknesses: [...(error > 0.03 ? ['area'] : []), ...(ged > 0 ? ['ged'] : []), ...missing],
         };
-        rows.push({ ...row, score: aggregate([row]).score });
+        return { ...row, score: aggregate([row]).score };
       }
+
+      await Promise.all(
+        Array.from({ length: Math.min(concurrency, selected.length) }, async () => {
+          while (cursor < selected.length) {
+            const idx = cursor++;
+            rows[idx] = await evaluateOne(selected[idx]);
+          }
+        }),
+      );
       return rows;
     }
     return await callback(evaluate);
@@ -106,20 +226,29 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const flag = (key, fallback) => args.find((a) => a.startsWith('--' + key + '='))?.split('=')[1] ?? fallback;
   const split = flag('split', 'all'),
     profile = flag('profile', 'baseline');
+  const live = args.includes('--live');
+  const limit = Number(flag('limit', '0')) || undefined;
+  const concurrency = Number(flag('concurrency', live ? '6' : '1')) || 1;
+  const maxRepairRetries = Number(flag('repair-retries', '1'));
   if (!['dev', 'test', 'all'].includes(split) || !Object.hasOwn(profiles, profile))
     throw Error('Unknown split or profile');
+  if (live && !process.env.DEEPSEEK_API_KEY) throw Error('Live mode requires DEEPSEEK_API_KEY');
+  const adapter = live ? createDeepSeekAdapter(process.env.DEEPSEEK_API_KEY) : undefined;
   await withEngine(async (evaluate) => {
-    const report = { formula, profile };
+    const report = { mode: live ? 'live' : 'offline', formula, profile };
     for (const key of split === 'all' ? ['dev', 'test'] : [split]) {
-      const rows = await evaluate(key, profiles[profile]);
+      const rows = await evaluate(key, profiles[profile], adapter, { limit, concurrency, maxRepairRetries });
       report[key] = aggregate(rows);
+      const liveStats = summarizeLiveRows(rows);
+      if (liveStats) report[key + 'Live'] = liveStats;
       if (key === 'dev') report.worstDev = worst(rows);
     }
     if (args.includes('--json')) console.log(JSON.stringify(report));
     else {
-      console.log(profile, formula);
-      const { dev, test, worstDev } = report;
+      console.log(report.mode, profile, formula);
+      const { dev, test, devLive, testLive, worstDev } = report;
       console.table({ ...(dev && { Dev: dev }), ...(test && { Test: test }) });
+      if (devLive || testLive) console.table({ ...(devLive && { DevLive: devLive }), ...(testLive && { TestLive: testLive }) });
       if (worstDev) console.log('Lowest five Dev', JSON.stringify(worstDev, null, 2));
     }
   });

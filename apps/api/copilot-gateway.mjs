@@ -232,7 +232,7 @@ export function createCopilotGateway({
 
     const controller = new AbortController();
     const disconnect = () => controller.abort();
-    const timer = setTimeout(disconnect, floorplan ? 55000 : 12000);
+    const timer = setTimeout(disconnect, floorplan ? 95000 : 12000);
     res.once('close', disconnect);
     inFlight++;
     try {

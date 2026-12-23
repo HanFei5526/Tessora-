@@ -35,9 +35,13 @@ export function pointInRing(point: Point, ring: Ring): boolean {
   return inside;
 }
 
+function pointOnRing(point: Point, ring: Ring): boolean {
+  return ring.some((a, i) => onSegment(a, ring[(i + 1) % ring.length], point));
+}
+
 export function pointInPolygon(point: Point, polygon: Polygon): boolean {
   if (!pointInRing(point, polygon.outer)) return false;
-  return !polygon.holes.some(hole => pointInRing(point, hole));
+  return !polygon.holes.some(hole => pointInRing(point, hole) || pointOnRing(point, hole));
 }
 
 export function ringSignedArea(ring: Ring): number {
@@ -96,6 +100,66 @@ export function simpleRing(ring: Ring): boolean {
 export function ringCollision(a: Ring, b: Ring): boolean {
   return a.some((point, i) => b.some((other, j) =>
     segmentsIntersect(point, a[(i + 1) % a.length], other, b[(j + 1) % b.length])));
+}
+
+function segmentsProperlyCross(a: Point, b: Point, c: Point, d: Point): boolean {
+  const abc = orient(a, b, c);
+  const abd = orient(a, b, d);
+  const cda = orient(c, d, a);
+  const cdb = orient(c, d, b);
+  return ((abc > 0 && abd < 0) || (abc < 0 && abd > 0))
+    && ((cda > 0 && cdb < 0) || (cda < 0 && cdb > 0));
+}
+
+function interiorSamplePoint(poly: Polygon): Point | null {
+  const c = ringCentroid(poly.outer);
+  if (pointInPolygon(c, poly)) return c;
+  // Fallback for concave/holed polygons: test midpoints of interior chords between vertices.
+  const pts = poly.outer;
+  for (let i = 0; i < pts.length; i++) {
+    for (let j = i + 2; j < pts.length; j++) {
+      const mid: Point = [(pts[i][0] + pts[j][0]) / 2, (pts[i][1] + pts[j][1]) / 2];
+      if (pointInPolygon(mid, poly)) return mid;
+    }
+  }
+  return null;
+}
+
+/**
+ * Returns true iff two valid polygons share positive-area interior overlap
+ * (kissing along a shared clipped boundary edge or touching at a vertex is NOT an overlap).
+ */
+export function polygonsOverlap(a: Polygon, b: Polygon): boolean {
+  const ringsA = [a.outer, ...a.holes];
+  const ringsB = [b.outer, ...b.holes];
+  for (const ra of ringsA) {
+    for (let i = 0; i < ra.length; i++) {
+      const a0 = ra[i];
+      const a1 = ra[(i + 1) % ra.length];
+      if (pointInPolygon(a0, b)) return true;
+      const midA: Point = [(a0[0] + a1[0]) / 2, (a0[1] + a1[1]) / 2];
+      if (pointInPolygon(midA, b)) return true;
+      for (const rb of ringsB) {
+        for (let j = 0; j < rb.length; j++) {
+          if (segmentsProperlyCross(a0, a1, rb[j], rb[(j + 1) % rb.length])) return true;
+        }
+      }
+    }
+  }
+  for (const rb of ringsB) {
+    for (let j = 0; j < rb.length; j++) {
+      const b0 = rb[j];
+      const b1 = rb[(j + 1) % rb.length];
+      if (pointInPolygon(b0, a)) return true;
+      const midB: Point = [(b0[0] + b1[0]) / 2, (b0[1] + b1[1]) / 2];
+      if (pointInPolygon(midB, a)) return true;
+    }
+  }
+  const sampleA = interiorSamplePoint(a);
+  if (sampleA && pointInPolygon(sampleA, b)) return true;
+  const sampleB = interiorSamplePoint(b);
+  if (sampleB && pointInPolygon(sampleB, a)) return true;
+  return false;
 }
 
 export function validateNetPolygon(value: unknown, path: string): Issue[] {

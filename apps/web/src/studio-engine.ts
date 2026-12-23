@@ -1,7 +1,7 @@
 import type { PatternLayoutView } from './pattern-model';
 import { createStudioAdapter, studioPolicy } from '@tessora/geometry-adapter';
 import { createStraightCoverageEngine } from '@tessora/geometry';
-import { createSpatialEngine, deriveRoomBoundary, pointInPolygon } from '@tessora/spatial';
+import { clipOverlappingRooms, createSpatialEngine, deriveRoomBoundary, pointInPolygon } from '@tessora/spatial';
 import type { DoorwayFloorTarget } from '@tessora/spatial';
 import { doorwaySeedOffsets, evaluateLayout, evaluateGridContinuity, metricIds, searchZone, surfaceArea } from '@tessora/design';
 import type { EvaluationContext } from '@tessora/design';
@@ -63,6 +63,16 @@ export async function findTilingRoomIds(plan: FloorPlan, boundary: Polygon): Pro
   return plan.rooms.filter(room => surfaceArea(requireResult(adapter.boolean({
     policyId: studioPolicy, operation: 'intersection', subject: [room.boundary, ...plan.connections.filter(conn => conn.rooms.includes(room.id)).map(conn => conn.threshold)], clip: [boundary],
   }))) > 0.1).map(room => room.id);
+}
+
+export async function resolvePlanRoomConflicts(
+  plan: FloorPlan,
+  revision: string,
+  makeId: () => string,
+  priorityRoomId?: string,
+) {
+  const adapter = await studioAdapter();
+  return requireResult(clipOverlappingRooms(plan, adapter, studioPolicy, { revision, makeId, priorityRoomId }));
 }
 
 export async function runZoneStudio(

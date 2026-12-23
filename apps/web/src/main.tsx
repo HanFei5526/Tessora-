@@ -43,7 +43,7 @@ import type { CanvasToolMode, DoorDragTarget, ShapeSelection, UnderlayConfig } f
 import { pointAtLength } from './snap';
 import type { SnapOptions } from './snap';
 import { runZoneStudio, findTilingRoomIds } from './studio-client';
-import type { StudioResult } from './studio-engine';
+import { resolvePlanRoomConflicts, type StudioResult } from './studio-engine';
 import { FloorPlanPanel } from './floorplan-panel';
 import { dragSharedWall, generatedDraft } from './floorplan-edit';
 import { openFixture, workspaceReducer } from './workspace';
@@ -648,9 +648,21 @@ function Workbench() {
     } else if (kind === 'net-rect' || kind === 'net-poly') {
       const id = newLocalId();
       const nextRoom = { id, name: `净房间 ${draft.plan.rooms.length + 1}`, boundary: checked.value };
-      const nextPlan = { ...nextPlanBase, rooms: [...nextPlanBase.rooms, nextRoom] };
+      let nextPlan: FloorPlan = { ...nextPlanBase, rooms: [...nextPlanBase.rooms, nextRoom] };
+      let clippedMsg = '已创建净边界房间。';
+      if (detectPlanConflicts(nextPlan).some(item => item.code === 'room-overlap')) {
+        try {
+          const resolved = await resolvePlanRoomConflicts(nextPlan, newLocalId(), newLocalId, id);
+          nextPlan = resolved.plan;
+          if (resolved.clippedRoomIds.length || resolved.removedRoomIds.length) {
+            clippedMsg = '已创建净边界房间，并通过布尔裁切自动消除重叠区域。';
+          }
+        } catch {
+          clippedMsg = '已创建净边界房间（存在重叠，可点击「布尔裁切消除重叠」处理）。';
+        }
+      }
       applyPlanChange(nextPlan, id);
-      setStatus('已创建净边界房间。');
+      setStatus(clippedMsg);
     } else if (kind === 'zone-rect' || kind === 'zone-poly') {
       const request = ++serial.current;
       setBusy(true);
@@ -1774,6 +1786,24 @@ function Workbench() {
             <div className="conflict-box" role="alert">
               <strong>空间冲突提示</strong>
               <ul>{conflicts.map((item, i) => <li key={i}>{item.message}</li>)}</ul>
+              {conflicts.some(item => item.code === 'room-overlap') && (
+                <button
+                  type="button"
+                  style={{ marginTop: 8 }}
+                  onClick={async () => {
+                    try {
+                      const focusId = selection?.kind === 'room' ? selection.id : undefined;
+                      const resolved = await resolvePlanRoomConflicts(draft.plan, newLocalId(), newLocalId, focusId);
+                      applyPlanChange(resolved.plan, focusId);
+                      setStatus('已通过布尔裁切消除房间重叠。');
+                    } catch (error) {
+                      setStatus('布尔裁切失败：' + (error instanceof Error ? error.message : '请重试'));
+                    }
+                  }}
+                >
+                  布尔裁切消除重叠
+                </button>
+              )}
             </div>
           )}
 
@@ -1799,6 +1829,19 @@ function Workbench() {
                 makeId={newLocalId}
                 onError={setStatus}
                 onApply={(nextPlan, roomId) => {
+                  if (detectPlanConflicts(nextPlan).some(item => item.code === 'room-overlap')) {
+                    void resolvePlanRoomConflicts(nextPlan, newLocalId(), newLocalId, roomId)
+                      .then(resolved => {
+                        applyPlanChange(resolved.plan, roomId);
+                        switchCanvasTool('select');
+                        setStatus('已通过布尔裁切自动消除房间重叠。');
+                      })
+                      .catch(() => {
+                        applyPlanChange(nextPlan, roomId);
+                        switchCanvasTool('select');
+                      });
+                    return;
+                  }
                   applyPlanChange(nextPlan, roomId);
                   switchCanvasTool('select');
                 }}

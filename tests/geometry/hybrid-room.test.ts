@@ -311,3 +311,96 @@ it('does not close a clearly open partition gap', async () => {
   const walls = segments.map((axis,index) => ({id:'open-'+index,axis,thickness:200}));
   expect(recognizeWallRooms({...empty,rooms:[],walls,openings:[],connections:[]},'r',makeSeqId()).rooms).toHaveLength(1);
 });
+
+describe('boolean clipping for enclosed wall islands and overlapping rooms', () => {
+  it('boolean-subtracts an interior island wall loop as a hole when surrounding divider walls are removed', async () => {
+    const { recognizeWallRooms, removeWall, pointInPolygon } = await import('@tessora/spatial');
+    const { clearRectangles } = await import('@tessora/floorplan-gen');
+    // Outer 10m×8m hall with an interior 2m×2m courtyard island (center 4000..6000 × 3000..5000)
+    // initially bridged by a divider wall from the island to the outer wall.
+    const walls = [
+      { id: 'o-s', axis: [[0, 0], [10000, 0]] as const, thickness: 200 },
+      { id: 'o-e', axis: [[10000, 0], [10000, 8000]] as const, thickness: 200 },
+      { id: 'o-n', axis: [[10000, 8000], [0, 8000]] as const, thickness: 200 },
+      { id: 'o-w', axis: [[0, 8000], [0, 0]] as const, thickness: 200 },
+      { id: 'i-s', axis: [[4000, 3000], [6000, 3000]] as const, thickness: 200 },
+      { id: 'i-e', axis: [[6000, 3000], [6000, 5000]] as const, thickness: 200 },
+      { id: 'i-n', axis: [[6000, 5000], [4000, 5000]] as const, thickness: 200 },
+      { id: 'i-w', axis: [[4000, 5000], [4000, 3000]] as const, thickness: 200 },
+      { id: 'bridge', axis: [[6000, 4000], [10000, 4000]] as const, thickness: 120 },
+    ];
+    const initial = recognizeWallRooms({ ...empty, rooms: [], walls, openings: [], connections: [] }, 'r0', makeSeqId('init'));
+    const afterRemove = requireValue(removeWall(initial, 'bridge', 'r1', makeSeqId('rm')));
+    expect(afterRemove.rooms).toHaveLength(2);
+    expect(detectPlanConflicts(afterRemove)).toEqual([]);
+
+    const sorted = [...afterRemove.rooms].sort((a, b) => polygonArea(b.boundary) - polygonArea(a.boundary));
+    const [ringRoom, islandRoom] = sorted;
+    // Outer ring room has the exact outer-wall envelope of the island subtracted as a hole (3900..6100 × 2900..5100).
+    expect(ringRoom.boundary.holes).toHaveLength(1);
+    expect(islandRoom.boundary.holes).toHaveLength(0);
+    expect(pointInPolygon([5000, 4000], ringRoom.boundary)).toBe(false);
+    expect(pointInPolygon([5000, 4000], islandRoom.boundary)).toBe(true);
+    expect(pointInPolygon([1500, 4000], ringRoom.boundary)).toBe(true);
+    // Exact areas: outer net 9.8×7.8=76.44 m² minus island outer envelope 2.2×2.2=4.84 m² => 71.60 m²; island net 1.8×1.8=3.24 m².
+    expect(polygonArea(ringRoom.boundary) / 1e6).toBeCloseTo(71.6, 2);
+    expect(polygonArea(islandRoom.boundary) / 1e6).toBeCloseTo(3.24, 2);
+
+    // clearRectangles on the holed ring room never places its largest rectangle center inside the courtyard hole.
+    const rects = clearRectangles(ringRoom.boundary).sort((a, b) => b.w * b.h - a.w * a.h);
+    expect(rects.length).toBeGreaterThan(0);
+    const topCenter: [number, number] = [rects[0].x + rects[0].w / 2, rects[0].y + rects[0].h / 2];
+    expect(pointInPolygon(topCenter, ringRoom.boundary)).toBe(true);
+
+    // Updating an inner island wall thickness keeps the outer ring room's hole synced with zero conflicts.
+    const westIslandWall = afterRemove.walls.find(w => w.axis[0][0] === 4000 && w.axis[1][0] === 4000)!;
+    const thickened = requireValue(updateWallProperties(afterRemove, westIslandWall.id, { thickness: 400 }, 'r2'));
+    expect(detectPlanConflicts(thickened)).toEqual([]);
+    const ringAfter = thickened.rooms.find(r => r.id === ringRoom.id)!;
+    expect(polygonArea(ringAfter.boundary) / 1e6).toBeLessThan(71.6);
+  });
+
+  it('resolves partial overlap, containment, and split conflicts via Clipper2 boolean difference with zero residual conflicts', async () => {
+    const { clipOverlappingRooms, pointInPolygon } = await import('@tessora/spatial');
+    const { createSpikeAdapter, spikePolicy } = await import('@tessora/geometry-adapter/experimental');
+    const adapter = await createSpikeAdapter();
+
+    // 1) Partial overlap between two net rooms -> trimmed cleanly with shared border (zero conflict).
+    const partialPlan: FloorPlan = {
+      ...empty,
+      rooms: [
+        { id: 'a', name: '房间 A', boundary: { outer: [[0, 0], [3000, 0], [3000, 3000], [0, 3000]], holes: [] } },
+        { id: 'b', name: '房间 B', boundary: { outer: [[2000, 0], [5000, 0], [5000, 3000], [2000, 3000]], holes: [] } },
+      ],
+    };
+    expect(detectPlanConflicts(partialPlan)).toHaveLength(1);
+    const partialRes = requireValue(clipOverlappingRooms(partialPlan, adapter, spikePolicy, {
+      priorityRoomId: 'b', revision: 'clip-1', makeId: makeSeqId('c1'),
+    }));
+    expect(partialRes.clippedRoomIds).toEqual(['a']);
+    expect(detectPlanConflicts(partialRes.plan)).toEqual([]);
+    expect(polygonArea(partialRes.plan.rooms.find(r => r.id === 'a')!.boundary) / 1e6).toBeCloseTo(6, 2);
+    expect(polygonArea(partialRes.plan.rooms.find(r => r.id === 'b')!.boundary) / 1e6).toBeCloseTo(9, 2);
+
+    // 2) Containment (small room inside large room without priority) -> small room punches a hole in large room!
+    const nestedPlan: FloorPlan = {
+      ...empty,
+      rooms: [
+        { id: 'hall', name: '大厅', boundary: { outer: [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], holes: [] } },
+        { id: 'atrium', name: '天井', boundary: { outer: [[3000, 2000], [5000, 2000], [5000, 4000], [3000, 4000]], holes: [] } },
+      ],
+    };
+    expect(detectPlanConflicts(nestedPlan)).toHaveLength(1);
+    const nestedRes = requireValue(clipOverlappingRooms(nestedPlan, adapter, spikePolicy, {
+      revision: 'clip-2', makeId: makeSeqId('c2'),
+    }));
+    expect(detectPlanConflicts(nestedRes.plan)).toEqual([]);
+    const hall = nestedRes.plan.rooms.find(r => r.id === 'hall')!;
+    const atrium = nestedRes.plan.rooms.find(r => r.id === 'atrium')!;
+    expect(hall.boundary.holes).toHaveLength(1);
+    expect(polygonArea(hall.boundary) / 1e6).toBeCloseTo(44, 2);
+    expect(polygonArea(atrium.boundary) / 1e6).toBeCloseTo(4, 2);
+    expect(pointInPolygon([4000, 3000], hall.boundary)).toBe(false);
+    expect(pointInPolygon([4000, 3000], atrium.boundary)).toBe(true);
+  });
+});

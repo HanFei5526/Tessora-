@@ -2,7 +2,7 @@ import type {
   FloorPlan, Id, Opening, Point, Polygon, Ring, Room, SpatialConnection, ValidationResult, Wall, WallWindow,
 } from '@tessora/contracts';
 import {
-  ensureCCW, pointInPolygon, polygonArea, ringCollision, ringCentroid, ringSignedArea, validateNetPolygon,
+  ensureCCW, pointInPolygon, pointInRing, polygonArea, polygonsOverlap, ringCollision, ringCentroid, ringSignedArea, validateNetPolygon,
 } from './polygon';
 import { extractWallLoops, planarizeWalls, pointsClose, roundCoord, roundPoint } from './wall-network';
 
@@ -278,6 +278,88 @@ export function updateRectangularRoom(
   return { ok: true, value: { ...plan, revision, rooms, walls, openings, connections } };
 }
 
+export function outerWallEnvelope(room: Room, walls: readonly Wall[]): Ring | null {
+  if (!room.wallBoundary) return null;
+  if (room.wallBoundary.kind === 'rectangular-wall-axes') {
+    const [south, east, north, west] = room.wallBoundary.wallIds.map(id => walls.find(wall => wall.id === id));
+    if (!south || !east || !north || !west) return null;
+    const x = south.axis[0][0] - west.thickness / 2;
+    const y = south.axis[0][1] - south.thickness / 2;
+    const right = south.axis[1][0] + east.thickness / 2;
+    const top = east.axis[1][1] + north.thickness / 2;
+    if (right <= x || top <= y) return null;
+    return [roundPoint([x, y]), roundPoint([right, y]), roundPoint([right, top]), roundPoint([x, top])];
+  }
+  const resolved = room.wallBoundary.wallIds.map(id => walls.find(wall => wall.id === id));
+  if (resolved.length < 3 || resolved.some(wall => !wall)) return null;
+  const loopWalls = resolved as Wall[];
+  if (loopWalls.some(wall => !Number.isFinite(wall.thickness) || wall.thickness <= 0)) return null;
+  const chained = chainWallLoop(loopWalls);
+  if (!chained) return null;
+  const offsets = chained.orderedWalls.map(wall => wall.thickness / 2);
+  const outward = offsetAxisLoop(chained.points, offsets, -1);
+  return outward ? ensureCCW(outward) : null;
+}
+
+function ringStrictlyInside(inner: Ring, outer: Ring): boolean {
+  return inner.length >= 3
+    && inner.every(pt => pointInRing(pt, outer))
+    && !ringCollision(inner, outer);
+}
+
+/**
+ * Boolean-subtracts enclosed wall-loop island rooms (e.g. interior courtyard atriums or floating service pods)
+ * from their directly enclosing wall room as exact wall-outer-face polygon holes.
+ */
+function applyContainedWallIslandHoles(wallRooms: readonly Room[], walls: readonly Wall[]): Room[] {
+  if (wallRooms.length < 2) return [...wallRooms];
+  const envelopes = new Map<Id, Ring>();
+  const outerAreas = new Map<Id, number>();
+  for (const room of wallRooms) {
+    outerAreas.set(room.id, Math.abs(ringSignedArea(room.boundary.outer)));
+    const env = outerWallEnvelope(room, walls);
+    if (env) envelopes.set(room.id, env);
+  }
+
+  // Build containment relation: inner is contained in outer if inner's outer-wall envelope lies strictly inside outer's net ring.
+  const containedBy = new Map<Id, Id[]>();
+  for (const outer of wallRooms) {
+    const outerArea = outerAreas.get(outer.id) ?? 0;
+    const children: Id[] = [];
+    for (const inner of wallRooms) {
+      if (inner.id === outer.id) continue;
+      if ((outerAreas.get(inner.id) ?? 0) >= outerArea) continue;
+      const env = envelopes.get(inner.id);
+      if (env && ringStrictlyInside(env, outer.boundary.outer)) {
+        children.push(inner.id);
+      }
+    }
+    containedBy.set(outer.id, children);
+  }
+
+  return wallRooms.map(room => {
+    const allChildren = containedBy.get(room.id) ?? [];
+    // Keep only direct island children (exclude grandchildren already subtracted from an intermediate child).
+    const directChildren = allChildren.filter(childId =>
+      !allChildren.some(otherId => otherId !== childId && (containedBy.get(otherId) ?? []).includes(childId)));
+    const islandHoles: Ring[] = [];
+    for (const childId of directChildren) {
+      const env = envelopes.get(childId);
+      if (!env) continue;
+      if (islandHoles.some(existing => ringCollision(existing, env) || pointInRing(env[0], existing) || pointInRing(existing[0], env))) {
+        continue;
+      }
+      islandHoles.push(env);
+    }
+    if (islandHoles.length === 0) return room;
+    const candidate: Polygon = { outer: room.boundary.outer, holes: islandHoles };
+    if (validateNetPolygon(candidate, 'room.boundary').length === 0 && polygonArea(candidate) > 0) {
+      return { ...room, boundary: candidate };
+    }
+    return room;
+  });
+}
+
 function matchPreviousRoom(
   centroid: Point,
   wallIds: readonly Id[],
@@ -327,7 +409,7 @@ function rebuildWallRooms(
     const candidate: Room = {
       id: matched?.id ?? makeId(),
       ...(matched?.name ? { name: matched.name } : {}),
-      boundary: { outer: loop.axisPolygon, holes: matched?.boundary.holes ?? [] },
+      boundary: { outer: loop.axisPolygon, holes: [] },
       wallBoundary: { kind: 'wall-loop', wallIds: loop.wallIds },
     };
     const derived = deriveRoomBoundary(candidate, walls);
@@ -336,10 +418,11 @@ function rebuildWallRooms(
     }
   }
 
+  const clippedWallRooms = applyContainedWallIslandHoles(nextWallRooms, walls);
   const nextPlan: FloorPlan = {
     ...plan,
     revision,
-    rooms: [...netRooms, ...nextWallRooms],
+    rooms: [...netRooms, ...clippedWallRooms],
     walls,
     openings,
     connections: [],
@@ -456,12 +539,15 @@ export function updateWallProperties(
       nextRooms.push(room);
       continue;
     }
-    const derived = deriveRoomBoundary(room, nextWalls);
+    const derived = deriveRoomBoundary({ ...room, boundary: { ...room.boundary, holes: [] } }, nextWalls);
     if (!derived.ok) return derived;
     nextRooms.push({ ...room, boundary: derived.value });
   }
+  const wallOnly = nextRooms.filter(r => Boolean(r.wallBoundary));
+  const clippedWallMap = new Map(applyContainedWallIslandHoles(wallOnly, nextWalls).map(r => [r.id, r]));
+  const syncedRooms = nextRooms.map(r => clippedWallMap.get(r.id) ?? r);
 
-  const nextPlan: FloorPlan = { ...plan, revision, rooms: nextRooms, walls: nextWalls, openings: nextOpenings, connections: [] };
+  const nextPlan: FloorPlan = { ...plan, revision, rooms: syncedRooms, walls: nextWalls, openings: nextOpenings, connections: [] };
   return { ok: true, value: { ...nextPlan, connections: recomputeConnections(nextPlan) } };
 }
 
@@ -583,10 +669,7 @@ export function detectPlanConflicts(plan: FloorPlan): readonly PlanIssue[] {
     for (let j = i + 1; j < plan.rooms.length; j++) {
       const a = plan.rooms[i];
       const b = plan.rooms[j];
-      const edgesCross = ringCollision(a.boundary.outer, b.boundary.outer);
-      const aInB = a.boundary.outer.some(pt => pointInPolygon(pt, b.boundary));
-      const bInA = b.boundary.outer.some(pt => pointInPolygon(pt, a.boundary));
-      if (edgesCross || aInB || bInA) {
+      if (polygonsOverlap(a.boundary, b.boundary)) {
         conflicts.push({
           code: 'room-overlap',
           message: `房间「${a.name ?? a.id}」与「${b.name ?? b.id}」存在空间重叠或边界冲突。`,

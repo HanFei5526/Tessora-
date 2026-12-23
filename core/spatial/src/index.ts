@@ -1,10 +1,10 @@
 import type {
-  DomainInput, EffectiveTilingDomain, EngineResult, FloorPlan, MultiPolygon, Polygon, ValidationResult,
+  DomainInput, EffectiveTilingDomain, EngineResult, FloorPlan, Id, MultiPolygon, Polygon, Room, ValidationResult,
 } from '@tessora/contracts';
 import type { GeometryAdapter } from '@tessora/geometry-adapter';
 import { validateNetFloorPlan } from './validation';
-import { validateNetPolygon } from './polygon';
-import { deriveRoomBoundary } from './hybrid';
+import { polygonArea, polygonsOverlap, validateNetPolygon } from './polygon';
+import { deriveRoomBoundary, outerWallEnvelope, recomputeConnections } from './hybrid';
 import { wallPieces } from './wall-footprints';
 export { wallPieces } from './wall-footprints';
 export { validateNetFloorPlan } from './validation';
@@ -171,12 +171,146 @@ export function createSpatialEngine(adapter: GeometryAdapter): SpatialEngine {
   };
 }
 
+export interface ClipOverlappingRoomsOptions {
+  readonly priorityRoomId?: Id;
+  readonly revision: string;
+  readonly makeId: () => string;
+}
+
+export interface ClipOverlappingRoomsResult {
+  readonly plan: FloorPlan;
+  readonly clippedRoomIds: readonly Id[];
+  readonly removedRoomIds: readonly Id[];
+  readonly splitRoomIds: readonly Id[];
+}
+
+function sameRingCoords(a: readonly (readonly [number, number])[], b: readonly (readonly [number, number])[]): boolean {
+  if (a.length !== b.length) return false;
+  return a.every(([ax, ay]) => b.some(([bx, by]) => Math.hypot(ax - bx, ay - by) <= 0.5));
+}
+
+/**
+ * Resolves room-overlap conflicts via exact boolean difference (subject \ clip).
+ * - If priorityRoomId is provided, that room acts as the cutter against overlapping rooms.
+ * - Otherwise, for each overlapping pair, the smaller (or wall-backed) room cuts out of the larger room
+ *   so interior islands become exact holes rather than erasing the smaller room.
+ */
+export function clipOverlappingRooms(
+  plan: FloorPlan,
+  adapter: GeometryAdapter,
+  policyId: string,
+  options: ClipOverlappingRoomsOptions,
+): EngineResult<ClipOverlappingRoomsResult> {
+  const rooms: Room[] = plan.rooms.map(r => ({ ...r }));
+  const clippedSet = new Set<Id>();
+  const removedSet = new Set<Id>();
+  const splitSet = new Set<Id>();
+
+  const clipPolyFor = (room: Room): Polygon => {
+    if (room.wallBoundary) {
+      const env = outerWallEnvelope(room, plan.walls);
+      if (env) return { outer: env, holes: [] };
+    }
+    return room.boundary;
+  };
+
+  const chooseVictimIndex = (i: number, j: number): { keeperIdx: number; victimIdx: number } => {
+    const a = rooms[i];
+    const b = rooms[j];
+    if (options.priorityRoomId) {
+      if (a.id === options.priorityRoomId) return { keeperIdx: i, victimIdx: j };
+      if (b.id === options.priorityRoomId) return { keeperIdx: j, victimIdx: i };
+    }
+    // Prefer preserving the smaller room (e.g. interior island) and cutting it out of the larger enclosing room.
+    const areaA = polygonArea(a.boundary);
+    const areaB = polygonArea(b.boundary);
+    if (Math.abs(areaA - areaB) > 100) {
+      return areaA < areaB ? { keeperIdx: i, victimIdx: j } : { keeperIdx: j, victimIdx: i };
+    }
+    if (Boolean(a.wallBoundary) !== Boolean(b.wallBoundary)) {
+      return a.wallBoundary ? { keeperIdx: i, victimIdx: j } : { keeperIdx: j, victimIdx: i };
+    }
+    return { keeperIdx: j, victimIdx: i };
+  };
+
+  let guard = 0;
+  let changed = true;
+  while (changed && guard < 64) {
+    changed = false;
+    guard++;
+    outer: for (let i = 0; i < rooms.length; i++) {
+      for (let j = i + 1; j < rooms.length; j++) {
+        if (!polygonsOverlap(rooms[i].boundary, rooms[j].boundary)) continue;
+        const { keeperIdx, victimIdx } = chooseVictimIndex(i, j);
+        const keeper = rooms[keeperIdx];
+        const victim = rooms[victimIdx];
+        const diff = adapter.boolean({
+          policyId,
+          operation: 'difference',
+          subject: [victim.boundary],
+          clip: [clipPolyFor(keeper)],
+        });
+        if (!diff.ok) return diff;
+
+        const validPieces = diff.value
+          .filter(poly => polygonArea(poly) > 100 && validateNetPolygon(poly, 'room.boundary').length === 0)
+          .sort((u, v) => polygonArea(v) - polygonArea(u));
+
+        if (validPieces.length === 0) {
+          rooms.splice(victimIdx, 1);
+          removedSet.add(victim.id);
+        } else {
+          const primary = validPieces[0];
+          const outerUnchanged = sameRingCoords(primary.outer, victim.boundary.outer);
+          const updatedVictim: Room = {
+            id: victim.id,
+            ...(victim.name ? { name: victim.name } : {}),
+            ...(victim.wallBoundary && outerUnchanged ? { wallBoundary: victim.wallBoundary } : {}),
+            boundary: primary,
+          };
+          rooms[victimIdx] = updatedVictim;
+          clippedSet.add(victim.id);
+          if (validPieces.length > 1) {
+            for (let k = 1; k < validPieces.length; k++) {
+              const splitId = options.makeId();
+              rooms.push({
+                id: splitId,
+                ...(victim.name ? { name: `${victim.name}（分块 ${k + 1}）` } : {}),
+                boundary: validPieces[k],
+              });
+              splitSet.add(splitId);
+            }
+          }
+        }
+        changed = true;
+        break outer;
+      }
+    }
+  }
+
+  const nextPlan: FloorPlan = {
+    ...plan,
+    revision: options.revision,
+    rooms,
+    connections: [],
+  };
+  return {
+    ok: true,
+    value: {
+      plan: { ...nextPlan, connections: recomputeConnections(nextPlan) },
+      clippedRoomIds: [...clippedSet],
+      removedRoomIds: [...removedSet],
+      splitRoomIds: [...splitSet],
+    },
+  };
+}
+
 export {
   recognizeWallRooms, addWallSegment, convertRoomMode, createWallLoopRoom, deriveRoomBoundary, detectPlanConflicts,
-  openingFootprint, placeOpening, recomputeConnections, rectangle, removeOpening, removeWall, updateRectangularRoom, updateWallProperties,
+  openingFootprint, outerWallEnvelope, placeOpening, recomputeConnections, rectangle, removeOpening, removeWall, updateRectangularRoom, updateWallProperties,
 } from './hybrid';
 export type { PlanIssue, RectangularRoomInput } from './hybrid';
 export { extractWallLoops, planarizeWalls } from './wall-network';
-export { ensureCCW, pointInPolygon, polygonArea, ringCentroid, segmentsIntersect, validateNetPolygon } from './polygon';
+export { ensureCCW, pointInPolygon, polygonArea, polygonsOverlap, ringCentroid, segmentsIntersect, validateNetPolygon } from './polygon';
 export { doorwayFloorTargets } from './doorway';
 export type { DoorwayFloorTarget } from './doorway';

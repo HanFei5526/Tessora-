@@ -13,7 +13,8 @@ import { mayCollide, onCorridorBoundary, sweep } from './compiler';
 // Orthogonal net polygons. Grow a horizontal interval over consecutive
 // strips only while all its cells remain inside, including at wall steps.
 export function clearRectangles(polygon: Polygon) {
-  const coords = (axis: number) => [...new Set(polygon.outer.map((p) => p[axis]))].sort((a, b) => a - b);
+  const coords = (axis: number) =>
+    [...new Set([polygon.outer, ...polygon.holes].flatMap((ring) => ring.map((p) => p[axis])))].sort((a, b) => a - b);
   const xs = coords(0),
     ys = coords(1);
   const rectangles = [];

@@ -2,6 +2,7 @@ export { validSpatialIntent } from './topology-runtime.mjs';
 import { realLayerConfig } from './knowledge-runtime.mjs';
 import type {
   AxiomMatchPlan,
+  CirculationPatternId,
   RealLayerDirectives,
   ResidentialProgram,
   SpatialConceptId,
@@ -11,6 +12,8 @@ import type {
 export interface SpatialConceptSpec {
   readonly id: SpatialConceptId;
   readonly label: string;
+  readonly circulationPattern: CirculationPatternId;
+  readonly circulationLabel: string;
   readonly tagline: string;
   readonly coreStyle: SpatialIntent['preferredCoreStyle'];
   readonly thresholdPrivacy: SpatialIntent['thresholdPrivacy'];
@@ -20,32 +23,100 @@ export interface SpatialConceptSpec {
   readonly precedents: readonly string[];
 }
 
+export const circulationPatternCatalog: Readonly<
+  Record<
+    CirculationPatternId,
+    {
+      readonly id: CirculationPatternId;
+      readonly label: string;
+      readonly walkName: string;
+      readonly concept: SpatialConceptId;
+      readonly summary: string;
+    }
+  >
+> = {
+  'ring-loop': {
+    id: 'ring-loop',
+    label: '环形洄游线',
+    walkName: '环形洄游',
+    concept: 'island-core',
+    summary: '绕独立居中岛核经南北双开敞门洞形成 360° 连续闭环，适合儿童奔跑与无死角家庭漫游',
+  },
+  'linear-axis': {
+    id: 'linear-axis',
+    label: '直线贯通轴',
+    walkName: '直线贯通',
+    concept: 'axial-gallery',
+    summary: '入户沿中轴一通到底直抵对端大景窗，笔直爽朗、仪式感强',
+  },
+  'l-bend': {
+    id: 'l-bend',
+    label: 'L 型折线',
+    walkName: '折线动线',
+    concept: 'service-poche',
+    summary: '入户先收后放 90° 折转展开至主厅或庭院，自然遮挡视线、步移景异',
+  },
+  'z-meander': {
+    id: 'z-meander',
+    label: 'Z 型曲折线',
+    walkName: 'Z型漫游',
+    concept: 'z-meander',
+    summary: '北向服务体块错位引导“入户→折入阳光中厅→再折向静翼”的 Z 字三段曲折动线，更多卧室朝南',
+  },
+  'cross-slit': {
+    id: 'cross-slit',
+    label: '十字光缝线',
+    walkName: '光缝分流',
+    concept: 'light-slit',
+    summary: '南北主厅与东西双端采光缝形成十字分流，各卧分居对角零共墙',
+  },
+};
+
 export const spatialConceptCatalog: Readonly<Record<SpatialConceptId, SpatialConceptSpec>> = {
   'island-core': {
     id: 'island-core',
-    label: '居中服务岛核 · 360° 自由洄游',
-    tagline: '将厨卫收拢为独立居中服务体块，客餐厅与明窗环廊绕核自由流动',
+    label: '居中服务岛核 · 360° 环形洄游',
+    circulationPattern: 'ring-loop',
+    circulationLabel: '环形洄游线',
+    tagline: '北置厨梯、南留多卧与客厅，居中独立岛核经南北双开敞门洞被 360° 闭环环绕',
     coreStyle: 'island',
     thresholdPrivacy: 'buffered-turn',
-    arrivalExperience: '入户绕过居中服务岛核转入通厅，自然避让卧门与灶台直视',
-    sightlineAxis: '入口玄关 → 全深采光画廊厅 → 对端落地景窗',
-    spatialDelight: '围绕居中服务岛核形成 360° 自由漫游环路，消除封闭单直廊的压抑感',
+    arrivalExperience: '入户绕过独立居中服务岛核转入通厅与环廊，自然避让卧门与灶台直视',
+    sightlineAxis: '北向玄关餐区 → 全深采光厅 ↔ 南北双门洞 360° 环廊',
+    spatialDelight: '真正绕独立居中岛核形成 360° 闭合行动环线，儿童与家人可顺畅绕圈奔跑漫游，且主次卧与客厅优先朝南',
     precedents: ['Mies van der Rohe · Villa Tugendhat', 'Louis Kahn · Servant Pod', '参考图 4/5 · 中岛洄游宅'],
   },
   'axial-gallery': {
     id: 'axial-gallery',
-    label: '轴线画廊通厅 · 入口框景分翼',
-    tagline: '一侧服务厚墙收拢厨卫梯，中轴南北贯通大通厅，另一侧独立静谧寝区',
+    label: '轴线画廊通厅 · 直线贯通框景',
+    circulationPattern: 'linear-axis',
+    circulationLabel: '直线贯通轴',
+    tagline: '一侧服务厚墙收拢厨卫梯，中轴南北贯通直线大通厅，另一侧独立静谧寝区',
     coreStyle: 'poche-spine',
     thresholdPrivacy: 'gallery-axis',
-    arrivalExperience: '入口沿中轴进入通透餐客厅，借错位墙端与衣帽玄关屏蔽卧室视线',
-    sightlineAxis: '北向入口/餐区 → 中央南北贯通大通厅 → 南向大景窗',
-    spatialDelight: '南北贯通轴线框景带来强仪式感，楼梯与厨卫全收于对侧厚墙零扰卧',
+    arrivalExperience: '入口沿笔直中轴进入通透餐客厅，借错位墙端与衣帽玄关屏蔽卧室视线',
+    sightlineAxis: '北向入口/餐区 → 直线南北贯通大通厅 → 南向大景窗',
+    spatialDelight: '直线南北贯通轴线框景带来强仪式感，楼梯与厨卫全收于对侧厚墙零扰卧',
     precedents: ['Mies van der Rohe · Haus Lange', '参考图 8 · 轴线门廊宅', 'Peter Märkli · Trübbach'],
+  },
+  'z-meander': {
+    id: 'z-meander',
+    label: '错位 Z 型曲折 · 移步换景漫游',
+    circulationPattern: 'z-meander',
+    circulationLabel: 'Z 型曲折线',
+    tagline: '厨卫梯优先北置形成错位转折，主次卧与阳光客厅南向一字排开，走出 Z 型曲折探索动线',
+    coreStyle: 'split-wings',
+    thresholdPrivacy: 'buffered-turn',
+    arrivalExperience: '北西入户经错位服务体块转折进入南向阳光中厅，再折入静翼明廊，杜绝一览无余',
+    sightlineAxis: '北西玄关 → 错位横向折转通厅 → 南向落地景窗 / 东西明廊',
+    spatialDelight: '以 Z 字形三段曲折节奏串联动静空间，兼具障景私密、探索趣味与多卧室朝南采光',
+    precedents: ['张雷 / AZL · 混凝土缝之住宅', '西泽立卫 · 错位庭园动线', 'Peter Märkli · Trübbach'],
   },
   'light-slit': {
     id: 'light-slit',
-    label: '双端光缝切分 · 零共墙分寝静翼',
+    label: '双端光缝切分 · 十字分流静翼',
+    circulationPattern: 'cross-slit',
+    circulationLabel: '十字光缝线',
     tagline: '东西双端采光缝横贯全宅，卧室分居不同静角互不共墙，居中阳光大通厅',
     coreStyle: 'split-wings',
     thresholdPrivacy: 'buffered-turn',
@@ -56,22 +127,26 @@ export const spatialConceptCatalog: Readonly<Record<SpatialConceptId, SpatialCon
   },
   'service-poche': {
     id: 'service-poche',
-    label: '单侧服务厚墙 · 满深无柱大通厅',
-    tagline: '辅助空间紧凑打包成服务厚墙，释放一整翼完整纯粹的画廊级客餐厅',
+    label: '单侧服务厚墙 · L 型折线大通厅',
+    circulationPattern: 'l-bend',
+    circulationLabel: 'L 型折线',
+    tagline: '辅助空间紧凑打包成服务厚墙，释放一整翼纯粹画廊级客餐厅与 90° L 型折线归家路径',
     coreStyle: 'poche-spine',
     thresholdPrivacy: 'direct-open',
-    arrivalExperience: '入口即览整翼无遮挡大通厅，家具围合明确，卧区退守内侧明廊之后',
+    arrivalExperience: '入口即览整翼无遮挡大通厅，再 90° L 型折入内侧明廊与私密卧区',
     sightlineAxis: '入口门厅 → 餐桌中岛 → 满深大客厅三面采光景窗',
-    spatialDelight: '最大化被服务空间占比，客餐厅 100% 纯矩形零死角，极易布置大型家具',
+    spatialDelight: '最大化被服务空间占比，客餐厅 100% 纯矩形零死角，折线过渡清晰爽朗',
     precedents: ['Louis Kahn · Fisher House', '参考图 1/9 · 边缘通行大通厅', 'AMUNT · JustK'],
   },
   'courtyard-pavilion': {
     id: 'courtyard-pavilion',
-    label: 'L/U 型围院生活亭 · 观景与出院分流',
+    label: 'L/U 型围院生活亭 · 绕院折线观景',
+    circulationPattern: 'l-bend',
+    circulationLabel: 'L 型折线',
     tagline: '建筑双翼围合私密花园，区分客厅纯观景落地窗与餐厨直通庭院的生活门',
     coreStyle: 'courtyard-wrap',
     thresholdPrivacy: 'gallery-axis',
-    arrivalExperience: '入户先借院景转向共享客餐厅，卧室退入高私密内翼，夜行不穿公区',
+    arrivalExperience: '入户先借院景 L 型转向共享客餐厅，卧室退入高私密内翼，夜行不穿公区',
     sightlineAxis: '入口灰空间 → 连续客餐厅 → 私密生活庭院',
     spatialDelight: '室内外视线与步行动线交织，餐厨贴院用餐，客厅大窗框取四季园景',
     precedents: ['Alvar Aalto · Villa Mairea', 'Valerio Olgiati · Villa Além', '参考图 3 · 围院混凝土宅'],
@@ -81,6 +156,7 @@ export const spatialConceptCatalog: Readonly<Record<SpatialConceptId, SpatialCon
 export const validSpatialConceptIds: readonly SpatialConceptId[] = [
   'island-core',
   'axial-gallery',
+  'z-meander',
   'service-poche',
   'light-slit',
   'courtyard-pavilion',
@@ -88,10 +164,11 @@ export const validSpatialConceptIds: readonly SpatialConceptId[] = [
 
 const conceptTextPatterns: readonly [SpatialConceptId, RegExp][] = [
   ['courtyard-pavilion', /围院|庭院|花园|院子|院落|中庭|露台|courtyard|garden|patio/i],
-  ['island-core', /洄游|环游|绕核|岛核|居中核心|自由平面|绕着走|360|island[- ]?core|ring[- ]?loop|free[- ]?plan/i],
-  ['light-slit', /光缝|采光缝|天井|双翼|分寝|互不打扰|多代|长辈同住|三代|独立静翼|light[- ]?slit|split[- ]?wing/i],
-  ['axial-gallery', /框景|轴线|画廊|仪式感|对景|玄关转折|移步换景|门廊|sightline|gallery|axial|enfilade/i],
-  ['service-poche', /大通厅|大客厅|极简|厚墙|去走廊|满深|清爽|无柱|poche|open[- ]?hall/i],
+  ['island-core', /环形|环线|行动环线|活动环线|圆形线|圆环|闭环|洄游|环游|绕核|岛核|绕圈|跑一圈|居中核心|自由平面|绕着走|360|island[- ]?core|ring[- ]?loop|circular|loop|free[- ]?plan/i],
+  ['z-meander', /z型|z形|z字|之字|曲折|蜿蜒|错位漫游|曲径|zigzag|z[- ]?shape|meander/i],
+  ['light-slit', /光缝|采光缝|十字|天井|双翼|分寝|互不打扰|多代|长辈同住|三代|独立静翼|light[- ]?slit|split[- ]?wing/i],
+  ['axial-gallery', /直线|直轴|一字轴|框景|轴线|画廊|仪式感|对景|玄关转折|移步换景|门廊|sightline|gallery|axial|linear|enfilade/i],
+  ['service-poche', /折线|l型线|l形线|大通厅|大客厅|极简|厚墙|去走廊|满深|清爽|无柱|poche|open[- ]?hall|l[- ]?bend/i],
 ];
 
 export function parseSpatialConceptHint(text: string): SpatialConceptId | undefined {
@@ -102,16 +179,22 @@ export function parseSpatialConceptHint(text: string): SpatialConceptId | undefi
   return undefined;
 }
 
+export function parseCirculationPatternHint(text: string): CirculationPatternId | undefined {
+  const concept = parseSpatialConceptHint(text);
+  return concept ? spatialConceptCatalog[concept].circulationPattern : undefined;
+}
+
 export function buildSpatialIntentFromConcept(
   primary: SpatialConceptId,
   alternates: readonly SpatialConceptId[],
-  overrides?: Partial<Pick<SpatialIntent, 'arrivalExperience' | 'sightlineAxis' | 'spatialDelight'>>,
+  overrides?: Partial<Pick<SpatialIntent, 'arrivalExperience' | 'sightlineAxis' | 'spatialDelight' | 'circulationPattern'>>,
 ): SpatialIntent {
   const spec = spatialConceptCatalog[primary];
   const dedupedAlts = alternates.filter((id, i, arr) => id !== primary && arr.indexOf(id) === i);
   return {
     primaryConcept: primary,
     alternateConcepts: dedupedAlts,
+    circulationPattern: overrides?.circulationPattern ?? spec.circulationPattern,
     arrivalExperience: overrides?.arrivalExperience?.trim() || spec.arrivalExperience,
     sightlineAxis: overrides?.sightlineAxis?.trim() || spec.sightlineAxis,
     spatialDelight: overrides?.spatialDelight?.trim() || spec.spatialDelight,
@@ -135,18 +218,18 @@ export function deriveSpatialIntent(
   const extremeLong = Math.max(ratio, 1 / ratio) > 1.75;
 
   const pool: SpatialConceptId[] = courtyard
-    ? ['courtyard-pavilion', 'axial-gallery', 'island-core', 'light-slit']
+    ? ['courtyard-pavilion', 'axial-gallery', 'island-core', 'z-meander', 'light-slit']
     : extremeLong
       ? ['service-poche', 'axial-gallery', 'island-core']
       : p.bedrooms >= 3 && (constraints.splitSuites || p.traits.includes('multi-generational'))
-        ? ['light-slit', 'axial-gallery', 'island-core', 'service-poche']
+        ? ['light-slit', 'island-core', 'z-meander', 'axial-gallery', 'service-poche']
         : constraints.gallery || p.traits.includes('sightline-order')
-          ? ['axial-gallery', 'island-core', 'light-slit', 'service-poche']
+          ? ['axial-gallery', 'z-meander', 'island-core', 'light-slit', 'service-poche']
           : constraints.hosting || p.traits.includes('frequent-hosting')
-            ? ['island-core', 'axial-gallery', 'service-poche', 'light-slit']
+            ? ['island-core', 'z-meander', 'axial-gallery', 'service-poche', 'light-slit']
             : p.buildingType === 'detached' && p.areaM2 >= 95
-              ? ['island-core', 'axial-gallery', 'light-slit', 'service-poche']
-              : ['service-poche', 'island-core', 'axial-gallery', 'light-slit'];
+              ? ['island-core', 'z-meander', 'axial-gallery', 'light-slit', 'service-poche']
+              : ['service-poche', 'island-core', 'z-meander', 'axial-gallery', 'light-slit'];
 
   const requested = p.spatialIntent?.primaryConcept;
   const usableRequested =

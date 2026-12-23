@@ -17,10 +17,18 @@ export type SpatialConceptId =
   | 'axial-gallery'
   | 'service-poche'
   | 'light-slit'
+  | 'z-meander'
   | 'courtyard-pavilion';
+export type CirculationPatternId =
+  | 'ring-loop'
+  | 'linear-axis'
+  | 'l-bend'
+  | 'z-meander'
+  | 'cross-slit';
 export interface SpatialIntent {
   readonly primaryConcept: SpatialConceptId;
   readonly alternateConcepts: readonly SpatialConceptId[];
+  readonly circulationPattern?: CirculationPatternId;
   readonly arrivalExperience: string;
   readonly sightlineAxis: string;
   readonly spatialDelight: string;
@@ -245,6 +253,7 @@ export interface FloorPlanProposal {
   readonly topologyGed?: TopologyGedResult;
   readonly spatialGrid?: SpatialGrid;
   readonly spatialConcept?: SpatialConceptId;
+  readonly circulationPattern?: CirculationPatternId;
   readonly conceptLabel?: string;
   readonly spatialIntent?: SpatialIntent;
   readonly realLayerDirectives?: RealLayerDirectives;

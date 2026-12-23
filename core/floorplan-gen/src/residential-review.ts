@@ -19,13 +19,21 @@ export const residentialLessons = [
 ] as const;
 
 function publicDoors({ plan, details, archetype }: Input) {
-  const hall = plan.rooms.find((r) => r.id === 'L')!;
+  const publicIds = new Set(archetype.rooms.filter((r) => r.id === 'L' || r.role === 'hall').map((r) => r.id));
+  const publicRooms = plan.rooms.filter((r) => publicIds.has(r.id));
   return plan.connections
-    .filter((c) => c.rooms.includes('L'))
+    .filter((c) => {
+      const [a, b] = c.rooms;
+      const inA = a !== null && publicIds.has(a);
+      const inB = b !== null && publicIds.has(b);
+      return (inA || inB) && !(inA && inB);
+    })
     .map((c) => {
       const id = c.openingId,
         o = plan.openings.find((o) => o.id === id)!;
       const wall = plan.walls.find((w) => w.id === o.wallId)!;
+      const hostPubId = c.rooms.find((v) => v !== null && publicIds.has(v)) ?? 'L';
+      const hall = publicRooms.find((r) => r.id === hostPubId)!;
       const [[x, y], [u]] = wall.axis,
         [l, r] = o.spanMm,
         mid = (l + r) / 2;
@@ -37,7 +45,7 @@ function publicDoors({ plan, details, archetype }: Input) {
         ? [sector.hx + (d.flip ? 1 : -1) * sector.radius, sector.hy]
         : [sector.hx, sector.hy + (d.flip ? -1 : 1) * sector.radius];
       const opensIn = !id.startsWith('portal-') && pointInPolygon(tip, hall.boundary);
-      const corridor = onCorridorBoundary(wall, archetype.corridorBoxes ?? []);
+      const corridor = hostPubId !== 'L' || onCorridorBoundary(wall, archetype.corridorBoxes ?? []);
       let gap = Infinity;
       if (opensIn && corridor) {
         const ring = hall.boundary.outer;
@@ -57,7 +65,7 @@ function publicDoors({ plan, details, archetype }: Input) {
       }
       return {
         id,
-        room: c.rooms.find((v) => v !== 'L') ?? 'outside',
+        room: c.rooms.find((v) => v === null || !publicIds.has(v)) ?? 'outside',
         xy,
         vertical,
         gap,
@@ -172,46 +180,96 @@ const rect = (x: number, y: number, u: number, v: number): WingBox => [
   Math.max(y, v),
 ];
 
-// 100 mm grid in the shared public polygon only. Paths end at the public side of a door
-// or a furniture approach. Never jump through a wall to reach a disconnected room.
-export function traceHousehold(q: Input, objects: readonly ActivityObject[]): Walk[] {
+// 100 mm grid across the open public zone (L + any open ring hall H joined by open portals).
+// Paths end at the public side of a door or a furniture approach. Never jump through a solid wall.
+export function traceHousehold(q: Input & { spatialConcept?: FloorPlanProposal['spatialConcept'] }, objects: readonly ActivityObject[]): Walk[] {
+  const publicIds = new Set(q.archetype.rooms.filter((r) => r.id === 'L' || r.role === 'hall').map((r) => r.id));
+  const publicPolys = q.plan.rooms.filter((r) => publicIds.has(r.id));
   const hall = q.plan.rooms.find((r) => r.id === 'L')!.boundary;
+  const ringHall = q.plan.rooms.find((r) => r.id === 'H')?.boundary;
   const doors = publicDoors(q);
-  const {pathfindingGridMm: step, humanHalfWidthMm: radius} = realLayerConfig.modes[q.axiomPlan.constraints.accessible ? 'accessible_aging_in_place' : 'standard'];
-  const cols = Math.ceil(Math.max(...hall.outer.map((p) => p[0])) / step) + 2;
-  const rows = Math.ceil(Math.max(...hall.outer.map((p) => p[1])) / step) + 2;
+  const { pathfindingGridMm: step, humanHalfWidthMm: radius } =
+    realLayerConfig.modes[q.axiomPlan.constraints.accessible ? 'accessible_aging_in_place' : 'standard'];
+  const allPts = publicPolys.flatMap((r) => r.boundary.outer);
+  const cols = Math.ceil(Math.max(...allPts.map((p) => p[0])) / step) + 2;
+  const rows = Math.ceil(Math.max(...allPts.map((p) => p[1])) / step) + 2;
   const grid = new Uint8Array(rows * cols);
   const point = (i: number): Point => [(i % cols) * step, Math.floor(i / cols) * step];
+
+  // Identify open portals bridging L <-> H so the grid walks cleanly through those open passages.
+  const openPortals = q.plan.connections
+    .filter((c) => c.openingId.startsWith('portal-') && c.rooms[0] && c.rooms[1] && publicIds.has(c.rooms[0]) && publicIds.has(c.rooms[1]))
+    .map((c) => {
+      const o = q.plan.openings.find((v) => v.id === c.openingId)!;
+      const w = q.plan.walls.find((v) => v.id === o.wallId)!;
+      const [[x, y], [u]] = w.axis;
+      const vertical = x === u;
+      const [l, r] = o.spanMm;
+      const pad = 40;
+      const box: WingBox = vertical
+        ? [x - w.thickness / 2 - pad, y + l + pad, x + w.thickness / 2 + pad, y + r - pad]
+        : [x + l + pad, y - w.thickness / 2 - pad, x + r - pad, y + w.thickness / 2 + pad];
+      const mid: Point = vertical ? [x, y + (l + r) / 2] : [x + (l + r) / 2, y];
+      return { id: c.openingId, box, mid, vertical };
+    });
+
+  const inPublic = (pt: Point, restrict?: typeof hall) => {
+    if (restrict) return pointInPolygon(pt, restrict);
+    if (publicPolys.some((r) => pointInPolygon(pt, r.boundary))) return true;
+    return openPortals.some(({ box: [x, y, u, v] }) => pt[0] >= x && pt[0] <= u && pt[1] >= y && pt[1] <= v);
+  };
+
   const obstacles: WingBox[] = objects.map((o) => o.box);
   const counter = planCounter(q.plan, q.details);
   if (counter) obstacles.push(counter);
   for (const d of doors) if (d.leaf) obstacles.push(rect(...d.leaf));
-  for (const ring of [hall.outer, ...hall.holes])
-    ring.forEach(([x, y], i) => {
-      const [u, v] = ring[(i + 1) % ring.length];
-      obstacles.push(rect(x, y, u, v));
-    });
-  for (const [x, y, u, v] of obstacles) {
-    const l = Math.max(0, Math.ceil((x - radius) / step)),
-      r = Math.min(cols - 1, Math.floor((u + radius) / step));
-    if (l > r) continue;
-    for (
-      let j = Math.max(0, Math.ceil((y - radius) / step));
-      j <= Math.min(rows - 1, Math.floor((v + radius) / step));
-      j++
-    )
-      grid.fill(1, j * cols + l, j * cols + r + 1);
+  for (const poly of publicPolys) {
+    for (const ring of [poly.boundary.outer, ...poly.boundary.holes]) {
+      ring.forEach(([x, y], i) => {
+        const [u, v] = ring[(i + 1) % ring.length];
+        obstacles.push(rect(x, y, u, v));
+      });
+    }
   }
+  const fillObs = (g: Uint8Array, list: readonly WingBox[]) => {
+    for (const [x, y, u, v] of list) {
+      const l = Math.max(0, Math.ceil((x - radius) / step)),
+        r = Math.min(cols - 1, Math.floor((u + radius) / step));
+      if (l > r) continue;
+      for (
+        let j = Math.max(0, Math.ceil((y - radius) / step));
+        j <= Math.min(rows - 1, Math.floor((v + radius) / step));
+        j++
+      )
+        g.fill(1, j * cols + l, j * cols + r + 1);
+    }
+  };
+  fillObs(grid, obstacles);
+  // Carve open L <-> H portal passages cleanly through the shared wall band so residents pass unobstructed.
+  for (const { box: [x, y, u, v], vertical } of openPortals) {
+    const clearX0 = vertical ? x - radius - step : x + radius - 60;
+    const clearX1 = vertical ? u + radius + step : u - radius + 60;
+    const clearY0 = vertical ? y + radius - 60 : y - radius - step;
+    const clearY1 = vertical ? v - radius + 60 : v + radius + step;
+    const l = Math.max(0, Math.floor(clearX0 / step));
+    const r = Math.min(cols - 1, Math.ceil(clearX1 / step));
+    const b = Math.max(0, Math.floor(clearY0 / step));
+    const t = Math.min(rows - 1, Math.ceil(clearY1 / step));
+    if (l <= r && b <= t) {
+      for (let j = b; j <= t; j++) grid.fill(0, j * cols + l, j * cols + r + 1);
+    }
+  }
+
   type Target = WingBox | undefined;
   const door = (id: string): Target => {
     const d = doors.find((d) => d.room === id);
     return d && [...d.xy, ...d.xy];
   };
-  function approach(box: Target) {
+  function approach(box: Target, restrict?: typeof hall, g = grid) {
     if (!box) return [];
     const [x, y, u, v] = box,
       result: number[] = [];
-    const margin = radius + 200;
+    const margin = radius + 240;
     for (
       let j = Math.max(0, Math.ceil((y - margin) / step));
       j <= Math.min(rows - 1, Math.floor((v + margin) / step));
@@ -223,15 +281,14 @@ export function traceHousehold(q: Input, objects: readonly ActivityObject[]): Wa
         k++
       ) {
         const i = j * cols + k;
-        if (!grid[i] && pointInPolygon(point(i), hall)) result.push(i);
+        if (!g[i] && inPublic(point(i), restrict)) result.push(i);
       }
     return result;
   }
-  const paths: Walk[] = [];
-  function route(name: string, from: Target, to: Target) {
-    const queue = approach(from),
-      goal = new Set(approach(to));
-    const prev = new Int32Array(grid.length).fill(-1);
+  function bfs(from: Target, to: Target, restrict?: typeof hall, g = grid): { points: Point[]; lengthMm: number } {
+    const queue = approach(from, restrict, g),
+      goal = new Set(approach(to, restrict, g));
+    const prev = new Int32Array(g.length).fill(-1);
     for (const i of queue) prev[i] = i;
     for (let n = 0; n < queue.length; n++) {
       const i = queue[n];
@@ -242,16 +299,29 @@ export function traceHousehold(q: Input, objects: readonly ActivityObject[]): Wa
           len += step;
           if (prev[prev[a]] - prev[a] !== prev[a] - a) points.push(point(prev[a]));
         }
-        paths.push({ name, points: points.reverse(), lengthMm: len });
-        return;
+        return { points: points.reverse(), lengthMm: len };
       }
       for (const k of [i - 1, i + 1, i - cols, i + cols])
-        if (!grid[k] && prev[k] === -1 && k % cols !== 0 && k % cols !== cols - 1) {
+        if (
+          k >= 0 &&
+          k < g.length &&
+          !g[k] &&
+          prev[k] === -1 &&
+          k % cols !== 0 &&
+          k % cols !== cols - 1 &&
+          (!restrict || inPublic(point(k), restrict))
+        ) {
           prev[k] = i;
           queue.push(k);
         }
     }
-    paths.push({ name, points: [], lengthMm: 0 });
+    return { points: [], lengthMm: 0 };
+  }
+
+  const paths: Walk[] = [];
+  function route(name: string, from: Target, to: Target) {
+    const res = bfs(from, to);
+    paths.push({ name, ...res });
   }
   const entry = door('outside');
   const kitchens = doors.filter((d) => d.room === 'K').map((d) => [...d.xy, ...d.xy] as WingBox);
@@ -265,6 +335,30 @@ export function traceHousehold(q: Input, objects: readonly ActivityObject[]): Wa
       options.sort((a, b) => Number(!a.points.length) - Number(!b.points.length) || a.lengthMm - b.lengthMm)[0],
     );
   };
+
+  // Signature architectural choreography path (true 360° closed ring loop around floating island, Z-meander, etc.)
+  if (ringHall && openPortals.length >= 2) {
+    const p0: WingBox = [...openPortals[0].mid, ...openPortals[0].mid];
+    const p1: WingBox = [...openPortals[1].mid, ...openPortals[1].mid];
+    const legL = bfs(p0, p1, hall);
+    const legH = bfs(p1, p0, ringHall);
+    if (legL.points.length && legH.points.length) {
+      const closed = [...legL.points, ...legH.points, legL.points[0]];
+      paths.push({ name: '环形洄游', points: closed, lengthMm: legL.lengthMm + legH.lengthMm });
+    }
+  } else if (q.spatialConcept === 'z-meander') {
+    const sofa = objects.find((o) => o.kind === 'sofa')?.box;
+    const leg1 = bfs(entry, sofa);
+    const leg2 = bfs(sofa, door('R') ?? door('A') ?? door('B'));
+    if (leg1.points.length && leg2.points.length) {
+      paths.push({
+        name: 'Z型漫游',
+        points: [...leg1.points, ...leg2.points.slice(1)],
+        lengthMm: leg1.lengthMm + leg2.lengthMm,
+      });
+    }
+  }
+
   route('回卧', entry, door('A') ?? door('R'));
   viaKitchen('买菜', entry, true);
   viaKitchen('上菜', objects.find((o) => o.kind === 'table')?.box, false);

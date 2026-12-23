@@ -127,12 +127,13 @@ export function compileSpatialGrid(
   const tokens = new Set(grid.cells.flat());
   const livingBoxes = decomposeToken(grid.cells, 'L').map(toBox);
   const corridorBoxes = decomposeToken(grid.cells, 'G').map(toBox);
+  const hallBoxes = decomposeToken(grid.cells, 'H').map(toBox);
   const gardenRects = decomposeToken(grid.cells, 'OUT').map(toBox);
   if (!livingBoxes.length) return undefined;
 
   const roomMap = new Map<string, WingBox>();
   for (const tok of tokens) {
-    if (tok === 'L' || tok === 'G' || tok === 'OUT') continue;
+    if (tok === 'L' || tok === 'G' || tok === 'H' || tok === 'OUT') continue;
     const rects = decomposeToken(grid.cells, tok);
     if (rects.length !== 1) return undefined;
     roomMap.set(tok, toBox(rects[0]));
@@ -148,6 +149,7 @@ export function compileSpatialGrid(
   if (p.bathrooms >= 2 && !roomMap.has('D')) return undefined;
   if (p.bathrooms === 3 && !roomMap.has('T')) return undefined;
 
+  const useRingHall = hallBoxes.length > 0 && corridorBoxes.length === 0;
   const rooms: ArchetypeRoom[] = [
     {
       id: 'L',
@@ -156,6 +158,9 @@ export function compileSpatialGrid(
       boxes: [...livingBoxes, ...corridorBoxes],
     },
   ];
+  if (useRingHall) {
+    rooms.push({ id: 'H', role: 'hall', name: '洄游环廊', boxes: hallBoxes });
+  }
   for (const [id, box] of roomMap) {
     const spec = labels[id];
     if (!spec) return undefined;
@@ -177,6 +182,29 @@ export function compileSpatialGrid(
   const addDoor = (from: string, to: string, portal = false) =>
     openings.push({ id: (portal ? 'portal-' : 'door-') + from + to, between: [from, to] });
 
+  const accessBoxes = useRingHall ? hallBoxes : corridorBoxes;
+  const accessRoomId = useRingHall ? 'H' : 'L';
+  if (useRingHall) {
+    // Count distinct shared segments between Living L and Ring Gallery H to place 2 open portals around the floating core!
+    const ringMin = c.accessible ? 1300 : 1150;
+    const segKeys = new Set<string>();
+    for (const [x0, y0, u0, v0] of livingBoxes) {
+      for (const [x1, y1, u1, v1] of hallBoxes) {
+        if ((u0 === x1 || u1 === x0) && Math.min(v0, v1) - Math.max(y0, y1) >= ringMin) {
+          const x = u0 === x1 ? u0 : x0;
+          segKeys.add(`v:${x}:${Math.max(y0, y1)}-${Math.min(v0, v1)}`);
+        }
+        if ((v0 === y1 || v1 === y0) && Math.min(u0, u1) - Math.max(x0, x1) >= ringMin) {
+          const y = v0 === y1 ? v0 : y0;
+          segKeys.add(`h:${y}:${Math.max(x0, x1)}-${Math.min(u0, u1)}`);
+        }
+      }
+    }
+    if (segKeys.size < 1) return undefined;
+    addDoor('L', 'H', true);
+    if (segKeys.size >= 2) addDoor('H', 'L', true);
+  }
+
   const boxA = [roomMap.get('A')!];
   const boxR = roomMap.has('R') ? [roomMap.get('R')!] : undefined;
   const boxD = roomMap.has('D') ? [roomMap.get('D')!] : undefined;
@@ -184,12 +212,12 @@ export function compileSpatialGrid(
   const minDoor = c.accessible ? 1950 : 1850;
   const minUtilDoor = c.accessible ? 1400 : 1300;
 
-  if (boxR && sharedEdgeMm(boxR, corridorBoxes) >= minUtilDoor && sharedEdgeMm(boxR, boxA) >= minPortal) {
-    // Master dressing vestibule: corridor → R → portal → A
-    addDoor('L', 'R');
+  if (boxR && sharedEdgeMm(boxR, accessBoxes) >= minUtilDoor && sharedEdgeMm(boxR, boxA) >= minPortal) {
+    // Master dressing vestibule: corridor/ring-hall → R → portal → A
+    addDoor(accessRoomId, 'R');
     addDoor('R', 'A', true);
-  } else if (sharedEdgeMm(boxA, corridorBoxes) >= minDoor) {
-    addDoor('L', 'A');
+  } else if (sharedEdgeMm(boxA, accessBoxes) >= minDoor) {
+    addDoor(accessRoomId, 'A');
     if (boxR) {
       if (sharedEdgeMm(boxA, boxR) >= minPortal) addDoor('A', 'R', true);
       else return undefined;
@@ -205,18 +233,24 @@ export function compileSpatialGrid(
 
   for (const id of ['B', 'C', 'F', 'W', 'S']) {
     if (!roomMap.has(id)) continue;
-    if (sharedEdgeMm([roomMap.get(id)!], corridorBoxes) < minDoor) return undefined;
-    addDoor('L', id);
+    if (sharedEdgeMm([roomMap.get(id)!], accessBoxes) < minDoor) return undefined;
+    addDoor(accessRoomId, id);
   }
   if (roomMap.has('T')) {
     const boxT = [roomMap.get('T')!];
     if (roomMap.has('B') && sharedEdgeMm([roomMap.get('B')!], boxT) >= minDoor) addDoor('B', 'T');
-    else if (sharedEdgeMm(boxT, corridorBoxes) >= minDoor) addDoor('L', 'T');
+    else if (sharedEdgeMm(boxT, accessBoxes) >= minDoor) addDoor(accessRoomId, 'T');
     else return undefined;
   }
   if (roomMap.has('ST')) {
-    if (sharedEdgeMm([roomMap.get('ST')!], [...livingBoxes, ...corridorBoxes]) < minPortal) return undefined;
-    addDoor('L', 'ST', true);
+    const stairHost =
+      sharedEdgeMm([roomMap.get('ST')!], [...livingBoxes, ...corridorBoxes]) >= minPortal
+        ? 'L'
+        : useRingHall && sharedEdgeMm([roomMap.get('ST')!], hallBoxes) >= minPortal
+          ? 'H'
+          : undefined;
+    if (!stairHost) return undefined;
+    addDoor(stairHost, 'ST', true);
   }
   if (roomMap.has('K')) {
     const boxK = [roomMap.get('K')!];
@@ -224,24 +258,15 @@ export function compileSpatialGrid(
     const touchCorr = sharedEdgeMm(boxK, corridorBoxes) >= minDoor;
     if (!touchLiving && !touchCorr) return undefined;
     addDoor('L', 'K');
-    // For opposite-wall island kitchens ([L | K | G]), L + G already form a 360° loop around the [K+S] pod;
+    // For opposite-wall island kitchens ([L | K | G]) or true 360° ring-hall plans (H), L + H already form a 360° loop;
     // keeping K single-door onto Dining L preserves a continuous 2.0m+ counter clear of door sweeps!
-    // Perpendicular corner kitchens ([S | K | L] above [G]) keep both doors cleanly without pinching the counter!
     const [kx0, ky0, ku0, kv0] = boxK[0];
     const allL = [...livingBoxes, ...corridorBoxes];
     const touchWest = allL.some(([, y, u, v]) => u === kx0 && Math.min(v, kv0) - Math.max(y, ky0) >= minDoor);
     const touchEast = allL.some(([x, y, , v]) => x === ku0 && Math.min(v, kv0) - Math.max(y, ky0) >= minDoor);
     const oppositePassThrough = touchWest && touchEast;
-    if (!oppositePassThrough) {
+    if (!useRingHall && !oppositePassThrough) {
       if (touchLiving && touchCorr) addDoor('K', 'L');
-      else {
-        let distinctWalls = 0;
-        if (allL.some(([x, y, u]) => y === kv0 && Math.min(u, ku0) - Math.max(x, kx0) >= minDoor)) distinctWalls++;
-        if (allL.some(([x, , u, v]) => v === ky0 && Math.min(u, ku0) - Math.max(x, kx0) >= minDoor)) distinctWalls++;
-        if (touchEast) distinctWalls++;
-        if (touchWest) distinctWalls++;
-        if (distinctWalls >= 2) addDoor('K', 'L');
-      }
     }
   }
 
@@ -252,7 +277,7 @@ export function compileSpatialGrid(
 
   const allBoxes = rooms.flatMap((r) => r.boxes);
   const grossAreaM2 = allBoxes.reduce((sum, b) => sum + boxArea(b), 0) / 1e6;
-  const perimeter = rooms.slice(1).reduce((n, { boxes: [[x, y, u, v]] }) => n + 2 * (u - x + v - y), 0);
+  const perimeter = rooms.slice(1).reduce((n, r) => n + r.boxes.reduce((s, [x, y, u, v]) => s + 2 * (u - x + v - y), 0), 0);
   const estimate = grossAreaM2 - (perimeter * 0.062 + (W + H) * 0.2) / 1000;
 
   const isPureL = livingBoxes.length === 1;
@@ -304,15 +329,24 @@ function gridEnergy(
   const livingConvexity = livingArea / Math.max(1, (lu0 - lx0) * (lv0 - ly0));
   // Heavily penalize L-shaped chimneys / dead pockets in the living-dining room
   // (for axial-gallery & light-slit, L legitimately bridges across the open central gallery G).
-  const isBridgedAxis = candidate.spatialConcept === 'axial-gallery' || candidate.spatialConcept === 'light-slit';
+  const isBridgedAxis =
+    candidate.spatialConcept === 'axial-gallery' ||
+    candidate.spatialConcept === 'light-slit' ||
+    candidate.spatialConcept === 'island-core' ||
+    candidate.spatialConcept === 'z-meander';
   cost += (1 - livingConvexity) * (isBridgedAxis ? 6 : 18);
   for (const [x, y, u, v] of livingOnly) {
     const minDim = Math.min(u - x, v - y);
     if (minDim < 2500 && Math.max(u - x, v - y) >= 2400) cost += 25;
   }
 
-  const corrArea = (a.corridorBoxes ?? []).reduce((s, b) => s + boxArea(b), 0) / 1e6;
+  const hallRoomBoxes = a.rooms.filter((r) => r.role === 'hall').flatMap((r) => r.boxes);
+  const corrArea = [...(a.corridorBoxes ?? []), ...hallRoomBoxes].reduce((s, b) => s + boxArea(b), 0) / 1e6;
   cost += (corrArea / Math.max(1, grossAreaM2)) * 8;
+  // Design principle: maximize South-facing bedrooms (y === 0) and favor North-side service rooms (K/S/ST at v === H).
+  const southBedCount = a.rooms.filter((r) => r.role === 'bedroom' && r.boxes.some(([, y]) => y === 0)).length;
+  const northServiceCount = a.rooms.filter((r) => ['kitchen', 'bathroom', 'stair'].includes(r.role) && r.boxes.some(([, , , v]) => v === H)).length;
+  cost -= southBedCount * 2.2 + northServiceCount * 0.6;
 
   // Resident Law 5: maximize served spaces (Living + Bedrooms + Study) and pack auxiliary core (K/S/ST) tightly!
   const servedArea =
@@ -418,6 +452,7 @@ function gridEnergy(
       }
       continue;
     }
+    if (r.role === 'hall') continue;
     const [x, y, u, v] = r.boxes[0];
     const w = u - x - 160, h = v - y - 160;
     if (w <= 0 || h <= 0) return Infinity;
@@ -470,41 +505,60 @@ export function optimizeSpatialGrid(
   const dx0: number[] = [];
   const dy0: number[] = [];
 
+  const isHall = (t: string) => t === 'G' || t === 'H';
   for (let col = 0; col < C; col++) {
     const toks = new Set(grid.cells.map((row) => row[col]));
-    const gCount = grid.cells.filter((row) => row[col] === 'G').length;
+    const gCount = grid.cells.filter((row) => isHall(row[col])).length;
     const lCount = grid.cells.filter((row) => row[col] === 'L').length;
     // Only treat a column as a slim corridor column when it does NOT carry the main living hall L!
-    const corrOnly = gCount > 0 && lCount === 0 && [...toks].every((t) => t === 'G' || t === 'OUT');
-    const hasVerticalCorr = grid.cells.some((row, r) => row[col] === 'G' && r + 1 < R && grid.cells[r + 1][col] === 'G');
+    const corrOnly = gCount > 0 && lCount === 0 && [...toks].every((t) => isHall(t) || t === 'OUT');
+    const hasVerticalCorr = grid.cells.some((row, r) => isHall(row[col]) && r + 1 < R && isHall(grid.cells[r + 1][col]));
     if (corrOnly) {
       colLimits.push([gMin, gMax]);
       dx0.push(gMin);
       continue;
     }
     let minW = 1950, initW = 2200, maxW = 6200;
-    if (toks.has('A') && !grid.cells.some((row) => col > 0 && row[col] === 'A' && row[col - 1] === 'A') && !grid.cells.some((row) => col + 1 < C && row[col] === 'A' && row[col + 1] === 'A')) {
+    const singleCol = (t: string) =>
+      toks.has(t) &&
+      !grid.cells.some((row) => col > 0 && row[col] === t && row[col - 1] === t) &&
+      !grid.cells.some((row) => col + 1 < C && row[col] === t && row[col + 1] === t);
+    if (singleCol('A')) {
       minW = Math.max(3550, 2000 + 2 * (directives?.bedSideClearMinMm ?? 550)); initW = 3900; maxW = 5000;
-    } else if ([...toks].some((t) => ['B', 'C', 'F', 'W'].includes(t))) {
+    } else if (['B', 'C', 'F', 'W'].some(singleCol)) {
       minW = 3100; initW = 3350; maxW = 4600;
-    } else if (toks.has('L') && [...toks].every((t) => t === 'L' || t === 'G' || t === 'K' || t === 'OUT')) {
-      const hasNarrowL = grid.cells.some(
-        (row) => row[col] === 'L' && (col === 0 || row[col - 1] !== 'L') && (col + 1 === C || row[col + 1] !== 'L'),
+    } else if (toks.has('L') && [...toks].every((t) => t === 'L' || isHall(t) || t === 'K' || t === 'OUT')) {
+      const colHasHall = (cIdx: number) => cIdx >= 0 && cIdx < C && grid.cells.some((row) => isHall(row[cIdx]));
+      const sharesWideL = grid.cells.some(
+        (row) =>
+          row[col] === 'L' &&
+          ((col > 0 && row[col - 1] === 'L' && !colHasHall(col - 1)) ||
+            (col + 1 < C && row[col + 1] === 'L' && !colHasHall(col + 1))),
       );
-      minW = hasNarrowL ? (p.areaM2 < 85 ? 3600 : 4150) : 2100;
-      initW = hasNarrowL ? 4450 : 2500;
+      const hasNarrowL =
+        !sharesWideL &&
+        grid.cells.some(
+          (row) => row[col] === 'L' && (col === 0 || row[col - 1] !== 'L') && (col + 1 === C || row[col + 1] !== 'L'),
+        );
+      minW = hasNarrowL ? (p.areaM2 < 85 ? 3600 : 4150) : 1950;
+      initW = hasNarrowL ? 4450 : 2150;
       maxW = 7200;
     } else if (toks.has('ST')) {
-      const horizStair = grid.cells.some(
-        (row, r) => row[col] === 'ST' && (r === 0 || grid.cells[r - 1][col] !== 'ST') && (r + 1 === R || grid.cells[r + 1][col] !== 'ST'),
-      );
+      const multiColStair = grid.cells.some((row) => row[col] === 'ST' && row.filter((t) => t === 'ST').length >= 2);
+      const horizStair =
+        !multiColStair &&
+        grid.cells.some(
+          (row, r) => row[col] === 'ST' && (r === 0 || grid.cells[r - 1][col] !== 'ST') && (r + 1 === R || grid.cells[r + 1][col] !== 'ST'),
+        );
       minW = horizStair ? 3100 : 2100;
-      initW = horizStair ? 3150 : 2250;
+      initW = horizStair ? 3150 : 2200;
       maxW = 3600;
     } else if (toks.has('K')) {
       minW = minKAxis; initW = Math.max(2250, minKAxis); maxW = 3600;
     } else if (toks.has('D') || toks.has('S')) {
-      minW = 2000; initW = 2200; maxW = 3600;
+      minW = 1950; initW = 2150; maxW = 3600;
+    } else if (toks.has('R')) {
+      minW = 1600; initW = 1850; maxW = 3200;
     }
     // Always honor Layer 2 Real-Layer kitchen counter/aisle width even when K shares a column with ST!
     if (toks.has('K')) {
@@ -524,8 +578,8 @@ export function optimizeSpatialGrid(
   for (let y = 0; y < R; y++) {
     const r = R - 1 - y;
     const toks = new Set(grid.cells[r]);
-    const corrOnly = toks.has('G') && [...toks].every((t) => t === 'G' || t === 'L' || t === 'OUT');
-    const hasHorizCorr = grid.cells[r].some((t, cIdx) => t === 'G' && cIdx + 1 < C && grid.cells[r][cIdx + 1] === 'G');
+    const corrOnly = [...toks].some(isHall) && [...toks].every((t) => isHall(t) || t === 'L' || t === 'OUT');
+    const hasHorizCorr = grid.cells[r].some((t, cIdx) => isHall(t) && cIdx + 1 < C && isHall(grid.cells[r][cIdx + 1]));
     if (corrOnly) {
       rowLimits.push([gMin, gMax]);
       dy0.push(gMin);
@@ -537,18 +591,18 @@ export function optimizeSpatialGrid(
       (r === 0 || !grid.cells[r - 1].includes(t)) &&
       (r + 1 === R || !grid.cells[r + 1].includes(t));
     if (singleRow('A')) {
-      minH = 3600; initH = 4000; maxH = 5000;
+      minH = 3450; initH = 3850; maxH = 5000;
     } else if (['B', 'C', 'F', 'W'].some(singleRow)) {
-      minH = 3200; initH = 3350; maxH = 4400;
+      minH = 3150; initH = 3300; maxH = 4400;
     } else if (singleRow('L') && [...toks].every((t) => t === 'L')) {
       minH = p.areaM2 < 85 ? 3600 : 4250; initH = 4600; maxH = 6800;
     } else if (singleRow('ST')) {
-      const horizStairRow = toks.has('D') || toks.has('R');
+      const horizStairRow = toks.has('D') || toks.has('R') || grid.cells[r].filter((t) => t === 'ST').length >= 2;
       minH = horizStairRow ? 2150 : 3050;
       initH = horizStairRow ? 2250 : 3200;
       maxH = horizStairRow ? 2800 : 4400;
     } else if (singleRow('D')) {
-      minH = 2150; initH = 2250; maxH = 2800;
+      minH = 2050; initH = 2150; maxH = 2800;
     } else if (singleRow('R')) {
       minH = 1650; initH = 1850; maxH = 2800;
     } else if (singleRow('K')) {
@@ -676,17 +730,26 @@ export function generateConceptBubbleGrids(
 
   if (p.bathrooms <= 2 && secondaries.length === 1) {
     const sec = secondaries[0];
-    // 1) island-core: Central [K+S] service island wrapped 360° by full-depth West gallery L + East/South bright gallery G!
-    //    Stair ST (or expanded lounge L if single-storey) decoupled from ALL bedrooms!
+    // 1) island-core (TRUE 360° Floating-Island Ring Loop + 100% South-Facing Bedrooms A & B + North [K, ST]!):
+    //    Floating central island [S] detached from ALL 4 exterior walls, wrapped 360° by L (North+West) & H (East+South)
+    //    joined via TWO wide open portals (North & South of S)! Both bedrooms (sec + A) & Living L face SOUTH!
     push('island-core', [
-      ['L', K, 'G', sec],
-      ['L', 'S', 'G', sec],
-      ['L', 'G', 'G', 'G'],
-      ['L', detached ? 'ST' : 'L', 'R', 'A'],
-      ['L', detached ? 'ST' : 'L', D, 'A'],
+      [K, 'L', 'L', 'H', detached ? 'ST' : 'L', detached ? 'ST' : 'L'],
+      ['L', 'L', 'S', 'H', 'R', D],
+      ['L', 'L', 'H', 'H', 'A', 'A'],
+      ['L', 'L', sec, sec, 'A', 'A'],
     ], false);
 
-    // 2) axial-gallery: West consolidated service spine (K/G/S/ST — horizontal ST 3.0m×2.1m, ZERO bedroom wall!),
+    // 2) z-meander (Z-shaped meandering choreography + 100% South-Facing Bedrooms A & B + North [K, ST, S]!):
+    //    K at (0,1) touches L on West & South (ring loop!) while ST at (0,2) touches ZERO bedrooms!
+    push('z-meander', [
+      ['L', K, detached ? 'ST' : 'L', 'S'],
+      ['G', 'L', 'L', 'G'],
+      [sec, 'L', 'R', 'A'],
+      [sec, 'L', D, 'A'],
+    ], false);
+
+    // 3) axial-gallery: West consolidated service spine (K/G/S/ST — horizontal ST 3.0m×2.1m, ZERO bedroom wall!),
     //    Grand Central Full-Depth Axial Gallery L (col 1 unbroken North↔South!), North-lit buffer gallery G separating B from L!
     push('axial-gallery', [
       [K, 'L', 'G', sec],
@@ -695,7 +758,7 @@ export function generateConceptBubbleGrids(
       [detached ? 'ST' : 'L', 'L', D, 'A'],
     ], false);
 
-    // 3) light-slit: Full-width East-West Light-Slit Gallery G (daylight on BOTH West & East ends!),
+    // 4) light-slit: Full-width East-West Light-Slit Gallery G (daylight on BOTH West & East ends!),
     //    diagonally split quiet bedrooms (B NW vs A SE, ZERO shared wall & ZERO wall touching L!), Central Sunlit Hall L!
     push('light-slit', [
       [sec, 'S', 'L', K],
@@ -710,7 +773,7 @@ export function generateConceptBubbleGrids(
       [detached ? 'ST' : 'L', 'L', 'L', D, 'A'],
     ], false);
 
-    // 4) service-poche: Compact service spine + 100% full-depth pure-rectangle East/West Living Pavilion!
+    // 5) service-poche: Compact service spine + 100% full-depth pure-rectangle East/West Living Pavilion!
     if (detached) {
       push('service-poche', [
         [sec, 'S', K, 'L'],
@@ -734,16 +797,32 @@ export function generateConceptBubbleGrids(
     }
   } else if (p.bathrooms <= 2 && secondaries.length === 2) {
     const [s1, s2] = secondaries;
-    // 1) island-core (5×4): Central [K+S] service island, full-depth West gallery L, East bright gallery G buffering s1/s2/A!
+    // 1) island-core (4×6 TRUE 360° Floating-Island Ring Loop + 2 South-Facing Bedrooms s1 & A + South Living L + North [ST, K]!):
+    //    Floating central island [S] is completely detached from all 4 exterior walls and wrapped 360° by L (North+West) & H (East+South)
+    //    via TWO wide open portals (North & South of S) — real kids' 360° running loop!
     push('island-core', [
-      ['L', K, 'G', s1],
-      ['L', 'S', 'G', s2],
-      ['L', 'G', 'G', 'G'],
-      ['L', detached ? 'ST' : 'L', 'R', 'A'],
-      ['L', detached ? 'ST' : 'L', D, 'A'],
+      [detached ? 'ST' : 'L', 'L', 'L', 'H', s2, s2],
+      [K, 'L', 'S', 'H', 'R', D],
+      ['L', 'L', 'H', 'H', 'A', 'A'],
+      ['L', 'L', s1, s1, 'A', 'A'],
+    ], false);
+    // Alternate 4×6 floating-island with ST on SW (when North entry prefers full North K+L)
+    push('island-core', [
+      [K, 'L', 'L', s1, s1, s2],
+      ['L', 'L', 'H', 'H', 'H', 'H'],
+      [detached ? 'ST' : 'L', 'L', 'S', 'H', 'R', 'A'],
+      [detached ? 'ST' : 'L', 'L', 'L', 'H', D, 'A'],
     ], false);
 
-    // 2) axial-gallery (4×5): West service spine (K/G/S/ST), Grand Central Full-Depth Axial Gallery L (col 1 unbroken!),
+    // 2) z-meander (4×5 Z-shaped meandering choreography + 2 South-Facing Bedrooms s1 & A + South Living L + North [K, ST, S]!):
+    push('z-meander', [
+      ['L', K, detached ? 'ST' : 'L', 'S', s2],
+      ['G', 'L', 'L', 'G', 'G'],
+      [s1, 'L', 'L', 'R', 'A'],
+      [s1, 'L', 'L', D, 'A'],
+    ], false);
+
+    // 3) axial-gallery (4×5): West service spine (K/G/S/ST), Grand Central Full-Depth Axial Gallery L (col 1 unbroken!),
     //    North-lit gallery G buffering s1/s2 from L, East Quiet Sleeping Pavilion! ZERO bedroom touches L!
     push('axial-gallery', [
       [K, 'L', 'G', s1, s2],
@@ -752,7 +831,7 @@ export function generateConceptBubbleGrids(
       [detached ? 'ST' : 'L', 'L', 'L', D, 'A'],
     ], false);
 
-    // 3) light-slit (4×5): Full-width East-West Light-Slit G + 3-corner zero-shared-wall bedrooms (s1 NW, s2 NE, A SE),
+    // 4) light-slit (4×5): Full-width East-West Light-Slit G + 3-corner zero-shared-wall bedrooms (s1 NW, s2 NE, A SE),
     //    buffered cleanly from central L by S (West) and K (East)!
     push('light-slit', [
       [s1, 'S', 'L', K, s2],
@@ -761,7 +840,7 @@ export function generateConceptBubbleGrids(
       [detached ? 'ST' : 'L', 'L', 'L', D, 'A'],
     ], false);
 
-    // 4) service-poche: Packed service core + full-depth pure-rectangle East/West Living Pavilion!
+    // 5) service-poche: Packed service core + full-depth pure-rectangle East/West Living Pavilion!
     if (detached) {
       push('service-poche', [
         [s1, s2, 'S', K, 'L'],
@@ -785,13 +864,18 @@ export function generateConceptBubbleGrids(
     }
   } else if (p.bathrooms <= 2 && secondaries.length === 3) {
     const [s1, s2, s3] = secondaries;
-    // 4-bedroom / 3-bed+Study multi-concept grids!
+    // 4-bedroom / 3-bed+Study multi-concept grids (with true 360° floating island + South-facing bedrooms!)
     push('island-core', [
-      ['L', K, s1, s2],
-      ['L', 'G', 'G', 'G'],
-      ['L', 'S', 'G', s3],
-      ['L', detached ? 'ST' : 'L', 'R', 'A'],
-      ['L', detached ? 'ST' : 'L', D, 'A'],
+      [detached ? 'ST' : 'L', 'L', 'L', 'H', s2, s3],
+      [K, 'L', 'S', 'H', 'R', D],
+      ['L', 'L', 'H', 'H', 'A', 'A'],
+      ['L', 'L', s1, s1, 'A', 'A'],
+    ], false);
+    push('z-meander', [
+      ['L', detached ? 'ST' : 'L', K, 'S', s2, s3],
+      ['G', 'L', 'L', 'G', 'G', 'G'],
+      [s1, 'L', 'L', 'L', 'R', 'A'],
+      [s1, 'L', 'L', 'L', D, 'A'],
     ], false);
     push('light-slit', [
       [s1, s2, 'L', 'L', s3],

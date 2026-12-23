@@ -225,7 +225,8 @@ export function compilePlan(a: PlanArchetype, wide: boolean) {
     between: [from, to],
   } of a.openings) {
     const portal = id.startsWith('portal-');
-    const min = portal ? (wide ? 1400 : 1350) : to ? width + (corner.has(from) || corner.has(to) ? 950 : 400) : 1450;
+    const ringPortal = portal && ((from === 'L' && to === 'H') || (from === 'H' && to === 'L'));
+    const min = ringPortal ? (wide ? 1300 : 1150) : portal ? (wide ? 1400 : 1350) : to ? width + (corner.has(from) || corner.has(to) ? 950 : 400) : 1450;
     const needCorr = corridorOnly(id, from, to);
     const needDining = diningOnly(id);
     if (
@@ -255,8 +256,8 @@ export function compilePlan(a: PlanArchetype, wide: boolean) {
     // Portals (e.g. master closet archways) have no swinging door leaf and keep >= 200 mm jambs on both sides.
     const widths = portal
       ? wide
-        ? [1250, 1150, 1050, 1000]
-        : [1200, 1100, 1000, 950]
+        ? [1400, 1250, 1150, 1050, 1000]
+        : [1400, 1200, 1100, 1000, 950]
       : id === 'door-ML'
         ? [2200, 2000, 1800, 1600, 1200]
         // Prefer a wider grocery entrance when both jambs and the swing remain clear.

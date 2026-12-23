@@ -698,11 +698,12 @@ export function FloorPlanPanel(props: { workspace: Workspace; apply: (proposal: 
                         {c.spatialConcept && (
                           <span className="fp-concept-pill">
                             {{
-                              'island-core': '中岛洄游',
-                              'axial-gallery': '轴线框景',
-                              'light-slit': '双端光缝',
-                              'service-poche': '厚墙通厅',
-                              'courtyard-pavilion': '围院生活亭',
+                              'island-core': '360°环形洄游',
+                              'axial-gallery': '直线贯通轴',
+                              'z-meander': 'Z型曲折线',
+                              'light-slit': '十字光缝',
+                              'service-poche': 'L型折线通厅',
+                              'courtyard-pavilion': '围院折线亭',
                             }[c.spatialConcept]}
                           </span>
                         )}
@@ -781,9 +782,9 @@ export function FloorPlanPanel(props: { workspace: Workspace; apply: (proposal: 
                             {c.spatialGrid.cells.flatMap((row, r) =>
                               row.map((tok, col) => {
                                 const label =
-                                  tok === 'G' ? '明廊' : tok === 'OUT' ? '庭院' : a.rooms.find((rm) => rm.id === tok)?.name ?? tok;
+                                  tok === 'G' ? '明廊' : tok === 'H' ? '环廊' : tok === 'OUT' ? '庭院' : a.rooms.find((rm) => rm.id === tok)?.name ?? tok;
                                 const bg =
-                                  tok === 'L' ? '#e8f0fb' : tok === 'G' ? '#eef1f5' : ['K', 'S', 'D', 'ST'].includes(tok) ? '#e3f0ed' : tok === 'OUT' ? '#e1f2de' : '#f4f2ec';
+                                  tok === 'L' ? '#e8f0fb' : tok === 'G' || tok === 'H' ? '#eef1f5' : ['K', 'S', 'D', 'ST'].includes(tok) ? '#e3f0ed' : tok === 'OUT' ? '#e1f2de' : '#f4f2ec';
                                 return (
                                   <span key={`${r}-${col}`} style={{ background: bg, padding: '4px 2px', borderRadius: '3px', border: '1px solid #d7dbe2' }}>
                                     {label}

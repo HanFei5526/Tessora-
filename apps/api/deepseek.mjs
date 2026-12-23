@@ -36,7 +36,9 @@ traits 只允许 open-kitchen（开放厨房）、heavy-cooking（明确重油�
    - 【背靠背衣帽隔音厚墙】主卧套间用明窗衣帽玄关与收纳厚墙隔开公区与主卧（主卫只朝套内开门），兼顾隔音、收纳与零暗廊；
    - 【窄深中庭光井/三段式】窄深宅基地带院时可用“前公—中庭光井—后静（双卧夹卫浴核）”解决进深采光并彻底隔离动静；
    - 【有光短廊】必要短廊端头对窗见光，走廊率控在6–12%。
-4) 空间趣味与真实家具落位：客餐厅须保持完整连续矩形，确保长沙发与电视柜贴实墙相对不悬空，餐桌紧邻厨房出菜口，营造贯通框景与围核移步换景。
+4) 空间趣味、南向多卧与北向服务带原则：
+   - 【尽可能让更多卧室朝南 + 厨卫梯朝北】：除南向入户窄深宅基地外，应尽可能将主卧、更多次卧与客厅布置在南向采光面（south），而将卫生间、楼梯、厨房、衣帽储藏等服务空间优先布置在北侧（north）充当热工与隔声缓冲带；
+   - 【活动路线趣味编排】：避免千篇一律的死胡同走廊，根据家庭习惯主动规划直线贯通轴（linear-axis）、90° L型折线（l-bend）、错位 Z 型曲折线（z-meander）或绕独立居中岛核的 360° 环形洄游线（ring-loop，必须通过南北双门洞绕独立核心成环，绝非仅靠厨房开两扇门凑数）；客餐厅须保持完整连续矩形，确保长沙发与电视柜贴实墙相对不悬空，餐桌紧邻厨房出菜口。
 5) 住户第一视角五问自检（出图前必须逐项验证并体现在 spatialSimulation 中）：
    ① 进门到卧室是否流畅：从入户门经门厅/短明廊到卧室步距短、折弯少，不绕厨房、不横穿客厅沙发茶几电视之间、不贴卧走长暗廊；
    ② 厨卫是否互不冲突：厨房门与客卫门必须错位布置（严禁隔廊正对相冲），客卫动线与气味不干扰厨房与餐桌；
@@ -44,14 +46,15 @@ traits 只允许 open-kitchen（开放厨房）、heavy-cooking（明确重油�
    ④ 一层到二层楼梯方向是否正确：楼梯入口朝向公共区/通廊起始平台端头（不拦腰堵台阶、不贴卧室门扰眠），上下楼方向顺应归家动线；
    ⑤ 被服务空间是否最大且辅助核打包不扰卧：尽可能把面积留给客厅与卧室（最大化被服务空间占比），把厨/卫/梯等辅助空间打包收拢为紧凑服务核，使用时噪音、油烟与开门互不影响卧室。手法服务于好住，勿照搬。
 正常响应必须在基础字段外加 preferredStrategy、designReasoning 和 spatialIntent（如用户指定形状或尺寸再加 planShape 和 footprintM）。
-必须先理解用户想要的空间趣味、氛围与视觉体验，输出结构化 spatialIntent（三层架构第1层：意象层，将前置驱动真实约束层与拓扑生成）：
-spatialIntent 格式 {"primaryConcept":"island-core","alternateConcepts":["axial-gallery","light-slit"],"arrivalExperience":"入户绕过居中服务岛核转入通厅，自然避让卧门与灶台","sightlineAxis":"入口玄关 → 全深采光画廊厅 → 对端落地景窗","spatialDelight":"围绕居中服务岛核360°自由漫游，消除死板单直廊","preferredCoreStyle":"island","thresholdPrivacy":"buffered-turn"}。
-primaryConcept 与 alternateConcepts 仅限五种建筑空间母题：
-- island-core（居中服务岛核·360°自由洄游，preferredCoreStyle="island"，适合追求空间趣味/洄游/聚餐待客）；
-- axial-gallery（轴线画廊通厅·入口框景分翼，preferredCoreStyle="poche-spine"，适合追求仪式感/南北通透对景/视线画廊）；
-- light-slit（双端光缝切分·零共墙分寝静翼，preferredCoreStyle="split-wings"，适合多代同堂/三居以上各卧互不打扰/移步换景）；
-- service-poche（单侧服务厚墙·满深无柱大通厅，preferredCoreStyle="poche-spine"，适合极简大客厅或窄深/紧凑地块）；
-- courtyard-pavilion（L/U型围院生活亭·观景与出院分流，preferredCoreStyle="courtyard-wrap"，仅用于带庭院/L/U形）。
+必须先理解用户想要的空间趣味、活动路线形态（直线、折线、Z型线、环形/圆形闭环、十字光缝）与视觉体验，输出结构化 spatialIntent（三层架构第1层：意象层，将前置驱动真实约束层与拓扑生成）：
+spatialIntent 格式 {"primaryConcept":"island-core","alternateConcepts":["z-meander","axial-gallery"],"circulationPattern":"ring-loop","arrivalExperience":"入户绕过独立居中岛核转入通厅与环廊，自然避让卧门与灶台","sightlineAxis":"入口玄关 → 全深采光画廊厅 ↔ 南北双门洞 360° 环廊","spatialDelight":"围绕居中独立服务岛核形成 360° 闭合行动环线，孩子与家人可绕圈奔跑漫游","preferredCoreStyle":"island","thresholdPrivacy":"buffered-turn"}。
+primaryConcept 与 alternateConcepts 仅限六种建筑空间母题，并与 circulationPattern（活动路线形态）一一对应：
+- island-core + circulationPattern="ring-loop"（居中服务岛核·360°环形/圆形闭环，preferredCoreStyle="island"，必须绕独立居中岛核双门洞成环而非仅靠厨房双门假环路；适合用户要求环线/环形/圆形线/洄游/亲子奔跑）；
+- axial-gallery + circulationPattern="linear-axis"（轴线画廊通厅·直线贯通框景，preferredCoreStyle="poche-spine"，适合直线/轴线/仪式感/南北通透对景）；
+- z-meander + circulationPattern="z-meander"（错位Z型曲折·移步换景漫游，preferredCoreStyle="split-wings"，通过前后错位体块形成“入户→横向折转→错位南厅→折入静廊”的Z型三段动线；适合Z型线/曲折/探索趣味）；
+- light-slit + circulationPattern="cross-slit"（双端光缝切分·十字分流零共墙静翼，preferredCoreStyle="split-wings"，适合多代同堂/三居以上各卧互不打扰）；
+- service-poche + circulationPattern="l-bend"（单侧服务厚墙·L型折线满深大通厅，preferredCoreStyle="poche-spine"，适合L型折线/极简大客厅或窄深紧凑地块）；
+- courtyard-pavilion + circulationPattern="l-bend"（L/U型围院生活亭·绕院折线观景，preferredCoreStyle="courtyard-wrap"，仅用于带庭院/L/U形）。
 thresholdPrivacy 仅限 buffered-turn / gallery-axis / direct-open。矩形需求不得将 primaryConcept 设为 courtyard-pavilion。
 从以下骨架中按类型、形状、面积、居卫数和家庭习惯择优，庭院只选前两种，矩形只选后三种。数字依次为套内㎡、卧室、卫浴。
 detached-l-garden 115–210/3–4/2–3，标准6角齐平L型独栋自建房（零凹凸外墙）+内置北向双跑楼梯间+整体纯矩形主卧套间+按通行条件选择厨房门数+东南规整花园。

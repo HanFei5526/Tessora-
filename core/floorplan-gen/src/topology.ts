@@ -204,6 +204,16 @@ export function extractPlanTopology({ archetype: a, plan }: Pick<FloorPlanPropos
   const returnDoor = kitchenDoors.length === 2 && kitchenDoors[0].wallId !== kitchenDoors[1].wallId
     ? kitchenDoors.find(o => onCorridorBoundary(plan.walls.find(w => w.id === o.wallId)!, corridors)) ?? kitchenDoors[1]
     : undefined;
+  const hallPortals = plan.connections.filter(
+    (c) => c.openingId.startsWith('portal-') && c.rooms.includes('L') && c.rooms.includes('H'),
+  );
+  const ringReturnPortal = hallPortals.length >= 2 ? hallPortals[1].openingId : undefined;
+  if (ringReturnPortal) {
+    const hNode = nodes.find((n) => n.id === 'H');
+    const splitArea = hNode ? Math.max(1.5, hNode.targetAreaM2 * 0.35) : 3;
+    nodes.push(topologyNode('J', 'hall', '环廊回程', splitArea));
+    edges.push({ from: 'H', to: 'J', kind: 'open' });
+  }
   for (const c of plan.connections) {
     const opening = plan.openings.find(o => o.id === c.openingId)!;
     const wall = plan.walls.find(w => w.id === opening.wallId)!;
@@ -216,6 +226,11 @@ export function extractPlanTopology({ archetype: a, plan }: Pick<FloorPlanPropos
       entryFacade = x === u ? (pointInPolygon([x + 110, y + mid], room.boundary) ? 'west' : 'east')
         : (pointInPolygon([x + mid, y + 110], room.boundary) ? 'south' : 'north');
       edges.push({ from, to: 'exterior', kind: 'entry', facade: entryFacade });
+      continue;
+    }
+    if (ringReturnPortal && c.openingId === ringReturnPortal) {
+      edges.push({ from: 'J', to: 'L', kind: 'ring' });
+      circulationLoops.push(['L', 'H', 'J', 'L']);
       continue;
     }
     const other = one === 'L' ? two : one;

@@ -228,3 +228,48 @@ it('keeps hard measurement evidence free of raw CAD and checks fixture turning a
     }).issues.join(),
   ).toContain('回转');
 });
+
+it('designs true 360-degree floating-island ring loops, Z-meander choreography, and maximizes south bedrooms', async () => {
+  const { householdReview, compareResidence } = await import('../../apps/web/src/household-review');
+  const ringParsed = parseResidentialProgram('一家四口，两小孩，要有用户行动环线，120平方米');
+  expect(ringParsed.spatialIntent?.primaryConcept).toBe('island-core');
+  expect(ringParsed.spatialIntent?.circulationPattern).toBe('ring-loop');
+  const ringCands = generatePlanCandidates({
+    buildingType: 'detached',
+    areaM2: 120,
+    bedrooms: 3,
+    bathrooms: 2,
+    traits: [],
+    spatialIntent: ringParsed.spatialIntent,
+  }).sort((a, b) => compareResidence(a) - compareResidence(b));
+  const leadRing = ringCands[0];
+  expect(leadRing.spatialConcept).toBe('island-core');
+  expect(leadRing.circulationPattern).toBe('ring-loop');
+  expect(leadRing.plan.rooms.some((r) => r.id === 'H')).toBe(true);
+  const ringSouthBeds = leadRing.archetype.rooms.filter((r) => r.role === 'bedroom' && r.boxes.some(([, y]) => y === 0));
+  expect(ringSouthBeds.length).toBeGreaterThanOrEqual(2);
+  const ringWalk = householdReview(leadRing).walks.find((w) => w.name === '环形洄游');
+  expect(ringWalk).toBeDefined();
+  expect(ringWalk!.lengthMm).toBeGreaterThanOrEqual(9000);
+  expect(ringWalk!.points[0]).toEqual(ringWalk!.points.at(-1));
+
+  const zParsed = parseResidentialProgram('125平独栋三卧两卫，想要Z型曲折漫游动线');
+  expect(zParsed.spatialIntent?.primaryConcept).toBe('z-meander');
+  expect(zParsed.spatialIntent?.circulationPattern).toBe('z-meander');
+  const zCands = generatePlanCandidates({
+    buildingType: 'detached',
+    areaM2: 125,
+    bedrooms: 3,
+    bathrooms: 2,
+    traits: [],
+    spatialIntent: zParsed.spatialIntent,
+  }).sort((a, b) => compareResidence(a) - compareResidence(b));
+  const leadZ = zCands[0];
+  expect(leadZ.spatialConcept).toBe('z-meander');
+  const zSouthBeds = leadZ.archetype.rooms.filter((r) => r.role === 'bedroom' && r.boxes.some(([, y]) => y === 0));
+  expect(zSouthBeds.length).toBeGreaterThanOrEqual(2);
+  const zMaxY = Math.max(...leadZ.archetype.rooms.flatMap((r) => r.boxes.map((b) => b[3])));
+  const zNorthSvc = leadZ.archetype.rooms.filter((r) => ['kitchen', 'bathroom', 'stair'].includes(r.role) && r.boxes.some(([, , , v]) => v === zMaxY));
+  expect(zNorthSvc.length).toBeGreaterThanOrEqual(3);
+  expect(householdReview(leadZ).walks.find((w) => w.name === 'Z型漫游')?.lengthMm).toBeGreaterThan(8000);
+});

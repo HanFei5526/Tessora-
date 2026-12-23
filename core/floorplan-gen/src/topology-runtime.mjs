@@ -7,7 +7,7 @@ const fields = (v, keys) => !!v && typeof v === 'object' && Object.getPrototypeO
 const id = v => typeof v === 'string' && /^[A-Za-z][\w-]{0,31}$/.test(v) && v !== 'exterior';
 const list = (v, max, check) => Array.isArray(v) && v.length <= max && Array.from(v).every(check);
 export const validFacade = v => facades.includes(v);
-const gridTokens = new Set(['L', 'G', 'A', 'B', 'C', 'F', 'W', 'K', 'S', 'D', 'R', 'T', 'ST', 'OUT']);
+const gridTokens = new Set(['L', 'G', 'H', 'A', 'B', 'C', 'F', 'W', 'K', 'S', 'D', 'R', 'T', 'ST', 'OUT']);
 export function validSpatialGrid(g) {
   if (!fields(g, ['cells', 'colWeights', 'rowWeights']) || !Array.isArray(g.cells) || g.cells.length < 2 || g.cells.length > 6) return false;
   const rows = g.cells.length;
@@ -30,20 +30,22 @@ export function validSpatialGrid(g) {
     }
   }
   if (!boxes.has('L') || !boxes.has('A')) return false;
-  // Every room other than open L, corridor G, and outdoor OUT must form a single pure rectangle.
+  // Every room other than open L, corridor G, ring gallery H, and outdoor OUT must form a single pure rectangle.
   for (const [tok, [c0, r0, c1, r1, count]] of boxes) {
-    if (tok === 'L' || tok === 'G' || tok === 'OUT') continue;
+    if (tok === 'L' || tok === 'G' || tok === 'H' || tok === 'OUT') continue;
     if ((c1 - c0 + 1) * (r1 - r0 + 1) !== count) return false;
   }
   return true;
 }
-const spatialConcepts = ['island-core', 'axial-gallery', 'service-poche', 'light-slit', 'courtyard-pavilion'];
+const spatialConcepts = ['island-core', 'axial-gallery', 'service-poche', 'light-slit', 'z-meander', 'courtyard-pavilion'];
+const circulationPatterns = ['ring-loop', 'linear-axis', 'l-bend', 'z-meander', 'cross-slit'];
 const coreStyles = ['island', 'poche-spine', 'split-wings', 'courtyard-wrap'];
 const thresholdPrivacies = ['buffered-turn', 'gallery-axis', 'direct-open'];
 export function validSpatialIntent(v) {
-  return fields(v, ['primaryConcept', 'alternateConcepts', 'arrivalExperience', 'sightlineAxis', 'spatialDelight', 'preferredCoreStyle', 'thresholdPrivacy'])
+  return fields(v, ['primaryConcept', 'alternateConcepts', 'circulationPattern', 'arrivalExperience', 'sightlineAxis', 'spatialDelight', 'preferredCoreStyle', 'thresholdPrivacy'])
     && spatialConcepts.includes(v.primaryConcept)
     && list(v.alternateConcepts, 4, id => spatialConcepts.includes(id))
+    && (!('circulationPattern' in v) || circulationPatterns.includes(v.circulationPattern))
     && ['arrivalExperience', 'sightlineAxis', 'spatialDelight'].every(k => typeof v[k] === 'string' && v[k].trim().length > 0 && v[k].length <= 160)
     && coreStyles.includes(v.preferredCoreStyle)
     && thresholdPrivacies.includes(v.thresholdPrivacy);

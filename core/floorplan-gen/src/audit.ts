@@ -69,7 +69,8 @@ function circulation(plan: FloorPlan, a: PlanArchetype) {
     for (const route of queue) {
       const node = route.at(-1)!;
       if (node === end) return route;
-      if (!allowed.has(node)) continue;
+      const canTraverse = allowed.has(node) || (end === 'A' && node === 'R' && route.length >= 3 && halls.has(route[route.length - 2]));
+      if (!canTraverse) continue;
       for (const { rooms } of plan.connections) {
         if (!rooms.includes(node)) continue;
         for (const next of rooms)
@@ -93,7 +94,7 @@ function circulation(plan: FloorPlan, a: PlanArchetype) {
   const viaCorridor = (r: string[]) =>
     corrBoxes.length
       ? (r.length === 2 && r[0] === 'L') || (r.length === 3 && r[0] === 'L' && r[1] === 'R' && r[2] === 'A')
-      : r.length >= 3 && r.slice(1, -1).every((id) => halls.has(id));
+      : r.length >= 3 && r.slice(1, -1).every((id, idx, arr) => halls.has(id) || (r.at(-1) === 'A' && idx === arr.length - 1 && id === 'R'));
   const connected =
     entry === 'L' &&
     domestic.length > 0 &&
@@ -141,9 +142,10 @@ export function auditArchitecturalPlan(input: Evidence): ArchitecturalAudit {
     return !!wall && onCorridorBoundary(wall, corrBoxes);
   };
   let entranceBuffered = entries.length === 1 && entry === 'L';
+  const hallIds = new Set(a.rooms.filter((r) => r.role === 'hall').map((r) => r.id));
   const suiteVestibuleR =
     a.rooms.some((r) => r.id === 'R') &&
-    plan.connections.some((v) => v.rooms.includes('L') && v.rooms.includes('R')) &&
+    plan.connections.some((v) => v.rooms.includes('R') && v.rooms.some((id) => id === 'L' || (id !== null && hallIds.has(id)))) &&
     plan.connections.some((v) => v.rooms.includes('R') && v.rooms.includes('A'));
   for (const r of a.rooms.filter((r) => r.role === 'bedroom')) {
     const external = plan.connections.filter(
@@ -376,8 +378,9 @@ export function auditArchitecturalPlan(input: Evidence): ArchitecturalAudit {
       (neighborsOf(closetId!).every((id) => id === 'A' || id === 'D') ||
         (suiteVestibuleR &&
           closetId === 'R' &&
-          neighborsOf('R').every((id) => id === 'A' || id === 'D' || id === 'L') &&
-          !direct('A', 'L'))));
+          neighborsOf('R').every((id) => id === 'A' || id === 'D' || id === 'L' || (id !== null && hallIds.has(id))) &&
+          !direct('A', 'L') &&
+          ![...hallIds].some((hid) => direct('A', hid)))));
   const masterBathPrivate =
     p.bathrooms < 2 ||
     (bathArea >= 4.2 &&

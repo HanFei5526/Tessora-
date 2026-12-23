@@ -198,6 +198,7 @@ function evaluate(
     ...evidence, requirements, audit, changes, strategy, circulationSummary, architecturalRationale,
     topologyGraph, topologyAudit, topologyGed,
     spatialConcept: resolvedConcept,
+    circulationPattern: spatialConceptCatalog[resolvedConcept].circulationPattern,
     conceptLabel: spatialConceptCatalog[resolvedConcept].label,
     spatialIntent: resolvedIntent,
     realLayerDirectives: resolvedDirectives,
@@ -283,10 +284,18 @@ function choose(seed: PlanArchetype, match: AxiomMatchPlan, alternatives?: Floor
       if (p.singleStorey && (!review.baths.some(b=>b.layout?.shower) || review.baths.some(b=>!b.layout))) return;
       const conceptId = proposal.spatialConcept ?? 'service-poche';
       // Honor explicit user/LLM SpatialIntent when selecting the lead proposal while keeping physical quality paramount.
-      const conceptBonus = conceptId === intent.primaryConcept ? (p.spatialIntent ? -1.4 : -0.65) : 0;
+      const conceptBonus = conceptId === intent.primaryConcept ? (p.spatialIntent ? -2.6 : -0.65) : 0;
+      // Design principle: maximize South-facing bedrooms (y === 0) and favor North-side service rooms (K/S/ST at v === maxY).
+      const southBedrooms = proposal.archetype.rooms.filter(
+        (r) => r.role === 'bedroom' && r.boxes.some(([, y]) => y === 0),
+      ).length;
+      const northServices = proposal.archetype.rooms.filter(
+        (r) => ['kitchen', 'bathroom', 'stair'].includes(r.role) && r.boxes.some(([, , , v]) => v === maxY),
+      ).length;
+      const orientationBonus = -0.35 * southBedrooms - 0.12 * northServices;
       const baseScore = review.penalty + 18 * shapeError + Math.abs(m.netAreaM2 / p.areaM2 - 1) * 10 + m.corridorRatio * 2 + wastePenalty + servedPenalty + ksDoorPenalty + facadePenalty + ged.normalizedGed
         + topologyGed(actual, graph).normalizedGed + (actual.envelope === graph.envelope ? 0 : 1)
-        + (p.designReasoning ? budgetFit(proposal).error : 0);
+        + (p.designReasoning ? budgetFit(proposal).error : 0) + orientationBonus;
       const score = baseScore + conceptBonus;
       if (score < (byConcept.get(conceptId)?.score ?? Infinity)) {
         byConcept.set(conceptId, { score: baseScore, proposal });

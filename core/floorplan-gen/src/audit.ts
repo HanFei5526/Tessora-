@@ -249,7 +249,8 @@ export function auditArchitecturalPlan(input: Evidence): ArchitecturalAudit {
     if (kind === 'living') {
       const min = usableArea < 85 ? 3400 : 4000;
       const minOpenArea = usableArea < 85 ? 21 : 27;
-      day &&= ratio <= 2.6 && area >= minOpenArea && fits(min, min);
+      const hasMainBay = rectangles.some((r) => r.w >= min && r.h >= min && Math.max(r.w / r.h, r.h / r.w) <= 2.6);
+      day &&= area >= minOpenArea && hasMainBay;
     }
     if (kind === 'dining') day &&= fits(3000, 3000);
     if (kind === 'hall') {

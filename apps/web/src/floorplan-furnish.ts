@@ -31,8 +31,13 @@ function roomWallsWithWindow(plan: FloorPlan, room: Room) {
   return sides;
 }
 
-function bestRect(room: Room): Rect | undefined {
-  return clearRectangles(room.boundary).sort((a, b) => b.w * b.h - a.w * a.h)[0];
+function bestRect(room: Room, preferWide = false): Rect | undefined {
+  const rects = clearRectangles(room.boundary);
+  if (preferWide) {
+    const bays = rects.filter((r) => Math.min(r.w, r.h) >= 3000);
+    if (bays.length) return bays.sort((a, b) => b.w * b.h - a.w * a.h)[0];
+  }
+  return rects.sort((a, b) => b.w * b.h - a.w * a.h)[0];
 }
 
 function portalZones(plan: FloorPlan): Point[][] {
@@ -130,7 +135,7 @@ export function furnishFloorPlan(
 
   for (const room of plan.rooms) {
     const role = roleOf(room);
-    const rect = bestRect(room);
+    const rect = bestRect(room, role === 'living');
     if (!rect) continue;
     const { x, y, w, h } = rect;
     const cx = x + w / 2 + (role==='living'?lateral:0);

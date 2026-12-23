@@ -846,16 +846,6 @@ export function generateConceptBubbleGrids(
         ['L', 'L', s1, s1, 'A', 'A'],
       ], false);
     }
-    // South/West entry variant with ALL 3 services [ST, K, S] on North wall
-    if (graph.entryFacade !== 'north') {
-      push('island-core', [
-        [detached ? 'ST' : 'L', K, 'S', 'H', s2, s2],
-        [detached ? 'ST' : 'L', 'L', 'L', 'H', s2, s2],
-        ['L', 'L', centerCore, 'H', 'R', D],
-        ['L', 'L', 'H', 'H', 'A', 'A'],
-        ['L', 'L', s1, s1, 'A', 'A'],
-      ], false);
-    }
 
     // 2) z-meander (4×5 Z-shaped meandering choreography + 2 South-Facing Bedrooms s1 & A + South Living L + North [K, ST, S]!):
     push('z-meander', [

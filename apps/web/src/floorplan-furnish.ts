@@ -199,12 +199,13 @@ export function furnishFloorPlan(
       const dinY = y + h / 2 + shift;
       const tbl = tryAny(
         [
-          { asset: 'table_line', x: dinX, y: dinY, angle: 0 },
           { asset: 'table_line', x: dinX, y: dinY - 260, angle: 0 },
+          { asset: 'table_line', x: dinX, y: dinY, angle: 0 },
+          { asset: 'table_line', x: dinX, y: dinY - 420, angle: 0 },
           { asset: 'table_line', x: dinX, y: dinY + 260, angle: 0 },
           { asset: 'table_line', x: dinX, y: dinY, angle: 90 },
-          { asset: 'table_round_line', x: dinX, y: dinY, angle: 0 },
           { asset: 'table_round_line', x: dinX, y: dinY - 260, angle: 0 },
+          { asset: 'table_round_line', x: dinX, y: dinY, angle: 0 },
         ],
         room.boundary,
       );

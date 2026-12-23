@@ -149,15 +149,20 @@ export function reviewResidence(q: Input) {
   if (shared('K', 'S')) observations.push('厨卫共墙，分别进入，管井位置待核。');
   if (shared('B', 'ST') || shared('A', 'ST')) caution('楼梯与卧室共墙，复核床头及隔声。', 0.12);
   if (q.courtyards.length) {
-    const door = doors.find((d) => d.room === 'outside')!;
-    const reaches = q.courtyards.some((g) =>
-      g.boundary.outer.some(([x, y], i) => {
-        const [u, v] = g.boundary.outer[(i + 1) % g.boundary.outer.length];
-        return (door.xy[0] - x) * (door.xy[0] - u) <= 0 && (door.xy[1] - y) * (door.xy[1] - v) <= 0;
-      }),
-    );
-    if (!reaches) caution('未识别直接入院门。若需要户外用餐，请复核通路。', 0.25);
-    else observations.push('入户经过院边，核对访客路径和卧室视线。');
+    const isInteriorAtriumOnly = q.courtyards.every((g) => g.name === '天井景观');
+    if (isInteriorAtriumOnly) {
+      observations.push('中心天井景观居中采光，客厅、餐厅与书房阅览廊沿环线共享对景。');
+    } else {
+      const door = doors.find((d) => d.room === 'outside')!;
+      const reaches = q.courtyards.some((g) =>
+        g.boundary.outer.some(([x, y], i) => {
+          const [u, v] = g.boundary.outer[(i + 1) % g.boundary.outer.length];
+          return (door.xy[0] - x) * (door.xy[0] - u) <= 0 && (door.xy[1] - y) * (door.xy[1] - v) <= 0;
+        }),
+      );
+      if (!reaches) caution('未识别直接入院门。若需要户外用餐，请复核通路。', 0.25);
+      else observations.push('入户经过院边，核对访客路径和卧室视线。');
+    }
   }
   const lessons = [
     q.courtyards.length ? 2 : c.kitchen === 'open' ? 0 : 3,

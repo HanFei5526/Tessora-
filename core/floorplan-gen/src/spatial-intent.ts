@@ -1,3 +1,5 @@
+export { validSpatialIntent } from './topology-runtime.mjs';
+import { realLayerConfig } from './knowledge-runtime.mjs';
 import type {
   AxiomMatchPlan,
   RealLayerDirectives,
@@ -100,34 +102,6 @@ export function parseSpatialConceptHint(text: string): SpatialConceptId | undefi
   return undefined;
 }
 
-export function validSpatialIntent(value: unknown): value is SpatialIntent {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
-  const v = value as Record<string, unknown>;
-  const allowed = [
-    'primaryConcept',
-    'alternateConcepts',
-    'arrivalExperience',
-    'sightlineAxis',
-    'spatialDelight',
-    'preferredCoreStyle',
-    'thresholdPrivacy',
-  ];
-  if (Object.keys(v).some((k) => !allowed.includes(k))) return false;
-  if (!validSpatialConceptIds.includes(v.primaryConcept as SpatialConceptId)) return false;
-  if (
-    !Array.isArray(v.alternateConcepts) ||
-    v.alternateConcepts.length > 4 ||
-    !v.alternateConcepts.every((id) => validSpatialConceptIds.includes(id as SpatialConceptId))
-  )
-    return false;
-  for (const k of ['arrivalExperience', 'sightlineAxis', 'spatialDelight'] as const) {
-    if (typeof v[k] !== 'string' || !v[k].trim() || (v[k] as string).length > 160) return false;
-  }
-  if (!['island', 'poche-spine', 'split-wings', 'courtyard-wrap'].includes(String(v.preferredCoreStyle))) return false;
-  if (!['buffered-turn', 'gallery-axis', 'direct-open'].includes(String(v.thresholdPrivacy))) return false;
-  return true;
-}
-
 export function buildSpatialIntentFromConcept(
   primary: SpatialConceptId,
   alternates: readonly SpatialConceptId[],
@@ -196,8 +170,11 @@ export function deriveRealLayerDirectives(
   constraints: AxiomMatchPlan['constraints'],
   intent: SpatialIntent,
 ): RealLayerDirectives {
-  const minKitchenAisleMm = constraints.accessible ? 1200 : constraints.hosting ? 1050 : 950;
-  const minLivingWidthMm = p.areaM2 < 85 ? 3400 : constraints.hosting ? 4000 : 3650;
+  const profile = constraints.accessible || p.traits.includes('multi-generational') || p.traits.includes('elderly-accessible')
+    ? 'accessible_aging_in_place' : 'standard';
+  const mode = realLayerConfig.modes[profile];
+  const minKitchenAisleMm = Math.max(mode.kitchen.singleRowAisleClearMinMm, constraints.hosting ? 1050 : 0);
+  const minLivingWidthMm = Math.max(mode.livingDining.livingMainFurnitureClearWidthMinMm, constraints.hosting ? 4000 : 0);
   const minDiningClearMm = constraints.hosting ? 3000 : 2650;
   const requireQuietBedroomFromStair = p.buildingType === 'detached' && !p.singleStorey;
   const requireStaggeredKitchenBath = constraints.kitchen !== 'open';
@@ -228,6 +205,8 @@ export function deriveRealLayerDirectives(
   }
 
   return {
+    profile, ...mode.circulation, humanHalfWidthMm: mode.humanHalfWidthMm,
+    bedSideClearMinMm: mode.bedrooms.bedSideClearMinMm, counterDepthMm: mode.kitchen.counterDepthMm,
     minKitchenAisleMm,
     minLivingWidthMm,
     minDiningClearMm,

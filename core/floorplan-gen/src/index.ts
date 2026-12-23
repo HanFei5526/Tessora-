@@ -1,3 +1,6 @@
+import type { FailedRule } from './knowledge-runtime.mjs';
+export * from './knowledge-runtime.mjs';
+export const netRoomAreaM2 = (room: import('@tessora/contracts').FloorPlan['rooms'][number]) => polygonArea(room.boundary)/1e6;
 import type {
   AxiomMatchPlan,
   Courtyard,
@@ -35,13 +38,17 @@ export * from './topology';
 export * from './topology-eval';
 export * from './grid-solver';
 export * from './spatial-intent';
-export { validSpatialGrid } from './topology-runtime.mjs';
+export { validTopologyShape, validSpatialGrid } from './topology-runtime.mjs';
 export { archetypes } from './archetypes';
 export { matchArchetypes } from './matcher';
 export { checkProgramFeasibility } from './feasibility';
 export { parseResidentialProgram, traitLabels, decomposeResidentialProgram } from './program-parser';
 export { matchDesignAxioms, designAxioms } from './design-knowledge';
 export { auditArchitecturalPlan, clearRectangles } from './audit';
+
+class AuditFailure extends RangeError {
+  constructor(id:string, readonly rules:string[], readonly measurements:readonly FailedRule[]) { super(id + ' 未通过 ' + rules.join('、')); }
+}
 
 function synthesize(seed: PlanArchetype, axiomPlan: AxiomMatchPlan): FloorPlanProposal {
   const baseline = solve(seed, axiomPlan, {});
@@ -147,7 +154,7 @@ function evaluate(
   const evidence = { archetype, plan, details, metrics, courtyards, axiomPlan };
   const audit = auditArchitecturalPlan(evidence);
   const failed = Object.entries(audit.checks).filter(([, ok]) => !ok);
-  if (failed.length) throw new RangeError(archetype.id + ' 未通过 ' + failed.map(([id]) => id).join('、'));
+  if (failed.length) throw new AuditFailure(archetype.id, failed.map(([id]) => id), audit.clearanceFailures ?? []);
   const { circulationSummary } = audit;
   const { precedents } = archetype;
   const kitchenDoors=plan.connections.filter(c=>c.rooms.includes('K')).length;
@@ -211,7 +218,7 @@ export function generatePlan(seed: PlanArchetype, p: ResidentialProgram) {
   return result;
 }
 
-function choose(seed: PlanArchetype, match: AxiomMatchPlan, alternatives?: FloorPlanProposal[]) {
+function choose(seed: PlanArchetype, match: AxiomMatchPlan, alternatives?: FloorPlanProposal[], rejected?: Map<string,FailedRule>) {
   const p = match.program;
   // Layer 1 (Spatial Concept & Experiential Intent) + Layer 2 (Real-Layer Pre-Constraints)
   // run BEFORE topology & grid generation to actively guide layout synthesis!
@@ -290,6 +297,10 @@ function choose(seed: PlanArchetype, match: AxiomMatchPlan, alternatives?: Floor
       }
       if (score < min) { min = score; best = proposal; }
     } catch (error) {
+      if (error instanceof AuditFailure && rejected) {
+        for (const item of error.measurements) rejected.set(item.rule,item);
+        for (const rule of error.rules) rejected.set(rule,{rule});
+      }
       if (!(error instanceof RangeError)) throw error;
     }
   }
@@ -366,7 +377,7 @@ function quietKitchen(q: FloorPlanProposal) {
   }
 }
 
-export function expandAndSynthesizePlans(match: AxiomMatchPlan) {
+export function expandAndSynthesizePlans(match: AxiomMatchPlan, rejected?: Map<string,FailedRule>) {
   const intent = deriveSpatialIntent(match.program, match.constraints);
   const wantNonCourtyardLead =
     !!match.program.spatialIntent &&
@@ -380,7 +391,7 @@ export function expandAndSynthesizePlans(match: AxiomMatchPlan) {
   const alternatives: FloorPlanProposal[] = [];
   for (const seed of seeds) {
     try {
-      const candidate = choose(seed, match, alternatives);
+      const candidate = choose(seed, match, alternatives, rejected);
       if (candidate) proposals.push(candidate);
     } catch (error) {
       if (!(error instanceof RangeError)) throw error;
@@ -429,7 +440,7 @@ export function expandAndSynthesizePlans(match: AxiomMatchPlan) {
   }
   // If user strongly prefers closed single-door kitchen (or only 1 distinct concept fit an ultra-tight site),
   // include the single-door kitchen variant & remaining wing alternative so strict-envelope briefs keep rich options.
-  if (proposals.length === 1 || (match.constraints.kitchen === 'closed' && proposals.length < 3)) {
+  if (proposals.length === 1 || (match.constraints.kitchen === 'closed' && proposals.length > 0 && proposals.length < 3)) {
     const other = quietKitchen(proposals[0]);
     if (
       other &&
@@ -446,6 +457,6 @@ export function expandAndSynthesizePlans(match: AxiomMatchPlan) {
   return proposals.slice(0, 3);
 }
 
-export function generatePlanCandidates(p: ResidentialProgram) {
-  return expandAndSynthesizePlans(matchDesignAxioms(decomposeResidentialProgram(p)));
+export function generatePlanCandidates(p: ResidentialProgram, rejected?: Map<string,FailedRule>) {
+  return expandAndSynthesizePlans(matchDesignAxioms(decomposeResidentialProgram(p)), rejected);
 }

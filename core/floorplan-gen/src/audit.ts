@@ -1,3 +1,4 @@
+import { realLayerConfig } from './knowledge-runtime.mjs';
 import type {
   ArchitecturalAudit,
   FloorPlan,
@@ -117,6 +118,14 @@ export function auditArchitecturalPlan(input: Evidence): ArchitecturalAudit {
     axiomPlan: { constraints: c, program: p },
   } = input;
   const wide = c.accessible;
+  const mode = realLayerConfig.modes[wide ? 'accessible_aging_in_place' : 'standard'];
+  const limits = mode.circulation;
+  const clearanceFailures: NonNullable<ArchitecturalAudit['clearanceFailures']>[number][] = [];
+  function deficient(rule:string,room:string,actual_mm:number,required_mm:number) {
+    if (actual_mm >= required_mm) return false;
+    clearanceFailures.push({rule,room,actual_mm,required_mm});
+    return true;
+  }
   // Area bands refer to usable area. A fit brief only supplies outside dimensions.
   const usableArea = p.footprintMode === 'fit' ? m.netAreaM2 : p.areaM2;
   const host = (id: string) => plan.walls.find((w) => w.id === id)!;
@@ -169,6 +178,11 @@ export function auditArchitecturalPlan(input: Evidence): ArchitecturalAudit {
     if (wide && r - l < 1000) clearance = false;
     if (o.id.startsWith('portal-')) return [];
     const rooms = plan.connections.find((q) => q.openingId === o.id)!.rooms;
+    const required = rooms.includes(null) ? limits.entryDoorClearWidthMinMm
+      : rooms.some(id => role(id) === 'bathroom') ? limits.bathDoorClearWidthMinMm
+      : rooms.some(id => role(id) === 'bedroom') ? limits.bedroomDoorClearWidthMinMm : 0;
+    if (deficient('door_clearance',rooms.includes(null)?'玄关':rooms.some(id=>role(id)==='bathroom')?'卫生间':'卧室',
+      r-l-2*(d.frame??45),required)) clearance=false;
     if (rooms.some((id) => ['bedroom', 'study', 'bathroom', 'kitchen'].includes(role(id) ?? ''))) {
       const near = Math.min(l, length - r);
       if (near < 180 || near > 240 || Math.max(l, length - r) < 750) anchored = false;
@@ -227,7 +241,7 @@ export function auditArchitecturalPlan(input: Evidence): ArchitecturalAudit {
       sleep &&= ratio <= 1.45 && area >= (usableArea < 90 ? 12.5 : 14);
     } else if (kind === 'bedroom' || kind === 'study') {
       if (kind === 'bedroom') largestOther = Math.max(largestOther, area);
-      sleep &&= ratio <= 1.5 && fits(2900, kind === 'study' ? 2600 : 3000);
+      sleep &&= ratio <= 1.5 && (fits(2900, kind === 'study' ? 2600 : 3000) || (p.footprintMode === 'fit' && kind === 'bedroom' && fits(3000,2900)));
     }
     if (room.id === 'D' && kind === 'bathroom') bathArea = area;
     if (kind === 'living') {
@@ -251,6 +265,12 @@ export function auditArchitecturalPlan(input: Evidence): ArchitecturalAudit {
         [x, y + h - 850, x + w, y + h],
         [x, y, x + w, y + 850],
       ];
+      // A deep linear bathroom can reserve the full shower length at the far end.
+      const linear = !wide && p.footprintMode === 'fit' && Math.max(w,h) >= 4500 && Math.min(w,h) >= 1300;
+      if (linear) {
+        if (h > w) strips.push([x,y,x+w,y+1500],[x,y+h-1500,x+w,y+h]);
+        else strips.push([x,y,x+1500,y+h],[x+w-1500,y,x+w,y+h]);
+      }
       const clearStrip = strips.find(
         ([sx, sy, su, sv]) =>
           su - sx >= 850 &&
@@ -258,7 +278,7 @@ export function auditArchitecturalPlan(input: Evidence): ArchitecturalAudit {
           Math.max(su - sx, sv - sy) >= 1500 &&
           !sectors.some((s) => s.left < su && s.right > sx && s.bottom < sv && s.top > sy),
       );
-      if (w >= 1650 && h >= 1500 && clearStrip) showerReserve = clearStrip;
+      if (((w >= 1650 && h >= 1500) || linear) && clearStrip) showerReserve = clearStrip;
       else clearance = false;
     }
     if (kind === 'stair') {
@@ -266,7 +286,24 @@ export function auditArchitecturalPlan(input: Evidence): ArchitecturalAudit {
       traffic &&= fits(1900, 2900) || fits(2900, 1900);
     }
     if (kind === 'kitchen' && !panes.length) daylight = false;
-    if (wide && (kind === 'hall' || kind === 'bathroom') && !fits(1500, 1500)) clearance = false;
+    const turn = limits.wheelchairTurnDiameterMm;
+    if (turn && (kind === 'hall' || kind === 'bathroom' || kind === 'living' || entry === room.id)) {
+      const diameter = Math.max(0,...rectangles.map(r=>Math.min(r.w,r.h)));
+      if (deficient('wheelchair_turn',kind==='bathroom'?'卫生间':kind==='hall'?'走廊':'客厅',diameter,turn)) clearance=false;
+    }
+    if (kind === 'hall' && box && Math.min(box.w, box.h) < limits.corridorClearWidthMinMm) traffic = false;
+    if (kind === 'kitchen') {
+      const span = mode.kitchen.counterDepthMm + mode.kitchen.singleRowAisleClearMinMm;
+      const work = mode.kitchen.continuousWorkWallMinMm;
+      const aisle = Math.max(0,...rectangles.filter(r=>Math.max(r.w,r.h)>=work)
+        .map(r=>Math.min(r.w,r.h)-mode.kitchen.counterDepthMm));
+      if (deficient('kitchen_clearance','厨房',aisle,span-mode.kitchen.counterDepthMm)) clearance=false;
+    }
+    if (kind === 'bedroom') {
+      const bed = room.id === 'A' ? 1800 : 1200;
+      const side = Math.max(0,...rectangles.flatMap(({w,h})=>[h>=2600?(w-bed)/2:0,w>=2600?(h-bed)/2:0]));
+      if (deficient('bed_side_clearance',room.id==='A'?'主卧':'次卧',side,mode.bedrooms.bedSideClearMinMm)) furnitureFeasible=false;
+    }
     if (kind === 'bedroom' || kind === 'study' || kind === 'living') {
       if (!panes.length) daylight = false;
       if (kind === 'bedroom' && !fits(2500, 2700)) furnitureFeasible = false;
@@ -294,7 +331,22 @@ export function auditArchitecturalPlan(input: Evidence): ArchitecturalAudit {
     hallArea =
       (corrBoxes.reduce((sum, [x, y, u, v]) => sum + (u - x) * (v - y), 0) / 1e6) * (net / m.grossAreaM2);
     traffic &&= corrBoxes.every(([x, y, u, v]) => Math.min(u - x, v - y) <= 2400);
-    if (wide) clearance &&= corrBoxes.every(([x, y, u, v]) => Math.min(u - x, v - y) >= 1620);
+    // Only wall-bounded strips constrain passage. Grid subdivisions at an open junction
+    // are not physical obstructions. Measure between opposing wall faces.
+    for (const [x,y,u,v] of corrBoxes) {
+      const horizontal = u-x >= v-y;
+      const faces = (offset:number) => plan.walls.filter(({axis:[a,b]}) => {
+        const i = horizontal ? 1 : 0, j = 1-i;
+        return a[i]===offset && b[i]===offset && Math.min(b[j],horizontal?u:v)>Math.max(a[j],horizontal?x:y);
+      });
+      for(const low of faces(horizontal?y:x)) for(const high of faces(horizontal?v:u)) {
+        const j = horizontal ? 0 : 1;
+        if (Math.min(low.axis[1][j],high.axis[1][j])<=Math.max(low.axis[0][j],high.axis[0][j])) continue;
+        if (deficient('corridor_clearance','走廊',Math.min(u-x,v-y)-(low.thickness+high.thickness)/2,limits.corridorClearWidthMinMm))
+          traffic=false;
+      }
+    }
+    if (wide) clearance &&= corrBoxes.every(([x, y, u, v]) => Math.min(u - x, v - y) >= Math.max(limits.wheelchairTurnDiameterMm + 120, limits.corridorClearWidthMinMm + 200));
   }
   const outdoors = input.courtyards.reduce((sum, r) => sum + polygonArea(r.boundary), 0) / 1e6;
   const direct = (x: string, y: string) =>
@@ -435,6 +487,7 @@ export function auditArchitecturalPlan(input: Evidence): ArchitecturalAudit {
   };
   return {
     checks,
+    ...(clearanceFailures.length && {clearanceFailures}),
     showerReserve,
     bedroomDoors,
     entranceBuffered,

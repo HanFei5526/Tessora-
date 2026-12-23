@@ -84,6 +84,11 @@
   font-size: 22px;
   padding: 0 8px;
 }
+.fp-dialog header .fp-feedback {
+  margin-left: auto;
+  color: var(--accent-ink);
+  font-size: 12px;
+}
 .fp-entry {
   display: grid;
   grid-template-columns: 2fr 3fr;

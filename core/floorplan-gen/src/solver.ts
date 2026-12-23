@@ -135,17 +135,17 @@ export function sizeWings(
     const bathH = Math.max(c.accessible ? 2150 : 2050, span(2250 * factor('S') * dBias, 2050, 2550));
     const mid = master + bathH;
     const entryW = span(1650, c.accessible ? 1650 : 1550, 1900);
-    const kitW = daySpan(2650 * factor('K') * wBias, area < 58 ? 2050 : 2300, 3450);
+    const kitW = daySpan(2650 * factor('K') * wBias, area < 58 ? (c.kitchen === 'open' ? 2050 : 2200) : 2300, 3450);
     const pubW = Math.max(entryW + kitW, daySpan(4250 * factor('L') * wBias, need4000 ? 4200 : 3650, 5200));
     const east = west + pubW;
     const minBedD = bedrooms === 2 ? 3200 : 2800;
-    const kitD = daySpan(2250 * factor('K') * dBias, p.entryFacade ? doorSlack : area < 58 ? 1550 : 1950, 2900);
-    const rawHallD = daySpan(7100 * factor('L') * dBias, need4000 ? 7400 : area < 60 ? 5700 : 6200, 9100);
+    const kitD = daySpan(2250 * factor('K') * dBias, p.entryFacade ? doorSlack : area < 58 ? (c.kitchen === 'open' ? 1550 : c.accessible ? 2000 : 1750) : 2000, 2900);
+    const rawHallD = daySpan(7100 * factor('L') * dBias, need4000 ? 7400 : area < 60 ? (second || c.kitchen === 'open' ? 5700 : 5250) : 6200, 9100);
     // Align total north facade cleanly at `top` so the outer footprint is a 100% flush rectangle!
     const top = second
       ? Math.max(mid + span(3250 * factor('B') * dBias, minBedD, 4100), rawHallD + kitD)
       : Math.max(mid, rawHallD + kitD);
-    const hallD = Math.max(need4000 ? 7400 : area < 60 ? 5600 : 6000, top - kitD);
+    const hallD = Math.max(need4000 ? 7400 : area < 60 ? (second || c.kitchen === 'open' ? 5600 : 5200) : 6000, top - kitD);
     const mainBox: WingBox = [west, 0, east, hallD];
     const entryBox: WingBox = [west, hallD, west + entryW, top];
     const kitBox: WingBox = [west + entryW, hallD, east, top];
@@ -443,7 +443,7 @@ export function sizeWings(
     const hRight = sRight + entryW;
     let stRight = hRight + stairW;
 
-    const kitW = daySpan(2850 * factor('K'), area < 138 ? 2050 : 2300, 3800);
+    const kitW = daySpan(2850 * factor('K'), area < 138 ? (c.kitchen === 'open' ? 2050 : 2200) : 2300, 3800);
     const kitEnd = pubX + kitW;
     const fW = span(3450 * factor('F'), 3100, 4350);
     const wW = hasStudio ? span(3250 * factor(studioId), 3100, 4100) : 0;
@@ -525,7 +525,7 @@ export function sizeWings(
       const bW = Math.min(west - 150, Math.max(jW + tW, span(3800 * factor('B'), 3300, 4450)));
       const minJ = bathrooms === 3 ? 2350 : area < 135 ? 1750 : 2000;
       const bD = Math.min(master - 100, Math.max(corrBot - minJ, span(4400 * factor('B'), 3550, 4950)));
-      const kitD = Math.min(corrBot - (flush ? 4200:3800), Math.max(doorSlack, daySpan(3100 * factor('K'), area < 138 ? 2250 : 2450, 3900)));
+      const kitD = Math.max(c.accessible ? 2000 : 1750, Math.min(corrBot - (flush ? 4200:3800), Math.max(doorSlack, daySpan(3100 * factor('K'), area < 138 ? 2250 : 2450, 3900))));
       const courtW = Math.max(kitW + (area < 140 ? 450 : 1200), span(4950, area < 140 ? 2550 : 5150, 6400));
       const maxFW = Math.min(4350, Math.floor(((northBedD - 160) * 1.45 + 160) / seed.moduleMm) * seed.moduleMm);
       const rawNorthEnd = stRight + fW + wW;

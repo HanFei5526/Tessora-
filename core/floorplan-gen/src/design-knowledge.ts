@@ -26,7 +26,7 @@ export function matchDesignAxioms(input: ProgramDecomposition): AxiomMatchPlan {
   const { program: p, requirements } = input;
   const keys = new Set(requirements.map((r) => r.key));
   const c: AxiomMatchPlan['constraints'] = {
-    courtyard: keys.has('courtyard'), accessible: keys.has('elderly-accessible'),
+    courtyard: keys.has('courtyard'), accessible: keys.has('elderly-accessible') || keys.has('multi-generational'),
     kitchen: keys.has('open-kitchen') ? 'open' : keys.has('heavy-cooking') ? 'closed' : 'default',
     study: keys.has('work-from-home'), splitSuites: keys.has('multi-generational'),
     hosting: keys.has('frequent-hosting'), gallery: keys.has('sightline-order'),

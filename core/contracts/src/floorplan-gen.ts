@@ -28,6 +28,15 @@ export interface SpatialIntent {
   readonly thresholdPrivacy: 'buffered-turn' | 'gallery-axis' | 'direct-open';
 }
 export interface RealLayerDirectives {
+  readonly profile?: 'standard' | 'accessible_aging_in_place';
+  readonly corridorClearWidthMinMm?: number;
+  readonly entryDoorClearWidthMinMm?: number;
+  readonly bedroomDoorClearWidthMinMm?: number;
+  readonly bathDoorClearWidthMinMm?: number;
+  readonly wheelchairTurnDiameterMm?: number;
+  readonly humanHalfWidthMm?: number;
+  readonly bedSideClearMinMm?: number;
+  readonly counterDepthMm?: number;
   readonly minKitchenAisleMm: number;
   readonly minLivingWidthMm: number;
   readonly minDiningClearMm: number;
@@ -219,6 +228,7 @@ export interface CirculationSummary {
   readonly connected: boolean;
 }
 export interface ArchitecturalAudit {
+  readonly clearanceFailures?: readonly { rule:string; room:string; actual_mm:number; required_mm:number }[];
   readonly checks: Readonly<Record<'site' | 'suite' | 'sleep' | 'day' | 'traffic' | 'privacy' | 'doors' | 'windows' | 'area' | 'routes', boolean>>;
   readonly bedroomDoors: Readonly<Record<string, number>>;
   readonly entranceBuffered: boolean;

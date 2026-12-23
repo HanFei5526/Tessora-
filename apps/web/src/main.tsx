@@ -1,3 +1,4 @@
+import { rememberProposal, trackEdit } from './floorplan-feedback';
 import {exportDrawing} from './export-drawing'
 import {lazy,Suspense} from 'react'
 import {useLayoutEditor} from './layout-editor'
@@ -534,6 +535,7 @@ function Workbench() {
     cancelPending();
     const validIds=new Set(next.zones?.map(z=>z.id));
     next={...next,appliedPlans:Object.fromEntries(Object.entries(next.appliedPlans??{}).filter(([id])=>validIds.has(id))),pendingDesigns:Object.fromEntries(Object.entries(next.pendingDesigns??{}).filter(([id])=>validIds.has(id)))};
+    trackEdit(draft.plan,next.plan);
     setZoneResults(previous=>retainedResults(previous,next));
     dispatch({ type: 'edit', draft: next });
     setStatus('');
@@ -1484,7 +1486,9 @@ function Workbench() {
             </section>}
 
             {studioMode==='spatial' && !projectFormOpen && <FloorPlanPanel workspace={workspace} apply={proposal=>{
-              commitDraft(generatedDraft(draft,proposal,newLocalId()));
+              const applied=generatedDraft(draft,proposal,newLocalId());
+              rememberProposal(applied.plan,proposal);
+              commitDraft(applied);
               switchCanvasTool('select');
               const focus = {kind:'room' as const, id:proposal.plan.rooms[0].id};
               setSelection(focus);

@@ -13,8 +13,8 @@ import { recommend } from '../../apps/web/src/composition';
 
 const base: ResidentialProgram = { buildingType: 'detached', areaM2: 100, bedrooms: 2, bathrooms: 2, traits: [] };
 const sides = ['north', 'south', 'east', 'west'] as const;
-it('validates all 24 normalized precedents and matches renamed, permuted graphs exactly', () => {
-  expect(precedentCorpus).toHaveLength(24);
+it('validates all 28 normalized precedents and matches renamed, permuted graphs exactly', () => {
+  expect(precedentCorpus).toHaveLength(28);
   for (const { topology: g, id, category } of precedentCorpus) {
     const count = (role: string) => g.nodes.filter(n => n.role === role).length;
     const p = { ...base, buildingType: category, bedrooms: count('bedroom'), bathrooms: count('bathroom') };

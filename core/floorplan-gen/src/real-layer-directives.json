@@ -1,0 +1,142 @@
+{
+  "$schema": "https://tessora.local/schemas/real-layer-directives.v1.json",
+  "version": "1.0.0",
+  "standardsBasis": [
+    "GB 55038-2025 住宅项目规范（全文强制）",
+    "GB 55019-2021 建筑与市政工程无障碍通用规范（全文强制）",
+    "GB 50096-2011 住宅设计规范",
+    "GB 50352-2019 民用建筑设计统一标准",
+    "Neufert Architects' Data & 朱昌廉《住宅建筑设计原理》"
+  ],
+  "modes": {
+    "standard": {
+      "label": "标准舒适居住模式",
+      "gridModuleMm": 50,
+      "pathfindingGridMm": 100,
+      "humanHalfWidthMm": 250,
+      "storyHeightMinMm": 3000,
+      "clearHeight": {
+        "livingAndBedroomMinMm": 2600,
+        "kitchenAndBathMinMm": 2200
+      },
+      "circulation": {
+        "corridorClearWidthMinMm": 1050,
+        "corridorRecommendedMm": 1150,
+        "entryDoorClearWidthMinMm": 900,
+        "bedroomDoorClearWidthMinMm": 800,
+        "bathDoorClearWidthMinMm": 750,
+        "wheelchairTurnDiameterMm": 0
+      },
+      "kitchen": {
+        "counterDepthMm": 600,
+        "continuousWorkWallMinMm": 2000,
+        "singleRowAisleClearMinMm": 950,
+        "doubleRowAisleClearMinMm": 1150,
+        "minUsableAreaSqm": 4.2
+      },
+      "livingDining": {
+        "livingMainFurnitureClearWidthMinMm": 3650,
+        "diningChairPulloutClearMinMm": 750,
+        "diningChairWalkBehindMinMm": 1050,
+        "minUsableAreaSqm": 16.0
+      },
+      "bedrooms": {
+        "masterMinAreaSqm": 11.5,
+        "masterShortSideMinMm": 3000,
+        "secondaryMinAreaSqm": 8.5,
+        "secondaryShortSideMinMm": 2400,
+        "bedSideClearMinMm": 550,
+        "wardrobeFrontClearMinMm": 800
+      },
+      "bathrooms": {
+        "threePieceMinAreaSqm": 3.2,
+        "toiletCenterToSideWallMinMm": 400,
+        "toiletFrontClearMinMm": 600,
+        "showerMinDimensionsMm": [
+          900,
+          900
+        ],
+        "basinFrontClearMinMm": 700
+      }
+    },
+    "accessible_aging_in_place": {
+      "label": "适老 / 无障碍模式（执行 GB 55019-2021）",
+      "gridModuleMm": 50,
+      "pathfindingGridMm": 100,
+      "humanHalfWidthMm": 400,
+      "storyHeightMinMm": 3000,
+      "clearHeight": {
+        "livingAndBedroomMinMm": 2600,
+        "kitchenAndBathMinMm": 2200
+      },
+      "circulation": {
+        "corridorClearWidthMinMm": 1200,
+        "corridorRecommendedMm": 1300,
+        "entryDoorClearWidthMinMm": 900,
+        "bedroomDoorClearWidthMinMm": 900,
+        "bathDoorClearWidthMinMm": 900,
+        "wheelchairTurnDiameterMm": 1500
+      },
+      "kitchen": {
+        "counterDepthMm": 600,
+        "continuousWorkWallMinMm": 2000,
+        "singleRowAisleClearMinMm": 1200,
+        "doubleRowAisleClearMinMm": 1350,
+        "minUsableAreaSqm": 5.0
+      },
+      "livingDining": {
+        "livingMainFurnitureClearWidthMinMm": 3800,
+        "diningChairPulloutClearMinMm": 900,
+        "diningChairWalkBehindMinMm": 1200,
+        "minUsableAreaSqm": 18.0
+      },
+      "bedrooms": {
+        "masterMinAreaSqm": 13.0,
+        "masterShortSideMinMm": 3200,
+        "secondaryMinAreaSqm": 9.5,
+        "secondaryShortSideMinMm": 2700,
+        "bedSideClearMinMm": 850,
+        "wardrobeFrontClearMinMm": 1000
+      },
+      "bathrooms": {
+        "threePieceMinAreaSqm": 4.5,
+        "toiletCenterToSideWallMinMm": 450,
+        "toiletFrontClearMinMm": 800,
+        "showerMinDimensionsMm": [
+          1000,
+          1200
+        ],
+        "basinFrontClearMinMm": 900
+      }
+    }
+  },
+  "topologyHardGates": {
+    "bedroomDirectDaylightRequired": true,
+    "livingRoomDirectDaylightRequired": true,
+    "forbidKitchenBathDirectDoor": true,
+    "forbidBathDoorFacingDiningOrSofa": true,
+    "masterLargerThanSecondary": true,
+    "maxNetAreaErrorRatio": 0.03,
+    "forbidDeadChimneyAlcove": true,
+    "forbidDoorSwingCollision": true,
+    "masterBedroomBfsDepthRange": [
+      2,
+      4
+    ]
+  },
+  "solverEnergyPenalties": {
+    "stairSharesWallWithBedroom": 1000,
+    "bathPlumbingWallAdjacentToBedHead": 500,
+    "kitchenClearanceDeficitPer100mm": 350,
+    "corridorWithoutEndWindow": 200,
+    "secondaryBedroomsSharedWallInMultiGen": 400
+  },
+  "requiredPathfindingRoutes": [
+    "entry_to_master_bedroom",
+    "entry_to_kitchen_groceries",
+    "kitchen_to_dining_serving",
+    "living_to_guest_bath",
+    "secondary_bedroom_to_bath_night",
+    "public_zone_to_staircase"
+  ]
+}

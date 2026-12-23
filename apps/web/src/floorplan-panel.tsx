@@ -1,3 +1,4 @@
+import { recordFeedback, exportFeedback } from './floorplan-feedback';
 import { useMemo, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { createFloorPlanAgent, type FloorPlanRun } from '@tessora/ai';
@@ -22,11 +23,11 @@ const permissions = new Set<ToolPermission>(['L1-read', 'L2-analyze', 'L3-propos
 const types = { detached: '独栋住宅', apartment: '集合公寓' };
 const percent = (n: number) => (100 * n).toFixed(1) + '%';
 
-async function interpret(text: string) {
-  const response = await fetch('/api/copilot/floorplan-program', {
+async function requestProgram(payload: object, repair=false) {
+  const response = await fetch('/api/copilot/' + (repair ? 'floorplan-repair' : 'floorplan-program'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text }),
+    body: JSON.stringify(payload),
     signal: AbortSignal.timeout(60000),
     redirect: 'error',
   }).catch((error) => {
@@ -35,7 +36,7 @@ async function interpret(text: string) {
   const data = await response.json().catch(() => undefined);
   if (!response.ok) throw Error(data?.code);
   if (!data?.program) throw Error('invalid-response');
-  return data.program;
+  return data.shapeRepair ? data : data.program;
 }
 
 function compare(candidates: readonly FloorPlanProposal[]) {
@@ -426,7 +427,9 @@ export function FloorPlanPanel(props: { workspace: Workspace; apply: (proposal: 
     createFloorPlanAgent({
       version: () => workspaceVersion(latest.current.workspace, 'floorplan-' + request.current),
       allowed: () => permissions,
-      interpret,
+      interpret: text => requestProgram({text}),
+      onTelemetry: recordFeedback,
+      repair: payload => requestProgram(payload,true),
       apply: (p) => latest.current.apply(p),
     }),
   );
@@ -523,6 +526,7 @@ export function FloorPlanPanel(props: { workspace: Workspace; apply: (proposal: 
         >
           <header>
             <h2 id="fp-title">AI 户型生成</h2>
+            <button type="button" className="fp-feedback" title="仅导出本机匿名统计 JSONL" onClick={exportFeedback}>导出反馈</button>
             <button type="button" aria-label="关闭户型生成" onClick={() => dialog.current?.close()}>
               ×
             </button>
@@ -567,7 +571,7 @@ export function FloorPlanPanel(props: { workspace: Workspace; apply: (proposal: 
               <small>
                 {connection && <strong>{connection} · </strong>}
                 {gateway
-                  ? '模型将收到上方文字和公共住宅案例，请勿填写隐私或工程数据。'
+                  ? '模型将收到需求和公共案例，修复时附上策划与检查结果。请勿填写隐私或工程数据。'
                   : '离线识别中英文面积、卧室数、卫浴数及生活习惯。'}
               </small>
             </div>

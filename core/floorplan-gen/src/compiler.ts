@@ -259,7 +259,8 @@ export function compilePlan(a: PlanArchetype, wide: boolean) {
         : [1200, 1100, 1000, 950]
       : id === 'door-ML'
         ? [2200, 2000, 1800, 1600, 1200]
-        : [to ? width : 1050];
+        // Prefer a wider grocery entrance when both jambs and the swing remain clear.
+        : id === 'door-KL' && !wide ? [950, width] : [to ? width : 1050];
     const clearance = portal ? 400 : to && (corner.has(to) || corner.has(from)) ? 950 : 400;
     const hosts = edges
       .filter(

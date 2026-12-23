@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./knowledge": "./src/knowledge-runtime.mjs",
     "./precedents": "./src/precedent-runtime.mjs"
   },
   "dependencies": {

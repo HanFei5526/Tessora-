@@ -6,6 +6,13 @@ function precedent(id, architect, work, category, tags, source, builtLogic, rows
   const [frontageM, depthM, master, living, diningKitchen, circulation, garden] = metrics;
   const [arrival, domestic, privateRoute] = paths;
   return Object.freeze({
+    patternRefs: Object.freeze([...new Set([
+      'Card-01', ...tags.split(' ').flatMap(tag => ({
+        庭院:['Card-09'], 花园:['Card-09'], 适老:['Card-04'], 多代:['Card-05'], 居办:['Card-12'],
+        洄游:['Card-04'], 紧凑:['Card-11'], 视线:['Card-08'], 聚餐:['Card-15'], 做饭:['Card-06'],
+        窄深:['Card-13'], 弹性:['Card-18'], 缝隙:['Card-10'], 私密:['Card-07'],
+      }[tag] ?? []))
+    ])]),
     id, architect, work, category, tags: Object.freeze(tags.split(' ')), source, builtLogic,
     topology: precedentTopology(id, category === 'detached', metrics),
     planDiagram: ['N ^ (adaptation)', ...rows, 'S v'].join('\n'),
@@ -189,6 +196,26 @@ export const precedentCorpus = Object.freeze([
     [6, 16, 16, 24, 17, 6, '中段露天树院光井双面引光'],
     ['前段临街满宽直接展开客厅餐厨，清爽无暗廊', '卫浴洗衣打包在后段双卧之间，远离前段厨房与餐桌零冲突', '中庭树院让两间卧室与餐厨均获直接采光与自然通风'],
     '窄深宅基地带院首选：前公—中庭光井—后静（双卧夹卫浴核），既解决15m大进深中部采光，又让厨卫彻底物理分离。'),
+  precedent('lac','Le Corbusier · Pierre Jeanneret','Villa Le Lac',house,'紧凑 适老 视线 窄深',
+    'https://www.fondationlecorbusier.fr/oeuvre-architecture/realisations-petite-villa-au-bord-du-lac-leman-corseaux-suisse-1923-1924/',
+    '为父母设计的瑞士湖畔小宅沿狭长地块展开，以横窗借湖景。',
+    ['[梯][厨][卫][次卧]','[横窗通厅]—[短廊]—[主卧]'],[14,7,17,26,19,7,'长窗借景'],
+    ['入口沿长边入厅','背光侧并置厨卫，餐桌朝景','柜墙后转入卧室'],'服务带靠后，缩短夜行路径，连续窗面留给久坐起居。'),
+  precedent('bordeaux','OMA','Maison à Bordeaux',house,'适老 多代 核心盒 居办',
+    'https://www.oma.com/projects/maison-a-bordeaux',
+    '升降平台贯通三层并可作书房，花园层通透，上层分设亲子领域。',
+    ['[次卧]—[环廊]—[花园厅]','[主卧]—[服务核]—[梯]'],[13,13,16,25,18,9,'花园层玻璃边界'],
+    ['入口绕核心入厅','厨房沿核心接厅','过廊分流至两代寝区'],'将垂直联系转译成同层绕核路径，避开家具并保留转向区。'),
+  precedent('rosenbaum','Frank Lloyd Wright','Rosenbaum House',house,'庭院 L型 花园 多代 弹性',
+    'https://franklloydwright.org/site/rosenbaum-house/',
+    'L 形住宅以悬挑屋面覆盖生活区与车棚，设备集中，后为家庭扩建。',
+    ['[次卧组]—[设备带]','[主卧]—[客餐]','[主卧] | 院'],[15,12,15,23,21,8,'转角围园'],
+    ['檐下转入庭院边','服务带末端接餐区','经短廊进入分寝翼'],'院侧开窗，背侧厚墙藏柜，沿翼端预留扩展。'),
+  precedent('schroder','Gerrit Rietveld · Truus Schröder','Rietveld Schröder House',house,'紧凑 弹性 居办 视线',
+    'https://www.rietveldschroderhuis.nl/en',
+    '上层滑动隔墙实现昼开夜分，垂直相交的两扇窗打开后消解转角。',
+    ['[次卧][工作角][厨][角窗厅]','[短廊]—[卫梯核]—[厅]'],[10,10,16,24,18,7,'转角借光'],
+    ['入口经梯侧到角窗厅','厨卫梯沿内带组织','工作角闭合后缓冲卧区'],'把活动隔断转译为可独立的临窗工作角，留实墙支撑家具。'),
 ]);
 
 const interests = [
@@ -203,7 +230,7 @@ const interests = [
   [/窄|细长|条形|长条|面宽入|南(?:向|侧|边)?入户|(?:5|6|7)\s*(?:m|米)?\s*[*×x乘]\s*1[2-9]/i, '窄深'],
 ];
 
-export function selectRelevantPrecedents(text, limit = 4) {
+export function selectRelevantPrecedents(text, limit = 4, {weights={},tagWeight=4,categoryWeight=12,aspectWeight=10}={}) {
   const query = text.normalize('NFKC').replace(/(?:不要|无需|不想要)[^，,。;；\n]*/g, '');
   const area = Number(query.match(/(\d+(?:\.\d+)?)\s*(?:平|m2|sq\.?\s*m)/i)?.[1]);
   const category = /公寓|平层|商品房|板楼|集合住宅|apartment|condo|flat/i.test(query) ? flat
@@ -215,8 +242,8 @@ export function selectRelevantPrecedents(text, limit = 4) {
   const score = (p) => {
     const { frontageM, depthM } = p.spatialMetrics;
     const fit = area ? Math.min(3, Math.abs(area - frontageM * depthM * 0.8) / 30) : 0;
-    const aspectBonus = narrowPlot && frontageM / depthM < 0.65 ? 10 : 0;
-    return (p.category === category ? 12 : 0) + tags.filter(t => p.tags.includes(t)).length * 4
+    const aspectBonus = narrowPlot && frontageM / depthM < 0.65 ? aspectWeight : 0;
+    return (weights[p.id] ?? 0) + (p.category === category ? categoryWeight : 0) + tags.filter(t => p.tags.includes(t)).length * tagWeight
       + aspectBonus + (query.toLowerCase().includes(p.work.toLowerCase()) ? 20 : 0) - fit;
   };
   return precedentCorpus.slice().sort((a, b) => score(b) - score(a)).slice(0, Math.max(0, Math.min(4, limit)))

@@ -70,6 +70,10 @@ export function validTopologyShape(g) {
 // Single-storey adaptations. Each profile specifies the envelope, rooms, optional
 // second gallery, dressing vestibule and service return, in the north-up diagram.
 const profiles = {
+  lac: ['rectangular', 'B R', 'vestibule return'],
+  bordeaux: ['rectangular', 'B D R', 'vestibule return'],
+  rosenbaum: ['l-shape', 'B C R', 'vestibule return'],
+  schroder: ['rectangular', 'B W R', 'vestibule return'],
   mairea: ['l-shape', 'B C D R', 'vestibule return'],
   lange: ['rectangular', 'B W D R', 'vestibule'],
   tugendhat: ['rectangular', 'B C D R', 'return'],
@@ -97,6 +101,10 @@ const profiles = {
 };
 // Canonical bubble-grid examples paired with key learned precedents so DeepSeek learns Graph -> SpatialGrid mapping directly.
 export const precedentBubbleGrids = Object.freeze({
+  lac: [['ST','K','S','B'],['L','G','G','B'],['L','G','R','A'],['L','L','L','A']],
+  bordeaux: [['B','B','K','L'],['G','G','G','L'],['D','R','S','L'],['A','A','ST','L']],
+  rosenbaum: [['B','C','S','ST'],['G','G','G','K'],['A','R','L','L'],['A','OUT','OUT','OUT']],
+  schroder: [['B','W','K','L'],['G','G','G','L'],['A','R','S','L'],['A','R','ST','L']],
   'axial-porch': [['B', 'S', 'K', 'L'], ['G', 'G', 'G', 'L'], ['A', 'R', 'ST', 'L'], ['A', 'D', 'ST', 'L']],
   'servant-pod': [['B', 'B', 'K', 'L'], ['G', 'G', 'G', 'L'], ['D', 'R', 'S', 'L'], ['A', 'A', 'ST', 'L']],
   'timber-split': [['B', 'S', 'K', 'L'], ['G', 'G', 'G', 'L'], ['A', 'R', 'ST', 'L'], ['A', 'R', 'ST', 'L']],

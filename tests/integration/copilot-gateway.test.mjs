@@ -194,3 +194,55 @@ it('forwards bounded topology data only and strips unsafe graphs before local fa
   floorplanProgram.mockResolvedValueOnce({...program,entryFacade:'up'});
   expect((await request()).status).toBe(502);
 });
+
+it('repairs malformed model hints once within one signal and never replays unsafe fields',async()=>{
+  const p={buildingType:'detached',areaM2:120,bedrooms:2,bathrooms:2,traits:[]};
+  const spatialGrid={cells:[['L','K'],['G','A']]};
+  const floorplanProgram=vi.fn(async()=>({...p,spatialGrid:{walls:[123],underlay:'private'}}));
+  const repairFloorplanProgram=vi.fn(async()=>({...p,spatialGrid}));
+  const base=await serve({adapter:{floorplanProgram,repairFloorplanProgram}});
+  const request=()=>fetch(base+'/api/copilot/floorplan-program',{method:'POST',
+    headers:{Origin:base,'Content-Type':'application/json'},body:JSON.stringify({text:'120平独栋'})});
+  expect(await (await request()).json()).toEqual({program:{...p,spatialGrid},shapeRepair:'passed'});
+  const [payload,signal]=repairFloorplanProgram.mock.calls[0];
+  expect(signal).toBe(floorplanProgram.mock.calls[0][1]);
+  expect(payload.previousProgram).toEqual(p);
+  expect(payload.diagnostics.failed_rules[0].rule).toBe('spatialGrid');
+  repairFloorplanProgram.mockResolvedValueOnce({...p,spatialGrid:{walls:[]}});
+  expect(await (await request()).json()).toEqual({program:p,shapeRepair:'fallback'});
+  expect(repairFloorplanProgram).toHaveBeenCalledTimes(2);
+});
+
+it('guards repair origin, shape, nested privacy, attempts and shared budget',async()=>{
+  const p={buildingType:'detached',areaM2:120,bedrooms:2,bathrooms:2,traits:[]};
+  const repairFloorplanProgram=vi.fn(async()=>p);
+  const base=await serve({adapter:{repairFloorplanProgram,interpret:async()=>({})}});
+  const body={text:'120平独栋',previousProgram:p,attempt:1,diagnostics:{failed_rules:[{rule:'doors',hint:'untrusted'}]}};
+  const post=(patch={},origin=base)=>fetch(base+'/api/copilot/floorplan-repair',{method:'POST',
+    headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({...body,...patch})});
+  expect((await post({},'https://remote.example')).status).toBe(403);
+  for(const patch of [{attempt:3},{attempt:0},{text:'坐标(0,1)'},{projectId:'a'},
+    {previousProgram:{...p,underlay:'private'}},{previousProgram:{...p,topologyGraph:{x:0}}},
+    {diagnostics:{failed_rules:[{rule:'doors',hint:'sk-1234567890'}]}},
+    {diagnostics:{failed_rules:[{rule:'doors',axis:[]}]}},{diagnostics:{failed_rules:[{rule:'unknown'}]}}])
+    expect((await post(patch)).status).toBe(400);
+  expect(repairFloorplanProgram).not.toHaveBeenCalled();
+  expect((await post()).status).toBe(200);
+  expect(JSON.stringify(repairFloorplanProgram.mock.calls[0][0])).not.toContain('untrusted');
+  for(let i=0;i<9;i++) expect((await submit(base,input)).status).toBe(200);
+  expect((await post()).status).toBe(429);
+});
+
+it('bounds pattern injection to three cards and sends a targeted repair message',async()=>{
+  const fetcher=vi.fn(async()=>Response.json({choices:[{finish_reason:'stop',message:{content:'{}'}}]}));
+  const adapter=createDeepSeekAdapter('key',fetcher);
+  await adapter.floorplanProgram({text:'轮椅 三代同堂 居家办公'});
+  const prompt=JSON.parse(fetcher.mock.calls[0][1].body).messages[0].content;
+  const cards=JSON.parse(prompt.split('空间模式建议\n')[1].split('\n公共案例附录')[0]);
+  expect(cards).toHaveLength(3);
+  expect(cards.map(c=>c.id)).toContain('Card-12');
+  await adapter.repairFloorplanProgram({text:'住宅',previousProgram:{bedrooms:2},attempt:1,
+    diagnostics:{failed_rules:[{rule:'doors'}]},projectId:'secret'});
+  const request=JSON.parse(fetcher.mock.calls[1][1].body);
+  expect(JSON.parse(request.messages[1].content)).toEqual({text:'住宅',previousProgram:{bedrooms:2},attempt:1,failed_rules:[{rule:'doors'}]});
+});

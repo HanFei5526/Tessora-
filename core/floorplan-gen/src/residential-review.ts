@@ -1,3 +1,4 @@
+import { realLayerConfig } from './knowledge-runtime.mjs';
 import type { FloorPlanProposal, Point, WingBox } from '@tessora/contracts';
 import { planBath, planCounter } from './equipment';
 import { onCorridorBoundary, sweep } from './compiler';
@@ -73,6 +74,7 @@ export function reviewResidence(q: Input) {
     metrics,
     axiomPlan: { constraints: c },
   } = q;
+  const mode = realLayerConfig.modes[c.accessible ? 'accessible_aging_in_place' : 'standard'];
   const doors = publicDoors(q),
     warnings: string[] = [],
     observations: string[] = [];
@@ -100,11 +102,11 @@ export function reviewResidence(q: Input) {
   if (kitchen && kitchen.areaM2 < 3.5) caution('独立厨房使用面积低于 3.5 ㎡，需复核。', 5);
   if (kitchen && counter) {
     const span = counter[2] - counter[0] > counter[3] - counter[1] ? kitchen.depthMm : kitchen.widthMm;
-    const aisle = Math.round(span - 580);
-    if (aisle < 900) caution('厨房台面前约余 ' + aisle + ' mm，复核开柜与两人交会，宜加宽或调整操作面。', 1);
+    const aisle = Math.round(span - mode.kitchen.counterDepthMm);
+    if (aisle < mode.kitchen.singleRowAisleClearMinMm) caution('厨房台面前约余 ' + aisle + ' mm，复核开柜与两人交会，宜加宽或调整操作面。', 1);
   }
   for (const d of doors) {
-    if (d.gap < (c.accessible ? 1200 : 900))
+    if (d.gap < (c.accessible ? mode.circulation.corridorClearWidthMinMm : 900))
       caution(
         (d.room === 'outside' ? '入户' : plan.rooms.find((r) => r.id === d.room)?.name) +
           '门开启时通道局部余宽约 ' +
@@ -112,7 +114,9 @@ export function reviewResidence(q: Input) {
           ' mm。',
         4,
       );
-    if (d.clear < (d.room === 'outside' ? 900 : ['S', 'K'].includes(d.room) ? 700 : 800))
+    const limit = d.room === 'outside' ? mode.circulation.entryDoorClearWidthMinMm :
+      d.room === 'S' ? mode.circulation.bathDoorClearWidthMinMm : mode.circulation.bedroomDoorClearWidthMinMm;
+    if (d.clear < limit)
       caution(d.id + ' 扣框后宽度不足，需复核实际通行净宽。', 2);
   }
   const name = (id: string) => plan.rooms.find((r) => r.id === id)?.name ?? id;
@@ -173,8 +177,7 @@ const rect = (x: number, y: number, u: number, v: number): WingBox => [
 export function traceHousehold(q: Input, objects: readonly ActivityObject[]): Walk[] {
   const hall = q.plan.rooms.find((r) => r.id === 'L')!.boundary;
   const doors = publicDoors(q);
-  const step = 100,
-    radius = q.axiomPlan.constraints.accessible ? 400 : 250;
+  const {pathfindingGridMm: step, humanHalfWidthMm: radius} = realLayerConfig.modes[q.axiomPlan.constraints.accessible ? 'accessible_aging_in_place' : 'standard'];
   const cols = Math.ceil(Math.max(...hall.outer.map((p) => p[0])) / step) + 2;
   const rows = Math.ceil(Math.max(...hall.outer.map((p) => p[1])) / step) + 2;
   const grid = new Uint8Array(rows * cols);

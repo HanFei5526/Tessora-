@@ -228,7 +228,7 @@ export function solveTopologyGrid(seed: PlanArchetype, match: AxiomMatchPlan, gr
     const cross = pattern === 'cross' || paired, deep = pattern === 'deep';
     const core = pattern === 'wide' ? 2550 : deep ? 2200 : paired ? 2150 : 2200;
     const depth = deep ? 4500 : paired && p.areaM2 < 100 ? 4100 : 4200;
-    const gallery = cross || deep ? (c.accessible ? 1650 : paired && p.areaM2 <= 92 ? 1100 : 1150) : 1950;
+    const gallery = cross || deep ? (c.accessible ? 1650 : 1200) : 1950;
     const desiredHeight = snap(Math.sqrt(p.areaM2 * 1.1e6 / ratio));
     const wing = deep ? 3150 : cross && shift !== 0
       ? Math.max(3200, Math.min(4050, desiredHeight - depth - gallery + (shift === 150 ? 0 : -300))) : 3200;
@@ -237,7 +237,7 @@ export function solveTopologyGrid(seed: PlanArchetype, match: AxiomMatchPlan, gr
     let axes: Axes = { master: (deep ? width - core : paired ? 3800 : cross ? 3750 : 4300) + (deep ? 0 : shift), wing, gallery, core, depth: deep ? depth + shift : depth, width };
     const limits: Record<keyof Axes, [number, number]> = {
       master: deep ? [3950, 4800] : cross ? [3550, 4750] : [4250, 4800], wing: deep ? [3050, 3650] : [3200, 4100],
-      gallery: cross || deep ? [c.accessible ? 1650 : paired && p.areaM2 <= 92 ? 1100 : 1150, 1750] : [1950, 2200],
+      gallery: cross || deep ? [c.accessible ? 1650 : 1200, 1750] : [1950, 2200],
       core: deep ? [2150, 2350] : [2150, 2550], depth: deep ? [4250, 6600] : cross ? [4050, 4700] : [3450, 4450], width: deep ? [deepMinW, 7300] : [8500, 23000],
     };
     // Seed a feasible day bay even when the requested aspect is extreme.
@@ -289,7 +289,7 @@ export function solveTopologyGrid(seed: PlanArchetype, match: AxiomMatchPlan, gr
     // solution often shrinks the common wall of the kitchen or the bathroom below door size.
     const width=Math.floor((p.footprintM.widthM*1000-200)/50)*50;
     const height=Math.floor((p.footprintM.depthM*1000-200)/50)*50;
-    const gallery=c.accessible?1650:1150;
+    const gallery=c.accessible?1650:1200;
     const compact:Layout[]=[];
     for(const wing of [3200,3300,3400]) {
       const depth=height-gallery-wing;

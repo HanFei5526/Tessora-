@@ -54,7 +54,7 @@ for (const [name, pkg] of packages) {
       const dependency = segments.slice(0, specifier.startsWith('@') ? 2 : 1).join('/');
       if (isAbsolute(specifier) || !permitted.includes(dependency) || !dependencies.includes(dependency)
         || (packages.has(dependency) && dependency !== specifier
-          && !(name === '@tessora/api' && specifier === '@tessora/floorplan-gen/precedents'))) report('disallowed import ' + specifier);
+          && !(name === '@tessora/api' && ['@tessora/floorplan-gen/precedents','@tessora/floorplan-gen/knowledge'].includes(specifier)))) report('disallowed import ' + specifier);
     }
     function checkLiteral(node) {
       if (node && ts.isStringLiteralLike(node)) check(node.text);

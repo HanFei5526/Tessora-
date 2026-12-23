@@ -14,11 +14,11 @@ export const traitLabels: Record<LifestyleTrait, string> = {
 
 const patterns: Record<LifestyleTrait, RegExp> = {
   courtyard: /庭院|院子|院落|中庭|花园|courtyard|garden/i,
-  'multi-generational': /多代|[23]代|父母同住|长辈同住|multi[- ]?generational/i,
+  'multi-generational': /多代|三代同堂|[23]代|父母同住|长辈同住|multi[- ]?generational/i,
   'sightline-order': /视线|画廊|对景|共轴|enfilade|sightline|gallery/i,
   'open-kitchen': /开放(?:式)?(?:厨房|餐厨|厨)|open[- ](?:plan )?kitchen/i,
   'heavy-cooking': /重油|爆炒|封闭(?:式)?中?厨|heavy[- ]cooking|closed kitchen/i,
-  'elderly-accessible': /老人|适老|父母|无障碍|轮椅|elderly|accessible|wheelchair|senior/i,
+  'elderly-accessible': /aging[- ]in[- ]place|ageing[- ]in[- ]place|老人|适老|父母|无障碍|轮椅|elderly|accessible|wheelchair|senior/i,
   'work-from-home': /书房|办公|居家工作|home office|study|work[- ]from[- ]home|wfh/i,
   'frequent-hosting': /聚会|访客|待客|聚餐|常有客人|hosting|entertain|guests/i,
 };

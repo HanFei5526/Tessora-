@@ -1,3 +1,4 @@
+import { realLayerConfig } from './knowledge-runtime.mjs';
 import type { FloorPlan, FloorPlanProposal, Room, WingBox } from '@tessora/contracts';
 import { sweep } from './compiler';
 import { clearRectangles } from './audit';
@@ -93,8 +94,9 @@ export function planCounter(plan: FloorPlan, details: Details): WingBox | undefi
       pos = vert ? x : y;
     for (const sign of [-1, 1]) {
       const face = pos + (sign * w.thickness) / 2;
-      const lo = Math.min(face, face + 580 * sign),
-        hi = lo + 580;
+      const depth = realLayerConfig.modes.standard.kitchen.counterDepthMm;
+      const lo = Math.min(face, face + depth * sign),
+        hi = lo + depth;
       for (const rect of rects) {
         const a = Math.max(start, vert ? rect.y : rect.x),
           b = Math.min(start + length, vert ? rect.y + rect.h : rect.x + rect.w);

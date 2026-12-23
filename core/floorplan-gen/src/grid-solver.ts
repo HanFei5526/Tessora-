@@ -430,7 +430,7 @@ function gridEnergy(
     if (r.role === 'stair' && !((w >= 1900 && h >= 2900) || (w >= 2900 && h >= 1900))) return Infinity;
     // Layer 2 (Real-Layer Pre-Constraint): enforce ergonomic kitchen aisle clearance during solving!
     if (r.id === 'K' && directives) {
-      const aisleMm = Math.min(w, h) - 580;
+      const aisleMm = Math.min(w, h) - (directives.counterDepthMm ?? 600);
       if (aisleMm < directives.minKitchenAisleMm) {
         cost += ((directives.minKitchenAisleMm - aisleMm) / 50) * 3.5;
       }
@@ -459,10 +459,10 @@ export function optimizeSpatialGrid(
   if (!validSpatialGrid(grid)) return [];
   const R = grid.cells.length;
   const C = grid.cells[0].length;
-  const gMin = c.accessible ? 1650 : 1150;
+  const gMin = Math.max(c.accessible ? 1650 : 1150, Math.ceil(((directives?.corridorClearWidthMinMm ?? 1050) + 120) / 50) * 50);
   const gMax = c.accessible ? 1850 : 1650;
   // Layer 2 (Real-Layer Pre-Constraint): Guarantee real 2000mm+ continuous counter wall & ergonomic aisle BEFORE solving!
-  const minKAxis = directives && p.areaM2 >= 95 ? Math.max(2250, snap(580 + directives.minKitchenAisleMm + 250)) : 2200;
+  const minKAxis = Math.max(p.areaM2 >= 95 ? 2250 : 2200, snap((directives?.counterDepthMm ?? 600) + (directives?.minKitchenAisleMm ?? 950) + 200));
 
   // Infer per-column and per-row structural bounds purely from cell occupancy!
   const colLimits: [number, number][] = [];
@@ -484,7 +484,7 @@ export function optimizeSpatialGrid(
     }
     let minW = 1950, initW = 2200, maxW = 6200;
     if (toks.has('A') && !grid.cells.some((row) => col > 0 && row[col] === 'A' && row[col - 1] === 'A') && !grid.cells.some((row) => col + 1 < C && row[col] === 'A' && row[col + 1] === 'A')) {
-      minW = 3550; initW = 3900; maxW = 5000;
+      minW = Math.max(3550, 2000 + 2 * (directives?.bedSideClearMinMm ?? 550)); initW = 3900; maxW = 5000;
     } else if ([...toks].some((t) => ['B', 'C', 'F', 'W'].includes(t))) {
       minW = 3100; initW = 3350; maxW = 4600;
     } else if (toks.has('L') && [...toks].every((t) => t === 'L' || t === 'G' || t === 'K' || t === 'OUT')) {
@@ -556,6 +556,7 @@ export function optimizeSpatialGrid(
     } else if (singleRow('S')) {
       minH = 1950; initH = 2150; maxH = 3500;
     }
+    if (singleRow('K')) minH = Math.max(minH, (directives?.minKitchenAisleMm ?? 950) + 800);
     if (hasHorizCorr) {
       maxH = Math.min(maxH, 2350);
       initH = Math.min(initH, maxH);
@@ -869,16 +870,16 @@ export function solveFromBubbleGrids(
     const grid = {
       cells: [
         ['A', 'A', 'A', p.bathrooms === 2 ? 'D' : 'R'],
-        ['S', 'G', 'G', 'G'],
-        ['B', 'B', 'G', 'K'],
-        ['ST', 'ST', 'G', 'K'],
+        ['K', 'G', 'G', 'G'],
+        ['B', 'B', 'G', 'S'],
+        ['ST', 'ST', 'G', 'S'],
         ['L', 'L', 'L', 'L'],
       ],
     };
     if (Math.max(widthM, depthM) / Math.min(widthM, depthM) > 1.8) {
       for (const shift of sideEntry ? [reverse, !reverse] : [reverse])
         for (const mirror of [false, true]) {
-          const dx = [2050, 1150, 1050, 1550],
+          const dx = [2200, 900, 1200, 1500],
             dy = [3850, 2150, 3200, 2050, 3550];
           const side = mirror ? mirrorGridHorizontal(grid) : grid;
           const source = shift ? flipGridVertical(side) : side;
@@ -956,7 +957,7 @@ export function solveFromBubbleGrids(
     const north = graph.entryFacade === 'north';
     for (const mirrored of [false, true]) {
       const source = north ? flipGridVertical(grid) : grid;
-      const dx = [3100, 1150, 1550],
+      const dx = [3100, 1200, 1500],
         dy = [4450, 2250, 2200, 1200, 1400, 3300];
       const layout = compileSpatialGrid(
         mirrored ? mirrorGridHorizontal(source) : source,

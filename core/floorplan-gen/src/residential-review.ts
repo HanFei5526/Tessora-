@@ -19,7 +19,9 @@ export const residentialLessons = [
 ] as const;
 
 function publicDoors({ plan, details, archetype }: Input) {
-  const publicIds = new Set(archetype.rooms.filter((r) => r.id === 'L' || r.role === 'hall').map((r) => r.id));
+  const publicIds = new Set(
+    archetype.rooms.filter((r) => r.id === 'L' || r.role === 'dining' || r.role === 'hall').map((r) => r.id),
+  );
   const publicRooms = plan.rooms.filter((r) => publicIds.has(r.id));
   return plan.connections
     .filter((c) => {
@@ -45,7 +47,7 @@ function publicDoors({ plan, details, archetype }: Input) {
         ? [sector.hx + (d.flip ? 1 : -1) * sector.radius, sector.hy]
         : [sector.hx, sector.hy + (d.flip ? -1 : 1) * sector.radius];
       const opensIn = !id.startsWith('portal-') && pointInPolygon(tip, hall.boundary);
-      const corridor = hostPubId !== 'L' || onCorridorBoundary(wall, archetype.corridorBoxes ?? []);
+      const corridor = hostPubId === 'H' || (hostPubId === 'L' && onCorridorBoundary(wall, archetype.corridorBoxes ?? []));
       let gap = Infinity;
       if (opensIn && corridor) {
         const ring = hall.boundary.outer;
@@ -183,9 +185,12 @@ const rect = (x: number, y: number, u: number, v: number): WingBox => [
 // 100 mm grid across the open public zone (L + any open ring hall H joined by open portals).
 // Paths end at the public side of a door or a furniture approach. Never jump through a solid wall.
 export function traceHousehold(q: Input & { spatialConcept?: FloorPlanProposal['spatialConcept'] }, objects: readonly ActivityObject[]): Walk[] {
-  const publicIds = new Set(q.archetype.rooms.filter((r) => r.id === 'L' || r.role === 'hall').map((r) => r.id));
+  const publicIds = new Set(
+    q.archetype.rooms.filter((r) => r.id === 'L' || r.role === 'dining' || r.role === 'hall').map((r) => r.id),
+  );
   const publicPolys = q.plan.rooms.filter((r) => publicIds.has(r.id));
   const hall = q.plan.rooms.find((r) => r.id === 'L')!.boundary;
+  const diningRoom = q.plan.rooms.find((r) => r.id === 'M')?.boundary;
   const ringHall = q.plan.rooms.find((r) => r.id === 'H')?.boundary;
   const doors = publicDoors(q);
   const { pathfindingGridMm: step, humanHalfWidthMm: radius } =
@@ -210,7 +215,7 @@ export function traceHousehold(q: Input & { spatialConcept?: FloorPlanProposal['
         ? [x - w.thickness / 2 - pad, y + l + pad, x + w.thickness / 2 + pad, y + r - pad]
         : [x + l + pad, y - w.thickness / 2 - pad, x + r - pad, y + w.thickness / 2 + pad];
       const mid: Point = vertical ? [x, y + (l + r) / 2] : [x + (l + r) / 2, y];
-      return { id: c.openingId, box, mid, vertical };
+      return { id: c.openingId, rooms: c.rooms as readonly [string, string], box, mid, vertical };
     });
 
   const inPublic = (pt: Point, restrict?: typeof hall) => {
@@ -336,8 +341,28 @@ export function traceHousehold(q: Input & { spatialConcept?: FloorPlanProposal['
     );
   };
 
-  // Signature architectural choreography path (true 360° closed ring loop around floating public core, Z-meander, etc.)
-  if (ringHall && openPortals.length >= 2) {
+  // Signature architectural choreography path (true 360° closed ring loop connecting Living L → Dining M → Reading Gallery H → L!)
+  if (ringHall && diningRoom && openPortals.length >= 3) {
+    const portalBetween = (a: string, b: string) =>
+      openPortals.find((p) => p.rooms.includes(a) && p.rooms.includes(b));
+    const pLM = portalBetween('L', 'M');
+    const pMH = portalBetween('M', 'H');
+    const pHL = portalBetween('H', 'L');
+    if (pLM && pMH && pHL) {
+      const portalPad = (mid: Point): WingBox => [mid[0] - 200, mid[1] - 200, mid[0] + 200, mid[1] + 200];
+      const legL = bfs(portalPad(pHL.mid), portalPad(pLM.mid), hall);
+      const legM = bfs(portalPad(pLM.mid), portalPad(pMH.mid), diningRoom);
+      const legH = bfs(portalPad(pMH.mid), portalPad(pHL.mid), ringHall);
+      if (legL.points.length && legM.points.length && legH.points.length) {
+        const closed = [...legL.points, ...legM.points, ...legH.points, legL.points[0]];
+        paths.push({
+          name: '环形洄游',
+          points: closed,
+          lengthMm: legL.lengthMm + legM.lengthMm + legH.lengthMm,
+        });
+      }
+    }
+  } else if (ringHall && openPortals.length >= 2) {
     const p0: WingBox = [...openPortals[0].mid, ...openPortals[0].mid];
     const p1: WingBox = [...openPortals[1].mid, ...openPortals[1].mid];
     const portalPad = (box: WingBox): WingBox => [box[0] - 180, box[1] - 180, box[2] + 180, box[3] + 180];

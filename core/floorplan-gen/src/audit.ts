@@ -37,6 +37,7 @@ function circulation(plan: FloorPlan, a: PlanArchetype) {
   // EVERY bedroom, study and shared bathroom MUST open strictly onto the recessed corridor zone
   // (corridorBoxes boundary, or a hall room if present), NEVER onto the living/dining seating area.
   const halls = new Set(a.rooms.filter((r) => r.role === 'hall').map((r) => r.id));
+  const publicRooms = new Set(a.rooms.filter((r) => r.role === 'living' || r.role === 'dining').map((r) => r.id));
   const corrBoxes = a.corridorBoxes ?? [];
   const entry = plan.connections.find((c) => c.rooms.includes(null))?.rooms.find((r) => r !== null) ?? 'L';
   const wallOf = (openingId: string) => {
@@ -63,7 +64,7 @@ function circulation(plan: FloorPlan, a: PlanArchetype) {
       }
       return [];
     }
-    const allowed = new Set([entry, ...halls]);
+    const allowed = new Set([entry, ...publicRooms, ...halls]);
     const queue = [[entry]],
       seen = new Set([entry]);
     for (const route of queue) {
@@ -83,10 +84,13 @@ function circulation(plan: FloorPlan, a: PlanArchetype) {
     return [];
   }
   const hasKitchen = plan.rooms.some((r) => r.id === 'K');
-  const domestic = hasKitchen && plan.connections.some((c) => c.rooms.includes('L') && c.rooms.includes('K'))
-    ? ['L', 'K']
+  const kitchenHost = hasKitchen
+    ? ['L', 'M'].find((id) => plan.connections.some((c) => c.rooms.includes(id) && c.rooms.includes('K')))
+    : undefined;
+  const domestic = hasKitchen && kitchenHost
+    ? [kitchenHost, 'K']
     : !hasKitchen
-      ? ['L']
+      ? [entry]
       : [];
   const bedrooms = a.rooms.filter((r) => r.role === 'bedroom').map((r) => pathViaCorridor(r.id));
   const studies = a.rooms.filter((r) => r.role === 'study').map((r) => pathViaCorridor(r.id));
@@ -94,15 +98,22 @@ function circulation(plan: FloorPlan, a: PlanArchetype) {
   const viaCorridor = (r: string[]) =>
     corrBoxes.length
       ? (r.length === 2 && r[0] === 'L') || (r.length === 3 && r[0] === 'L' && r[1] === 'R' && r[2] === 'A')
-      : r.length >= 3 && r.slice(1, -1).every((id, idx, arr) => halls.has(id) || (r.at(-1) === 'A' && idx === arr.length - 1 && id === 'R'));
+      : r.length >= 3 &&
+        r.slice(1, -1).some((id) => halls.has(id)) &&
+        r
+          .slice(1, -1)
+          .every(
+            (id, idx, arr) =>
+              halls.has(id) || publicRooms.has(id) || (r.at(-1) === 'A' && idx === arr.length - 1 && id === 'R'),
+          );
   const connected =
-    entry === 'L' &&
+    publicRooms.has(entry) &&
     domestic.length > 0 &&
     viaCorridor(sharedBath) &&
     bedrooms.every(viaCorridor) &&
     studies.every(viaCorridor);
   return {
-    public: ['L'],
+    public: [...publicRooms],
     domestic,
     private: bedrooms,
     connected,
@@ -141,7 +152,7 @@ export function auditArchitecturalPlan(input: Evidence): ArchitecturalAudit {
     const wall = host(o.wallId);
     return !!wall && onCorridorBoundary(wall, corrBoxes);
   };
-  let entranceBuffered = entries.length === 1 && entry === 'L';
+  let entranceBuffered = entries.length === 1 && (entry === 'L' || entry === 'M');
   const hallIds = new Set(a.rooms.filter((r) => r.role === 'hall').map((r) => r.id));
   const suiteVestibuleR =
     a.rooms.some((r) => r.id === 'R') &&
@@ -203,6 +214,10 @@ export function auditArchitecturalPlan(input: Evidence): ArchitecturalAudit {
     masterCornerLit = false,
     traffic = true;
   let showerReserve: WingBox | undefined;
+  const diningAreaM2 = plan.rooms
+    .filter((r) => role(r.id) === 'dining')
+    .reduce((sum, r) => sum + polygonArea(r.boundary) / 1e6, 0);
+  const hasDedicatedDining = diningAreaM2 > 0;
   let hallArea = 0,
     masterArea = 0,
     largestOther = 0,
@@ -249,8 +264,9 @@ export function auditArchitecturalPlan(input: Evidence): ArchitecturalAudit {
     if (kind === 'living') {
       const min = usableArea < 85 ? 3400 : 4000;
       const minOpenArea = usableArea < 85 ? 21 : 27;
+      const minLivingOnly = usableArea < 85 ? 14 : 17;
       const hasMainBay = rectangles.some((r) => r.w >= min && r.h >= min && Math.max(r.w / r.h, r.h / r.w) <= 2.6);
-      day &&= area >= minOpenArea && hasMainBay;
+      day &&= (hasDedicatedDining ? area >= minLivingOnly && area + diningAreaM2 >= minOpenArea : area >= minOpenArea) && hasMainBay;
     }
     if (kind === 'dining') day &&= fits(3000, 3000);
     if (kind === 'hall') {
@@ -440,9 +456,9 @@ export function auditArchitecturalPlan(input: Evidence): ArchitecturalAudit {
       && entryCenter[0] >= x - 50 && entryCenter[0] <= u + 50
       && entryCenter[1] >= y - 50 && entryCenter[1] <= v + 50;
     if (hostsEntry) return false;
-    // Count how many distinct sides of this box connect to other open public boxes (L or open ring hall H).
+    // Count how many distinct sides of this box connect to other open public boxes (L, dining M, or open ring hall H).
     let sidesConnected = 0;
-    const openHallBoxes = a.rooms.filter((r) => r.role === 'hall').flatMap((r) => r.boxes);
+    const openHallBoxes = a.rooms.filter((r) => r.role === 'hall' || r.role === 'dining').flatMap((r) => r.boxes);
     const others = [...allLBoxes.filter((o) => o !== box), ...openHallBoxes];
     if (others.some(([ox, , ou, ov]) => ov === y && Math.min(u, ou) > Math.max(x, ox))) sidesConnected++;
     if (others.some(([ox, oy, ou]) => oy === v && Math.min(u, ou) > Math.max(x, ox))) sidesConnected++;
@@ -475,7 +491,7 @@ export function auditArchitecturalPlan(input: Evidence): ArchitecturalAudit {
     day:
       day &&
       publicNotPrivateHub &&
-      (c.kitchen === 'open' ? !role('K') : direct('L', 'K')),
+      (c.kitchen === 'open' ? !role('K') : direct('L', 'K') || direct('M', 'K')),
     traffic:
       traffic &&
       Math.abs(hallArea / net - m.corridorRatio) < 1e-6 &&

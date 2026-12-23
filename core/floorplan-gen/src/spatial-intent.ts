@@ -40,7 +40,7 @@ export const circulationPatternCatalog: Readonly<
     label: '环形洄游线',
     walkName: '环形洄游',
     concept: 'island-core',
-    summary: '绕独立居中岛核经南北双开敞门洞形成 360° 连续闭环，适合儿童奔跑与无死角家庭漫游',
+    summary: '绕公共中岛或中心天井串联客厅影音、独立餐厅与书房阅览廊，形成 360° 公共生活功能闭环而非空走廊',
   },
   'linear-axis': {
     id: 'linear-axis',
@@ -75,15 +75,15 @@ export const circulationPatternCatalog: Readonly<
 export const spatialConceptCatalog: Readonly<Record<SpatialConceptId, SpatialConceptSpec>> = {
   'island-core': {
     id: 'island-core',
-    label: '公共中岛 / 天井 · 360° 环形洄游',
+    label: '公共中岛 / 天井 · 360° 功能环游',
     circulationPattern: 'ring-loop',
     circulationLabel: '环形洄游线',
-    tagline: '以中心天井景观或公共西厨/展示构筑物为洄游核，厨卫梯优先北置、主次卧与客厅朝南',
+    tagline: '客厅影音区、独立餐厅与书房阅览廊围绕公共中岛/中心天井形成 360° 生活闭环，厨卫梯优先北置、主次卧与客厅朝南',
     coreStyle: 'island',
     thresholdPrivacy: 'buffered-turn',
-    arrivalExperience: '入户绕过中心天井景观或公共中岛构筑物进入通厅与环廊，自然避让卧门与厨卫视线',
-    sightlineAxis: '入口玄关 → 全深采光厅 ↔ 围绕中心天井/公共岛核的 360° 环廊',
-    spatialDelight: '围绕中心天井景观或西厨展示构筑物形成 360° 闭合行动环线，卫生间退守北侧绝不居中',
+    arrivalExperience: '北向入户先入独立餐厅与西厨岛核，左转进入南向客厅影音区、右转串联书房阅览廊，动线即生活本身',
+    sightlineAxis: '餐厅/西厨岛核 ↔ 客厅影音区 ↔ 书房阅览廊（围绕公共岛核/天井的 360° 功能环线）',
+    spatialDelight: '环线不再是空走廊，而是把客厅影音、独立餐厅、西厨中岛与书房阅览串联成 360° 家庭公共生活闭环，卫生间退守北侧',
     precedents: ['Mies van der Rohe · Villa Tugendhat', '参考图 4/5 · 中岛洄游宅', '西泽立卫 · 内庭光井环廊'],
   },
   'axial-gallery': {

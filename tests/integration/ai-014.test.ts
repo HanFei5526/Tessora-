@@ -245,17 +245,35 @@ it('designs true 360-degree floating-island ring loops, Z-meander choreography, 
   const leadRing = ringCands[0];
   expect(leadRing.spatialConcept).toBe('island-core');
   expect(leadRing.circulationPattern).toBe('ring-loop');
-  expect(leadRing.plan.rooms.some((r) => r.id === 'H')).toBe(true);
-  // Public-life focal core ONLY (atrium or public pavilion, NEVER a bathroom in the center — Guest Bath S sits on North wall!)
+  // Multi-zone functional public ring: separate Living (L), Dining (M), and Reading Gallery (H) around public focal core!
+  expect(leadRing.plan.rooms.some((r) => r.id === 'L' && r.name === '客厅')).toBe(true);
+  expect(leadRing.plan.rooms.some((r) => r.id === 'M' && r.name === '餐厅')).toBe(true);
+  expect(leadRing.plan.rooms.some((r) => r.id === 'H' && r.name === '书房阅览廊')).toBe(true);
+  expect(leadRing.metrics.corridorRatio).toBeLessThan(0.13);
+  // Public-life focal core ONLY (atrium or public pavilion, NEVER a bathroom in the center — Guest Bath S & Kitchen K sit on North wall!)
   const ringMaxY = Math.max(...leadRing.archetype.rooms.flatMap((r) => r.boxes.map((b) => b[3])));
   expect(leadRing.archetype.rooms.find((r) => r.id === 'S')?.boxes.some(([, , , v]) => v === ringMaxY)).toBe(true);
+  expect(leadRing.archetype.rooms.find((r) => r.id === 'K')?.boxes.some(([, , , v]) => v === ringMaxY)).toBe(true);
   expect(leadRing.courtyards.some((c) => c.name === '天井景观') || leadRing.plan.rooms.some((r) => r.id === 'P2')).toBe(true);
   const ringSouthBeds = leadRing.archetype.rooms.filter((r) => r.role === 'bedroom' && r.boxes.some(([, y]) => y === 0));
   expect(ringSouthBeds.length).toBeGreaterThanOrEqual(2);
-  const ringWalk = householdReview(leadRing).walks.find((w) => w.name === '环形洄游');
+  const ringReview = householdReview(leadRing);
+  expect(ringReview.walks.every((w) => w.points.length > 0)).toBe(true);
+  const ringWalk = ringReview.walks.find((w) => w.name === '环形洄游');
   expect(ringWalk).toBeDefined();
-  expect(ringWalk!.lengthMm).toBeGreaterThanOrEqual(8000);
+  expect(ringWalk!.lengthMm).toBeGreaterThanOrEqual(9000);
   expect(ringWalk!.points[0]).toEqual(ringWalk!.points.at(-1));
+  const { inside } = await import('../../apps/web/src/building');
+  const roomL = leadRing.plan.rooms.find((r) => r.id === 'L')!;
+  const roomM = leadRing.plan.rooms.find((r) => r.id === 'M')!;
+  const roomH = leadRing.plan.rooms.find((r) => r.id === 'H')!;
+  expect(ringReview.items.some((i) => i.asset.startsWith('sofa_') && inside([i.x, i.y], roomL.boundary))).toBe(true);
+  expect(ringReview.items.some((i) => i.asset.startsWith('table_') && inside([i.x, i.y], roomM.boundary))).toBe(true);
+  expect(
+    ringReview.items.some(
+      (i) => ['desk_line', 'shelf_line', 'shelf_low_line', 'console_line'].includes(i.asset) && inside([i.x, i.y], roomH.boundary),
+    ),
+  ).toBe(true);
 
   const zParsed = parseResidentialProgram('125平独栋三卧两卫，想要Z型曲折漫游动线');
   expect(zParsed.spatialIntent?.primaryConcept).toBe('z-meander');

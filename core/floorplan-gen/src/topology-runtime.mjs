@@ -7,7 +7,7 @@ const fields = (v, keys) => !!v && typeof v === 'object' && Object.getPrototypeO
 const id = v => typeof v === 'string' && /^[A-Za-z][\w-]{0,31}$/.test(v) && v !== 'exterior';
 const list = (v, max, check) => Array.isArray(v) && v.length <= max && Array.from(v).every(check);
 export const validFacade = v => facades.includes(v);
-const gridTokens = new Set(['L', 'G', 'H', 'A', 'B', 'C', 'F', 'W', 'K', 'S', 'D', 'R', 'T', 'P2', 'ST', 'OUT']);
+const gridTokens = new Set(['L', 'M', 'G', 'H', 'A', 'B', 'C', 'F', 'W', 'K', 'S', 'D', 'R', 'T', 'P2', 'ST', 'OUT']);
 export function validSpatialGrid(g) {
   if (!fields(g, ['cells', 'colWeights', 'rowWeights']) || !Array.isArray(g.cells) || g.cells.length < 2 || g.cells.length > 6) return false;
   const rows = g.cells.length;
@@ -114,7 +114,7 @@ export const precedentBubbleGrids = Object.freeze({
   'tropical-tube': [['A', 'A', 'D'], ['A', 'A', 'R'], ['B', 'G', 'G'], ['B', 'G', 'S'], ['ST', 'OUT', 'K'], ['L', 'L', 'L']],
 });
 const rooms = {
-  L: ['living', '客餐厅', 32], G: ['hall', '走廊', 8], J: ['hall', '侧廊', 5], S: ['bathroom', '客卫', 5],
+  L: ['living', '客餐厅', 32], M: ['dining', '餐厅', 14], G: ['hall', '走廊', 8], J: ['hall', '侧廊', 5], S: ['bathroom', '客卫', 5],
   K: ['kitchen', '厨房', 7], ST: ['stair', '楼梯间', 7], A: ['bedroom', '主卧', 16], B: ['bedroom', '次卧', 12],
   C: ['bedroom', '卧室三', 11], F: ['bedroom', '卧室四', 10], W: ['study', '工作室', 9],
   R: ['utility', '衣帽间', 4], D: ['bathroom', '主卫', 5], T: ['bathroom', '次卫', 5],

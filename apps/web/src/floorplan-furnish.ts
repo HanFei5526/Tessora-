@@ -64,7 +64,7 @@ export function furnishFloorPlan(
 ): Item[] {
   const doorSwings = [...swings(plan, details), ...portalZones(plan)];
   const run = planCounter(plan, details);
-  if (run && plan.rooms.some(r=>r.name==='客餐厨厅')) {
+  if (run && plan.rooms.some((r) => r.name === '客餐厨厅' || r.name === '开放餐厨')) {
     const [x,y,u,v]=run;
     doorSwings.push([[x,y],[u,y],[u,v],[x,v]]);
   }
@@ -124,23 +124,168 @@ export function furnishFloorPlan(
     if (roles?.[room.id]) return roles[room.id];
     const n = room.name ?? '';
     if (n.includes('客') && n.includes('厅')) return 'living';
+    if (n === '餐厅' || n === '开放餐厨') return 'dining';
+    if (n.includes('阅览') || n.includes('环廊') || n.includes('走廊') || n.includes('玄关')) return 'hall';
     if (n.includes('主卧') || n.includes('次卧') || n.includes('卧室') || n.includes('长辈')) return 'bedroom';
     if (n.includes('书房') || n.includes('工作') || n.includes('阅读')) return 'study';
-    if (n.includes('衣帽')) return 'utility';
+    if (n.includes('衣帽') || n.includes('中岛') || n.includes('岛核')) return 'utility';
     if (n.includes('楼梯')) return 'stair';
     if (n.includes('厨')) return 'kitchen';
     if (n.includes('卫')) return 'bathroom';
     return 'other';
   };
+  const hasDedicatedDining = plan.rooms.some((r) => roleOf(r) === 'dining');
 
   for (const room of plan.rooms) {
     const role = roleOf(room);
-    const rect = bestRect(room, role === 'living');
+    const rect = bestRect(room, role === 'living' || role === 'dining');
     if (!rect) continue;
     const { x, y, w, h } = rect;
-    const cx = x + w / 2 + (role==='living'?lateral:0);
+    const cx = x + w / 2 + (role === 'living' || role === 'dining' ? lateral : 0);
     const cy = y + h / 2;
     const win = roomWallsWithWindow(plan, room);
+
+    if (role === 'living' && hasDedicatedDining) {
+      // Dedicated spacious Living / AV Lounge (Dining lives in its own room M on the ring!):
+      const sofaDim = dimensions({ id: '', asset: 'sofa_line', x: 0, y: 0, angle: 0, scale: 1 });
+      const tvDim = dimensions({ id: '', asset: 'tvunit_line', x: 0, y: 0, angle: 0, scale: 1 });
+      const cofDim = dimensions({ id: '', asset: 'coffee_line', x: 0, y: 0, angle: 0, scale: 1 });
+      const sofaWest = {
+        sofa: { asset: 'sofa_line', x: x + sofaDim.d / 2 + 110, y: cy, angle: 90 },
+        coffee: { asset: 'coffee_line', x: x + sofaDim.d + 520 + cofDim.d / 2, y: cy, angle: 90 },
+        tv: { asset: 'tvunit_line', x: x + w - tvDim.d / 2 - 90, y: cy, angle: -90 },
+        lamp: { asset: 'lamp_line', x: x + sofaDim.d / 2 + 120, y: cy - sofaDim.w / 2 - 340, angle: 0 },
+      };
+      const sofaEast = {
+        sofa: { asset: 'sofa_line', x: x + w - sofaDim.d / 2 - 110, y: cy, angle: -90 },
+        coffee: { asset: 'coffee_line', x: x + w - sofaDim.d - 520 - cofDim.d / 2, y: cy, angle: -90 },
+        tv: { asset: 'tvunit_line', x: x + tvDim.d / 2 + 90, y: cy, angle: 90 },
+        lamp: { asset: 'lamp_line', x: x + w - sofaDim.d / 2 - 120, y: cy - sofaDim.w / 2 - 340, angle: 0 },
+      };
+      const primary = win.east ? sofaWest : sofaEast;
+      const alt = win.east ? sofaEast : sofaWest;
+      const sofa =
+        tryPlace(primary.sofa.asset, primary.sofa.x, primary.sofa.y, primary.sofa.angle, room.boundary) ??
+        tryPlace(primary.sofa.asset, primary.sofa.x, primary.sofa.y - 280, primary.sofa.angle, room.boundary) ??
+        tryPlace(alt.sofa.asset, alt.sofa.x, alt.sofa.y, alt.sofa.angle, room.boundary) ??
+        tryPlace('sofa_duo_line', primary.sofa.x, primary.sofa.y, primary.sofa.angle, room.boundary);
+      const active = sofa && Math.abs(sofa.x - primary.sofa.x) < 120 ? primary : alt;
+      if (sofa) {
+        tryPlace(active.coffee.asset, active.coffee.x, sofa.y, active.coffee.angle, room.boundary);
+        tryAny(
+          [
+            { asset: active.tv.asset, x: active.tv.x, y: sofa.y, angle: active.tv.angle },
+            { asset: active.tv.asset, x: active.tv.x, y: sofa.y - 380, angle: active.tv.angle },
+            { asset: active.tv.asset, x: active.tv.x, y: sofa.y + 380, angle: active.tv.angle },
+          ],
+          room.boundary,
+        );
+        tryPlace(active.lamp.asset, active.lamp.x, sofa.y - sofaDim.w / 2 - 340, active.lamp.angle, room.boundary);
+        tryAny(
+          [
+            { asset: 'club_line', x: active.coffee.x, y: sofa.y + sofaDim.w / 2 + 460, angle: 0 },
+            { asset: 'club_line', x: active.coffee.x, y: sofa.y - sofaDim.w / 2 - 460, angle: 180 },
+          ],
+          room.boundary,
+        );
+      }
+      continue;
+    }
+
+    if (role === 'dining') {
+      const tblDim = dimensions({ id: '', asset: 'table_line', x: 0, y: 0, angle: 0, scale: 1 });
+      const chrDim = dimensions({ id: '', asset: 'chair_line', x: 0, y: 0, angle: 0, scale: 1 });
+      const dinX = x + w / 2 + lateral;
+      const dinY = y + h / 2 + shift;
+      const tbl = tryAny(
+        [
+          { asset: 'table_line', x: dinX, y: dinY, angle: 0 },
+          { asset: 'table_line', x: dinX, y: dinY - 260, angle: 0 },
+          { asset: 'table_line', x: dinX, y: dinY + 260, angle: 0 },
+          { asset: 'table_line', x: dinX, y: dinY, angle: 90 },
+          { asset: 'table_round_line', x: dinX, y: dinY, angle: 0 },
+          { asset: 'table_round_line', x: dinX, y: dinY - 260, angle: 0 },
+        ],
+        room.boundary,
+      );
+      if (tbl) {
+        if (tbl.asset === 'table_line' && tbl.angle === 0) {
+          const dx = tblDim.w * 0.27;
+          const dy = tblDim.d / 2 + chrDim.d / 2 + 70;
+          tryPlace('chair_line', tbl.x - dx, tbl.y + dy, 0, room.boundary, { itemGap: 20 });
+          tryPlace('chair_line', tbl.x + dx, tbl.y + dy, 0, room.boundary, { itemGap: 20 });
+          tryPlace('chair_line', tbl.x - dx, tbl.y - dy, 180, room.boundary, { itemGap: 20 });
+          tryPlace('chair_line', tbl.x + dx, tbl.y - dy, 180, room.boundary, { itemGap: 20 });
+        } else if (tbl.asset === 'table_line') {
+          const dy = tblDim.w * 0.27;
+          const dx = tblDim.d / 2 + chrDim.d / 2 + 70;
+          tryPlace('chair_line', tbl.x - dx, tbl.y - dy, 90, room.boundary, { itemGap: 20 });
+          tryPlace('chair_line', tbl.x - dx, tbl.y + dy, 90, room.boundary, { itemGap: 20 });
+          tryPlace('chair_line', tbl.x + dx, tbl.y - dy, -90, room.boundary, { itemGap: 20 });
+          tryPlace('chair_line', tbl.x + dx, tbl.y + dy, -90, room.boundary, { itemGap: 20 });
+        } else {
+          const r = 600 + chrDim.d / 2 + 60;
+          tryPlace('chair_line', tbl.x, tbl.y + r, 0, room.boundary, { itemGap: 20 });
+          tryPlace('chair_line', tbl.x, tbl.y - r, 180, room.boundary, { itemGap: 20 });
+          tryPlace('chair_line', tbl.x - r, tbl.y, 90, room.boundary, { itemGap: 20 });
+          tryPlace('chair_line', tbl.x + r, tbl.y, -90, room.boundary, { itemGap: 20 });
+        }
+        tryAny(
+          [
+            { asset: 'cabinet_line', x: x + w - 260, y: cy, angle: -90 },
+            { asset: 'console_line', x: x + 230, y: cy, angle: 90 },
+            { asset: 'console_line', x: cx, y: y + 230, angle: 180 },
+          ],
+          room.boundary,
+        );
+      }
+      continue;
+    }
+
+    if (role === 'hall' && (hasDedicatedDining || (room.name ?? '').includes('阅览'))) {
+      // Furnish the active Study/Reading Gallery leg of the 360° ring along the solid East face of the central core,
+      // keeping >= 1000mm clear walkway along the bedroom side!
+      const dDim = dimensions({ id: '', asset: 'desk_line', x: 0, y: 0, angle: 0, scale: 1 });
+      const sDim = dimensions({ id: '', asset: 'shelf_low_line', x: 0, y: 0, angle: 0, scale: 1 });
+      const galleries = clearRectangles(room.boundary)
+        .filter((r) => r.h >= 2400 && r.w >= 1650)
+        .sort((a, b) => b.h * b.w - a.h * a.w);
+      const gal = galleries[0];
+      if (gal) {
+        const gMidY = gal.y + gal.h * 0.48;
+        const placed =
+          (gal.w >= 1750
+            ? tryAny(
+                [
+                  { asset: 'desk_line', x: gal.x + dDim.d / 2 + 45, y: gMidY, angle: 90 },
+                  { asset: 'desk_line', x: gal.x + dDim.d / 2 + 45, y: gMidY - 350, angle: 90 },
+                  { asset: 'desk_line', x: gal.x + dDim.d / 2 + 45, y: gMidY + 350, angle: 90 },
+                ],
+                room.boundary,
+                { wallGap: 25, swingGap: 45 },
+              )
+            : undefined) ??
+          tryAny(
+            [
+              { asset: 'shelf_low_line', x: gal.x + sDim.d / 2 + 45, y: gMidY, angle: 90 },
+              { asset: 'console_line', x: gal.x + 225, y: gMidY, angle: 90 },
+            ],
+            room.boundary,
+            { wallGap: 25, swingGap: 45 },
+          );
+        if (placed) {
+          tryAny(
+            [
+              { asset: 'shelf_line', x: gal.x + sDim.d / 2 + 45, y: placed.y + 1300, angle: 90 },
+              { asset: 'shelf_line', x: gal.x + sDim.d / 2 + 45, y: placed.y - 1300, angle: 90 },
+            ],
+            room.boundary,
+            { wallGap: 25, swingGap: 45 },
+          );
+        }
+      }
+      continue;
+    }
 
     if (role === 'living') {
       // Split living-dining pavilion into Living (South) + Dining (North) cleanly!
@@ -453,6 +598,18 @@ export function furnishFloorPlan(
       if (w >= 3000) {
         tryPlace('dresser_line', cx, y + h - 300, 0, room.boundary, { wallGap: 25, swingGap: 35 });
       }
+    } else if (role === 'utility' && (room.id === 'P2' || (room.name ?? '').includes('中岛') || (room.name ?? '').includes('岛核'))) {
+      // Furnish the central public island pavilion (西厨水吧 / 展示岛核) so it reads as an active focal hub, never an empty box.
+      tryAny(
+        [
+          { asset: 'cabinet_line', x: cx, y: y + 260, angle: 180 },
+          { asset: 'table_bar_line', x: cx, y: y + 290, angle: 180 },
+          { asset: 'shelf_low_line', x: cx, y: y + 220, angle: 180 },
+          { asset: 'console_line', x: cx, y: cy, angle: 0 },
+        ],
+        room.boundary,
+        { wallGap: 25, swingGap: 30 },
+      );
     }
   }
 
@@ -460,9 +617,12 @@ export function furnishFloorPlan(
 }
 
 export function assessFurniture(q: FloorPlanProposal, items: Item[]) {
-  const hall = q.plan.rooms.find((r) => r.id === 'L')!;
+  const publicIds = new Set(
+    q.archetype.rooms.filter((r) => r.id === 'L' || r.role === 'dining' || r.role === 'hall').map((r) => r.id),
+  );
+  const publicRooms = q.plan.rooms.filter((r) => publicIds.has(r.id));
   const objects = items
-    .filter((i) => inside([i.x, i.y], hall.boundary))
+    .filter((i) => publicRooms.some((r) => inside([i.x, i.y], r.boundary)))
     .map((i) => {
       const poly = footprint(i).outer,
         x = poly.map((p) => p[0]),
@@ -508,8 +668,14 @@ export function furnishProposal(q: FloorPlanProposal) {
       [0, 750],
     ]) {
       const trial = furnishFloorPlan(q.plan, q.details, roles, shift, lateral);
-      const trimmed = trial.filter((i) => !['club_line', 'lamp_line', 'console_line', 'tvunit_line'].includes(i.asset));
-      for (const items of [trial, trimmed, trimmed.filter((i) => i.asset !== 'coffee_line')]) {
+      const trimmed = trial.filter(
+        (i) => !['club_line', 'lamp_line', 'console_line', 'tvunit_line', 'shelf_line', 'shelf_low_line'].includes(i.asset),
+      );
+      const hallRoom = q.plan.rooms.find((r) => r.id === 'H');
+      const clearHall = hallRoom
+        ? trimmed.filter((i) => !(i.asset === 'desk_line' && inside([i.x, i.y], hallRoom.boundary)))
+        : trimmed;
+      for (const items of [trial, trimmed, clearHall, clearHall.filter((i) => i.asset !== 'coffee_line')]) {
         const penalty = score(items) + (trial.length - items.length) * 0.05;
         if (penalty < min) {
           best = items;

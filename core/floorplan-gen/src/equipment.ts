@@ -79,7 +79,9 @@ export function planBath(plan: FloorPlan, details: Details, room: Room): BathLay
 
 // Place against a real wall, never a fictitious edge of the largest inscribed rectangle.
 export function planCounter(plan: FloorPlan, details: Details): WingBox | undefined {
-  const room = plan.rooms.find((r) => r.id === 'K') ?? plan.rooms.find((r) => r.name === '客餐厨厅');
+  const room =
+    plan.rooms.find((r) => r.id === 'K') ??
+    plan.rooms.find((r) => r.name === '客餐厨厅' || r.name === '开放餐厨');
   if (!room) return;
   const blocks = exclusions(plan, details, room);
   const rects = clearRectangles(room.boundary);

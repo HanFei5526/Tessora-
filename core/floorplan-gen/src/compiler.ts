@@ -225,7 +225,7 @@ export function compilePlan(a: PlanArchetype, wide: boolean) {
     between: [from, to],
   } of a.openings) {
     const portal = id.startsWith('portal-');
-    const ringPortal = portal && ((from === 'L' && to === 'H') || (from === 'H' && to === 'L'));
+    const ringPortal = portal && ['L', 'M', 'H'].includes(from) && to !== null && ['L', 'M', 'H'].includes(to);
     const min = ringPortal ? (wide ? 1300 : 1150) : portal ? (wide ? 1400 : 1350) : to ? width + (corner.has(from) || corner.has(to) ? 950 : 400) : 1450;
     const needCorr = corridorOnly(id, from, to);
     const needDining = diningOnly(id);

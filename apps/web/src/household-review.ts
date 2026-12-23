@@ -57,7 +57,9 @@ export function householdReview(q: FloorPlanProposal) {
   if (turn) {
     const obstacles = objects.map((o) => o.box);
     if (review.counter) obstacles.push(review.counter);
-    if (!turningSpace(q, 'L', obstacles, true))
+    const entryRoomId =
+      q.plan.connections.find((c) => c.rooms.includes(null))?.rooms.find((id) => id !== null) ?? 'L';
+    if (!turningSpace(q, entryRoomId, obstacles, true))
       issues.push('家具试排后未确认入口附近有直径 ' + turn + ' mm 的回转空间。');
     for (const { room, layout } of review.baths) {
       if (

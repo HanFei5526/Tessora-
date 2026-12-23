@@ -38,7 +38,7 @@ traits 只允许 open-kitchen（开放厨房）、heavy-cooking（明确重油�
    - 【有光短廊】必要短廊端头对窗见光，走廊率控在6–12%。
 4) 空间趣味、南向多卧与北向服务带原则：
    - 【尽可能让更多卧室朝南 + 厨卫梯朝北】：除南向入户窄深宅基地外，应尽可能将主卧、更多次卧与客厅布置在南向采光面（south），而将卫生间、楼梯、厨房、衣帽储藏等服务空间优先布置在北侧（north）充当热工与隔声缓冲带；
-   - 【活动路线趣味编排】：避免千篇一律的死胡同走廊，根据家庭习惯主动规划直线贯通轴（linear-axis）、90° L型折线（l-bend）、错位 Z 型曲折线（z-meander）或 360° 环形洄游线（ring-loop）。环形流线必须围绕家庭公共生活核心（如中心天井景观、开放式西厨岛台、客厅展示隔断构筑物或共享书房）展开，让用餐、交流、阅读与亲子互动沿环线自然发生，严禁将卫生间放在环形洄游正中央；客餐厅须保持完整连续矩形，确保长沙发与电视柜贴实墙相对不悬空，餐桌紧邻厨房出菜口。
+   - 【活动路线趣味编排】：避免千篇一律的死胡同走廊，根据家庭习惯主动规划直线贯通轴（linear-axis）、90° L型折线（l-bend）、错位 Z 型曲折线（z-meander）或 360° 环形洄游线（ring-loop）。环形流线必须围绕家庭公共生活核心（如中心天井景观、开放式西厨岛台、客厅展示隔断构筑物或共享书房）展开，并将客厅影音、独立餐厅、书房阅览等不同公共功能区串联成真正的 360° 功能闭环，绝不能把客餐厅挤在一个角落再用大片无功能的空走廊绕圈，严禁将卫生间放在环形洄游正中央；客餐厅须保持完整连续矩形，确保长沙发与电视柜贴实墙相对不悬空，餐桌紧邻厨房出菜口。
 5) 住户第一视角五问自检（出图前必须逐项验证并体现在 spatialSimulation 中）：
    ① 进门到卧室是否流畅：从入户门经门厅/短明廊到卧室步距短、折弯少，不绕厨房、不横穿客厅沙发茶几电视之间、不贴卧走长暗廊；
    ② 厨卫是否互不冲突：厨房门与客卫门必须错位布置（严禁隔廊正对相冲），客卫动线与气味不干扰厨房与餐桌；
@@ -49,7 +49,7 @@ traits 只允许 open-kitchen（开放厨房）、heavy-cooking（明确重油�
 必须先理解用户想要的空间趣味、活动路线形态（直线、折线、Z型线、环形/圆形闭环、十字光缝）与视觉体验，输出结构化 spatialIntent（三层架构第1层：意象层，将前置驱动真实约束层与拓扑生成）：
 spatialIntent 格式 {"primaryConcept":"island-core","alternateConcepts":["z-meander","axial-gallery"],"circulationPattern":"ring-loop","arrivalExperience":"入户绕过独立居中岛核转入通厅与环廊，自然避让卧门与灶台","sightlineAxis":"入口玄关 → 全深采光画廊厅 ↔ 南北双门洞 360° 环廊","spatialDelight":"围绕居中独立服务岛核形成 360° 闭合行动环线，孩子与家人可绕圈奔跑漫游","preferredCoreStyle":"island","thresholdPrivacy":"buffered-turn"}。
 primaryConcept 与 alternateConcepts 仅限六种建筑空间母题，并与 circulationPattern（活动路线形态）一一对应：
-- island-core + circulationPattern="ring-loop"（居中服务岛核·360°环形/圆形闭环，preferredCoreStyle="island"，必须绕独立居中岛核双门洞成环而非仅靠厨房双门假环路；适合用户要求环线/环形/圆形线/洄游/亲子奔跑）；
+- island-core + circulationPattern="ring-loop"（公共中岛/天井·360°功能环游，preferredCoreStyle="island"，必须围绕公共中岛/天井串联客厅影音、独立餐厅与书房阅览等真实公共功能区形成 360° 功能闭环，绝不用大片空走廊绕圈，也严禁卫生间居中；适合用户要求环线/环形/圆形线/洄游/亲子奔跑）；
 - axial-gallery + circulationPattern="linear-axis"（轴线画廊通厅·直线贯通框景，preferredCoreStyle="poche-spine"，适合直线/轴线/仪式感/南北通透对景）；
 - z-meander + circulationPattern="z-meander"（错位Z型曲折·移步换景漫游，preferredCoreStyle="split-wings"，通过前后错位体块形成“入户→横向折转→错位南厅→折入静廊”的Z型三段动线；适合Z型线/曲折/探索趣味）；
 - light-slit + circulationPattern="cross-slit"（双端光缝切分·十字分流零共墙静翼，preferredCoreStyle="split-wings"，适合多代同堂/三居以上各卧互不打扰）；

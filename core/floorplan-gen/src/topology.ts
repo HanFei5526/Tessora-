@@ -64,7 +64,7 @@ export function validateTopologyGraph(g: SpatialTopologyGraph, p: ResidentialPro
   const entries = g.edges.filter(e => e.kind === 'entry');
   const entry = entries[0];
   if (entries.length !== 1 || entry.to !== 'exterior' || entry.facade !== g.entryFacade
-    || (p.entryFacade && g.entryFacade !== p.entryFacade) || !['living', 'hall'].includes(nodes.get(entry.from)?.role ?? ''))
+    || (p.entryFacade && g.entryFacade !== p.entryFacade) || !['living', 'hall', 'dining'].includes(nodes.get(entry.from)?.role ?? ''))
     fail('entry', '须有唯一且朝向一致的入口');
   for (const { from, to, kind } of g.edges) {
     if (kind === 'entry') continue;
@@ -204,15 +204,22 @@ export function extractPlanTopology({ archetype: a, plan }: Pick<FloorPlanPropos
   const returnDoor = kitchenDoors.length === 2 && kitchenDoors[0].wallId !== kitchenDoors[1].wallId
     ? kitchenDoors.find(o => onCorridorBoundary(plan.walls.find(w => w.id === o.wallId)!, corridors)) ?? kitchenDoors[1]
     : undefined;
+  const hasDiningRing =
+    plan.connections.some((c) => c.openingId.startsWith('portal-') && c.rooms.includes('L') && c.rooms.includes('M')) &&
+    plan.connections.some((c) => c.openingId.startsWith('portal-') && c.rooms.includes('M') && c.rooms.includes('H')) &&
+    plan.connections.some((c) => c.openingId.startsWith('portal-') && c.rooms.includes('H') && c.rooms.includes('L'));
   const hallPortals = plan.connections.filter(
     (c) => c.openingId.startsWith('portal-') && c.rooms.includes('L') && c.rooms.includes('H'),
   );
-  const ringReturnPortal = hallPortals.length >= 2 ? hallPortals[1].openingId : undefined;
+  const ringReturnPortal = !hasDiningRing && hallPortals.length >= 2 ? hallPortals[1].openingId : undefined;
   if (ringReturnPortal) {
     const hNode = nodes.find((n) => n.id === 'H');
     const splitArea = hNode ? Math.max(1.5, hNode.targetAreaM2 * 0.35) : 3;
     nodes.push(topologyNode('J', 'hall', '环廊回程', splitArea));
     edges.push({ from: 'H', to: 'J', kind: 'open' });
+  }
+  if (hasDiningRing) {
+    circulationLoops.push(['L', 'M', 'H', 'L']);
   }
   for (const c of plan.connections) {
     const opening = plan.openings.find(o => o.id === c.openingId)!;
